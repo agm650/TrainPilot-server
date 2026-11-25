@@ -108,6 +108,10 @@ Planned server release: 2.0.0.
 
 ### Changed
 
+- Reconcile `trainpilot_tickets/Lot_A/SIG-003` (2026-11-25) with existing z21
+  GET/INFO handling and qualified station reports. Verify the current broadcast
+  mask against the protocol and add unsolicited known/unknown UDP fixtures.
+  Real station captures remain part of SIG-019; the new CLI ticket stays open.
 - Reconcile `trainpilot_tickets/Lot_A/SIG-002` (2026-11-25) with the existing
   z21 driver. Add exact address-10 packets for prototype codes 0..3 and a basic
   versus extended addressing regression. Record the working ATtiny85 breadboard

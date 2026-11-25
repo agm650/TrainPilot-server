@@ -15,7 +15,7 @@ Les chemins de code cités ci-dessous sont relatifs à TrainPilot-server.
 | --- | --- | --- |
 | Lot_A/SIG-001 | SIG-003, SIG-009, SIG-010 | Contrat logiciel couvert ; responsabilités et erreurs précisées ci-dessous |
 | Lot_A/SIG-002 | SIG-012 | Logiciel couvert, références du prototype testées ; recette serveur/matériel à compléter dans SIG-019 |
-| Lot_A/SIG-003 | SIG-012, SIG-008, SIG-011 | Réconciliation à compléter |
+| Lot_A/SIG-003 | SIG-012, SIG-008, SIG-011 | Logiciel couvert, abonnement et retours spontanés vérifiés ; captures réelles à consigner dans SIG-019 |
 
 ## Lot_A/SIG-001 — Contrat des commandes étendues
 
@@ -88,3 +88,61 @@ matériel rapporté. Un repli logique serveur ne constitue pas un rouge physique
 Un éventuel watchdog local est un travail de décodeur distinct de cet audit.
 La recette SIG-019 doit relever les firmwares et vérifier les commandes émises
 par TrainPilot, les occupations réelles, les reprises et les LED.
+
+## Lot_A/SIG-003 — Requêtes, retours et broadcasts z21
+
+**État : réconcilié, logiciel couvert ; captures et observations réelles encore
+à consigner dans l'ancien SIG-019.** Aucun nouveau mécanisme d'abonnement requis.
+
+| Critère initial | Preuve et conclusion |
+| --- | --- |
+| GET et réception `0x44` | `extendedInfoPacket`, `SetExtendedAccessory`, `parseExtendedAccessoryInfo` dans `internal/station/z21/extended_accessory.go` |
+| Adresse brute et aspect | Conversion inverse `raw-3`, plage validée et aspect huit bits |
+| Statuts connus/inconnus | `0x00` devient `known`, `0xff` devient `unknown` sans aspect ; autres statuts conservativement invalides |
+| Absence de réponse | Une écriture ne fabrique aucun retour ; `reportedAspect` reste nul sans observation |
+| Qualité de l'information | Le pilote publie `AccessoryReportStation` ; le service expose `reportedAspect` et `reportQuality`, sans confirmation physique inventée |
+| Abonnement | Le flag `0x00000001` déjà activé couvre les infos étendues ; le masque existant `0x00000003` conserve aussi R-BUS |
+| Retours spontanés et régressions | `TestExtendedAccessoryBroadcastSubscriptionAndUnsolicitedInfo` vérifie le masque sur le réseau et deux références `0x44` sans GET préalable, à l'adresse utilisateur 10 |
+| Retours invalides/anciens | `TestExtendedAccessoryReportsValidateChecksumStatusAndConnectionEpoch` écarte checksum, adresse et génération invalides |
+
+Le point d'abonnement a été vérifié dans la
+[spécification officielle z21 v1.13, sections 2.16 et 5.5–5.6](https://www.z21.eu/media/Kwc_Basic_DownloadTag_Component/root-en-main_47-1652-959-downloadTag-download/default/d559b9cf/1628743384/z21-lan-protokoll-en.pdf#page=36).
+Il complète la réserve de l'analyse initiale : le logiciel possède déjà le bon
+flag et décode aussi les messages non sollicités. Les tests s'appuient sur des
+références protocolaires construites, pas sur une capture de la centrale réelle.
+
+La requête matérielle GET est envoyée après SET par le pilote. Le GET REST d'un
+signal lit son état runtime ; il ne constitue pas une interrogation matérielle
+à la demande. Aucun getter brut supplémentaire n'est annoncé par cet audit.
+
+Les événements/snapshots des signaux sont déjà livrés par les anciens SIG-008
+et SIG-011. Les tests `internal/api/signal_websocket_test.go` couvrent erreurs,
+états inconnus et reconnexion. Il reste à capturer une réponse `0x44` réelle,
+sa qualité et, si émis par la centrale, un retour spontané causé par un autre
+client. Relever l'absence éventuelle de réponse sans la transformer en succès
+physique. Comparer ensuite ces observations avec les LED dans SIG-019.
+
+## Suite du travail
+
+Les trois tickets ont été rapprochés de l'existant. Le nouveau `Lot_A/SIG-004`
+reste à réaliser : CLI de diagnostic et affichage des paquets en dry-run.
+L'ancien SIG-019 reste la recette complète du banc, désormais équipé du
+prototype fonctionnel. L'ancien SIG-020 reste reporté selon le choix utilisateur.
+Les autres lots du nouveau backlog n'ont pas été audités par ce rapprochement.
+
+## Validation de la réconciliation
+
+Résultats locaux du 25 novembre 2026, sans matériel physique :
+
+| Étape | Résultat |
+| --- | --- |
+| Lot_A/SIG-001 | 11 tests ciblés des contrats, services et API réussis |
+| Lot_A/SIG-002 | 1 290 tests dans 32 packages ; 70 tests du pilote z21 avec `-race` réussis |
+| Lot_A/SIG-003 et intégration finale | 1 293 tests dans 32 packages réussis en standard, avec `-race` et avec `CGO_ENABLED=0` |
+| Contrôles complémentaires | `go vet ./...`, `git diff --check`, formatage et références de fichiers vérifiés |
+
+Les tests de transport utilisent des sockets UDP locaux et des vecteurs fixes.
+Ils complètent la couverture existante ; le code de production des pilotes et
+les contrats HTTP/WebSocket ne sont pas modifiés. Les trois tickets externes et
+leur README sont mis à jour. Ce document conserve la trace versionnée dans le
+dépôt serveur, puisque le dossier Downloads n'appartient pas à ce dépôt.

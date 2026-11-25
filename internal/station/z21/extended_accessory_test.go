@@ -152,6 +152,50 @@ func TestExtendedAccessoryCommandQueriesStationWithoutInventingConfirmation(t *t
 	}
 }
 
+func TestExtendedAccessoryBroadcastSubscriptionAndUnsolicitedInfo(t *testing.T) {
+	server := newUDPServer(t)
+	d := New(server.address(), station.DefaultOfflineAfter, time.Millisecond)
+	if err := d.Connect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	registration := server.next(t)
+	// Protocol sections 2.16 and 5.6: bit 0 includes extended accessory info.
+	// Preserve the independent R-BUS subscription (bit 1) in the same mask.
+	wantFlags := []byte{0x08, 0x00, 0x50, 0x00, 0x03, 0x00, 0x00, 0x00}
+	if !bytes.Equal(registration.data, wantFlags) {
+		t.Fatalf("broadcast flags=% x want=% x", registration.data, wantFlags)
+	}
+	for _, tc := range []struct {
+		name   string
+		packet []byte
+		state  station.AccessoryReportState
+	}{
+		{"known", []byte{0x0a, 0x00, 0x40, 0x00, 0x44, 0x00, 0x0d, 0x01, 0x00, 0x48}, station.AccessoryReportKnown},
+		{"unknown", []byte{0x0a, 0x00, 0x40, 0x00, 0x44, 0x00, 0x0d, 0x01, 0xff, 0xb7}, station.AccessoryReportUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// No SET or GET_EXT_ACCESSORY_INFO has been issued by this client.
+			server.send(t, registration.from, tc.packet)
+			select {
+			case e := <-d.ExtendedAccessoryStateEvents():
+				if e.Address != 10 || e.State != tc.state || e.Quality != station.AccessoryReportStation || e.ObservedAt.IsZero() {
+					t.Fatal(e)
+				}
+				if tc.state == station.AccessoryReportKnown {
+					if e.Aspect == nil || *e.Aspect != 1 {
+						t.Fatal(e)
+					}
+				} else if e.Aspect != nil {
+					t.Fatal("unknown station report retained an aspect", e)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("unsolicited station observation was not published")
+			}
+		})
+	}
+}
+
 func TestExtendedAccessoryReportsValidateChecksumStatusAndConnectionEpoch(t *testing.T) {
 	server := newUDPServer(t)
 	d := newConnectedTestDriver(t, server, time.Millisecond)
