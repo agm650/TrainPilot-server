@@ -108,6 +108,10 @@ Planned server release: 2.0.0.
 
 ### Changed
 
+- Reconcile `trainpilot_tickets/Lot_A/SIG-001` (2026-11-25) with the delivered
+  extended-accessory contract and signal service/API guards. Document existing
+  coverage and the shared signal-unavailable error without introducing duplicate
+  APIs or confusing the new ticket identifiers with the original backlog.
 - Record the approved lot D plan: a configurable server-side emergency-stop
   latency target, defaulting to 100 ms, and optional aspect refresh disabled by
   default. SIG-019 awaits the decoder prototype and post-fix R-BUS bench tests;
