@@ -41,6 +41,44 @@ func TestExtendedAccessoryReferencePacketsAndLimits(t *testing.T) {
 	}
 }
 
+// The bench README dated 2026-11-25 validates these four prototype codes.
+// Colours are properties of that decoder, never universal driver semantics.
+func TestExtendedAccessoryPrototypeReferencePackets(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		aspect int
+		want   []byte
+	}{
+		{"red", 0, []byte{0x0a, 0x00, 0x40, 0x00, 0x54, 0x00, 0x0d, 0x00, 0x00, 0x59}},
+		{"green", 1, []byte{0x0a, 0x00, 0x40, 0x00, 0x54, 0x00, 0x0d, 0x01, 0x00, 0x58}},
+		{"yellow", 2, []byte{0x0a, 0x00, 0x40, 0x00, 0x54, 0x00, 0x0d, 0x02, 0x00, 0x5b}},
+		{"dark", 3, []byte{0x0a, 0x00, 0x40, 0x00, 0x54, 0x00, 0x0d, 0x03, 0x00, 0x5a}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := extendedAccessoryPacket(station.ExtendedAccessoryCommand{Address: 10, Aspect: tc.aspect})
+			if err != nil || !bytes.Equal(got, tc.want) {
+				t.Fatalf("packet=% x err=%v want=% x", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestExtendedAndBasicAccessoryAddressesRemainIndependent(t *testing.T) {
+	extended, err := extendedRawAddress(10)
+	if err != nil || extended != 13 {
+		t.Fatal("extended address", extended, err)
+	}
+	basic, err := linearAddressToFAddress(10)
+	if err != nil || basic != 9 {
+		t.Fatal("basic address", basic, err)
+	}
+	got := turnoutCommandPacket(basic, station.AccessoryPosition1, true)
+	want := []byte{0x09, 0x00, 0x40, 0x00, 0x53, 0x00, 0x09, 0xa8, 0xf2}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("basic packet=% x want=% x", got, want)
+	}
+}
+
 func TestExtendedAccessoryCapabilityRequiresObservedCompatibleFirmware(t *testing.T) {
 	for _, tc := range []struct {
 		major, minor byte

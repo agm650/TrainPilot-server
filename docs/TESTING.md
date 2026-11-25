@@ -148,8 +148,12 @@ La commande ciblée de conformité passe ses cinq tests, sous-tests inclus ;
 l'inventaire CLI est affiché et sa correspondance avec les routes/OpenAPI est
 vérifiée. Ces résultats locaux ne constituent pas une exécution de la CI distante.
 
-Les essais physiques restent **non réalisés pour la signalisation**. SIG-019
-attend le prototype ATtiny et la recette R-BUS après correction. SIG-020 est
+Le prototype breadboard ATtiny85 est déclaré fonctionnel le **25 novembre 2026**.
+Ses essais de transport sont rapportés dans le
+[rapprochement du nouveau lot A](SIGNALLING_RECONCILIATION.md).
+La recette complète **SIG-019 reste à réaliser** avec TrainPilot, le 10819,
+les occupations et les LED réelles. La recette R-BUS après correction reste à
+consigner. SIG-020 est
 reporté à la demande de l'utilisateur. Aucune validation de feux réels,
 de watchdog local, d'ABC ni de délai de réaction du matériel n'est déduite de
 ces tests.

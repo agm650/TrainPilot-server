@@ -108,6 +108,10 @@ Planned server release: 2.0.0.
 
 ### Changed
 
+- Reconcile `trainpilot_tickets/Lot_A/SIG-002` (2026-11-25) with the existing
+  z21 driver. Add exact address-10 packets for prototype codes 0..3 and a basic
+  versus extended addressing regression. Record the working ATtiny85 breadboard
+  and its configurable mapping; full SIG-019 hardware acceptance remains open.
 - Reconcile `trainpilot_tickets/Lot_A/SIG-001` (2026-11-25) with the delivered
   extended-accessory contract and signal service/API guards. Document existing
   coverage and the shared signal-unavailable error without introducing duplicate

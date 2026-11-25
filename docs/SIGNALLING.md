@@ -43,9 +43,10 @@ décrites ci-dessous ; elles ne remplacent pas les recettes matérielles.
   n'ont pas encore été refaits. L'utilisateur prévoit de les réaliser ; leurs
   résultats restent attendus. Le [compte rendu du lot A](hardware-tests/rbus/lot-A.md)
   reste la référence pour cette recette.
-- **SIG-019 — Banc z21 :** aucun prototype ATtiny n'est disponible actuellement.
-  Un montage sur breadboard est envisagé. La recette attend ce prototype,
-  son adresse, sa table de codes et la revalidation matérielle R-BUS.
+- **SIG-019 — Banc z21 :** le prototype sur breadboard ATtiny85 est déclaré
+  fonctionnel le **25 novembre 2026**. Son adresse utilisateur est **10** ;
+  ses codes sont 0 rouge, 1 vert, 2 jaune et 3 extinction. La recette complète
+  avec TrainPilot, le 10819 et les reprises R-BUS reste à effectuer.
 - **SIG-020 — Banc DCC-EX :** **reporté à la demande de l'utilisateur**.
   La détection d'occupation DCC-EX n'est pas encore disponible sur son banc.
   Ce ticket ne doit pas être entrepris dans la prochaine phase du lot D.
@@ -63,7 +64,8 @@ y compris après des réponses R-BUS partielles. Le repli précède toute ouvert
 dans chaque génération. Le [rapport de tests](TESTING.md#jalon-bal-logiciel--sig-014-à-sig-018)
 décrit les commandes reproductibles, la conformité et les limites.
 SIG-014 à SIG-018 constituent le jalon logiciel ; aucune recette matérielle
-n'est annoncée. SIG-019 attend le prototype et SIG-020 reste reporté.
+n'est annoncée pour la chaîne complète. Le prototype de SIG-019 est prêt ;
+sa recette complète reste ouverte. SIG-020 reste reporté.
 
 SIG-017 borne la file à **64 commandes en attente**, avec un seul worker.
 Une cible plus récente remplace celle du même signal. Un repli passe avant
@@ -705,5 +707,6 @@ Le serveur vérifie toujours les capacités courantes avant chaque commande.
 À la clôture du lot C, l'automatique attendait le lot D. SIG-015 à SIG-018
 livrent désormais ce jalon logiciel. Les contrôles des deux lots utilisent des
 simulateurs TCP/UDP et ne valident pas les feux réels.
-La recette SIG-019 attend le prototype et les essais R-BUS. SIG-020 est reporté
+La recette SIG-019 reste ouverte avec le prototype ATtiny85 fonctionnel et les
+essais R-BUS à consigner. SIG-020 est reporté
 tant que la détection DCC-EX du banc n'est pas disponible.
