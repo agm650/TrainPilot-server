@@ -33,6 +33,12 @@ func extendedAccessoryPacket(command station.ExtendedAccessoryCommand) ([]byte, 
 	return xbus(lanXSetExtendedAccessory, byte(raw>>8), byte(raw), byte(command.Aspect), 0), nil
 }
 
+// EncodeExtendedAccessory returns the LAN SET packet without opening a
+// connection. Diagnostics use the same encoder as SetExtendedAccessory.
+func EncodeExtendedAccessory(command station.ExtendedAccessoryCommand) ([]byte, error) {
+	return extendedAccessoryPacket(command)
+}
+
 func extendedInfoPacket(address int) ([]byte, error) {
 	raw, err := extendedRawAddress(address)
 	if err != nil {

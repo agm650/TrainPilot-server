@@ -710,3 +710,15 @@ simulateurs TCP/UDP et ne valident pas les feux réels.
 La recette SIG-019 reste ouverte avec le prototype ATtiny85 fonctionnel et les
 essais R-BUS à consigner. SIG-020 est reporté
 tant que la détection DCC-EX du banc n'est pas disponible.
+
+## Nouveau Lot_A/SIG-004 — Diagnostic CLI
+
+Le ticket `trainpilot_tickets/Lot_A/SIG-004` du 25 novembre 2026 est distinct
+de l'ancien SIG-004 du simulateur. Il ajoute le diagnostic autonome
+`dccd diagnostic extended-accessory` et le diagnostic via serveur
+`dccctl diagnostic extended-accessory`, pour z21, DCC-EX et simulateur.
+Les deux modes acceptent une adresse logique et un code d'aspect, avec dry-run.
+Le mode serveur exige un signal configuré et conserve l'API et ses protections.
+La [procédure dédiée](hardware-tests/signals/README.md) décrit les formats,
+les prérequis firmware et la recette des quatre codes du prototype à l'adresse
+10. Les validations locales n'attestent aucune couleur physique.

@@ -28,6 +28,12 @@ func extendedAccessoryCommand(command station.ExtendedAccessoryCommand) (string,
 	return fmt.Sprintf("<A %d %d>\n", command.Address, command.Aspect), nil
 }
 
+// EncodeExtendedAccessory returns the DCC-EX command without any I/O.
+// The firmware applies the address offset; this command keeps the public address.
+func EncodeExtendedAccessory(command station.ExtendedAccessoryCommand) (string, error) {
+	return extendedAccessoryCommand(command)
+}
+
 func (d *Driver) SetExtendedAccessory(ctx context.Context, command station.ExtendedAccessoryCommand) error {
 	encoded, err := extendedAccessoryCommand(command)
 	if err != nil {

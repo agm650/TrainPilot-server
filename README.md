@@ -506,6 +506,24 @@ permissions. Override the path with `--state-file`. The password is not stored.
 After the first login, later commands reuse the same session and refresh its
 tokens automatically when required.
 
+Extended signal diagnostics support z21, DCC-EX and simulator in two modes:
+
+```bash
+# Standalone preview: no connection or authentication.
+dccd diagnostic extended-accessory --driver z21 --address 10 --aspect 1 --dry-run
+
+# Running server: reads the configured signal mapping; remove --dry-run to command it.
+dccctl --server http://127.0.0.1:8080 --username dispatcher \
+  diagnostic extended-accessory --driver z21 --address 10 --aspect 1 --dry-run
+```
+
+Standalone real sends require an explicit `--station-address host:port` and an
+isolated bench with TrainPilot-server stopped. Server commands retain signal
+authorization and safety checks. JSON output distinguishes preview, dispatch
+and failure; physical state remains unknown. See the
+[signal diagnostic and hardware procedure](docs/hardware-tests/signals/README.md)
+for driver limits, firmware requirements and the four-aspect prototype test.
+
 The CLI locates a lease automatically from the server, user, and locomotive:
 
 ```bash

@@ -43,6 +43,13 @@ func main() {
 		err = serve(os.Args[2:])
 	case "user":
 		err = userCommand(os.Args[2:])
+	case "diagnostic":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		err = diagnosticCommand(ctx, os.Args[2:], os.Stdout, os.Stderr)
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
 	default:
 		usage()
 		err = fmt.Errorf("unknown command %q", os.Args[1])
@@ -52,7 +59,7 @@ func main() {
 	}
 }
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: dccd serve [--config file] [--log-feedback] | dccd user <bootstrap|add|list|enable|disable|role|passwd> [options]")
+	fmt.Fprintln(os.Stderr, "usage: dccd serve [--config file] [--log-feedback] | dccd user <bootstrap|add|list|enable|disable|role|passwd> [options] | dccd diagnostic extended-accessory [options]")
 }
 func loadServeConfig(args []string) (config.Config, error) {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)

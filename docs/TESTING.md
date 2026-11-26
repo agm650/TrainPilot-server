@@ -469,6 +469,15 @@ restaurée automatiquement après la reconnexion.
 
 ## Campagnes matérielles
 
+La commande de diagnostic des signaux dispose de deux modes (autonome et
+serveur actif), pour z21, DCC-EX et simulateur. Voir
+[`hardware-tests/signals/README.md`](hardware-tests/signals/README.md).
+Le dry-run autonome n'ouvre aucune connexion. Les tests du transport utilisent
+des sockets locaux ; l'intégration vérifie l'API authentifiée et ses refus.
+La fiche des quatre aspects à l'adresse 10 reste `NOT_TESTED` sur matériel.
+Cette livraison concerne le nouveau `trainpilot_tickets/Lot_A/SIG-004` et
+complète la recette physique de l'ancien SIG-019.
+
 Les campagnes d'aiguillages disposent désormais d'une procédure, de fiches et
 du script interactif `scripts/test-turnouts.sh`. Elles ne font jamais partie de
 la CI et ne sont pas considérées comme réussies tant qu'une fiche datée ne

@@ -1,6 +1,6 @@
 # Réconciliation du nouveau lot A — 25 novembre 2026
 
-Source : `Downloads/trainpilot_tickets/README.md` et `Lot_A/SIG-001..003.md`.
+Source : `Downloads/trainpilot_tickets/README.md` et `Lot_A/SIG-001..004.md`.
 La réconciliation porte sur le code présent, pas sur les mentions « À faire »
 du nouveau backlog. La version cible reste 2.0.0.
 
@@ -16,6 +16,7 @@ Les chemins de code cités ci-dessous sont relatifs à TrainPilot-server.
 | Lot_A/SIG-001 | SIG-003, SIG-009, SIG-010 | Contrat logiciel couvert ; responsabilités et erreurs précisées ci-dessous |
 | Lot_A/SIG-002 | SIG-012 | Logiciel couvert, références du prototype testées ; recette serveur/matériel à compléter dans SIG-019 |
 | Lot_A/SIG-003 | SIG-012, SIG-008, SIG-011 | Logiciel couvert, abonnement et retours spontanés vérifiés ; captures réelles à consigner dans SIG-019 |
+| Lot_A/SIG-004 | Complément CLI pour SIG-019 | Implémenté le 26 novembre : autonome et serveur actif, trois pilotes ; recette réelle à consigner |
 
 ## Lot_A/SIG-001 — Contrat des commandes étendues
 
@@ -122,10 +123,34 @@ sa qualité et, si émis par la centrale, un retour spontané causé par un autr
 client. Relever l'absence éventuelle de réponse sans la transformer en succès
 physique. Comparer ensuite ces observations avec les LED dans SIG-019.
 
+## Lot_A/SIG-004 — Diagnostic de transport
+
+**État : logiciel implémenté le 26 novembre 2026 ; essai matériel ouvert.**
+Les deux modes ont été confirmés par l'utilisateur, pour les trois pilotes.
+
+- `dccd diagnostic extended-accessory` utilise directement le pilote sur un
+  banc isolé. Le dry-run fonctionne sans centrale. L'envoi réel exige une cible
+  explicite, découvre les capacités et vérifie une voie alimentée connue.
+- `dccctl diagnostic extended-accessory` résout l'adresse/code dans le mapping
+  d'un signal configuré. L'API existante conserve droits, mode manuel et
+  protections d'occupation/reprise. Aucun endpoint brut n'est créé.
+- Les aperçus utilisent les encodeurs de production. La z21 affiche son SET
+  LAN en hexadécimal et binaire, l'adresse convertie et le XOR. DCC-EX affiche
+  sa commande texte ; le simulateur reste en mémoire.
+- Les résultats JSON distinguent dry-run, dispatch et échec, avec état physique
+  inconnu. Aucun aspect n'est rejoué automatiquement et aucune voie réelle
+  n'est mise sous tension par le diagnostic autonome.
+
+Les commandes et la fiche des quatre aspects à l'adresse 10 sont dans
+[`hardware-tests/signals/README.md`](hardware-tests/signals/README.md).
+Les tests locaux utilisent le vrai pilote z21 avec une fausse centrale UDP,
+le pilote DCC-EX sur TCP local, le simulateur et l'API authentifiée réelle.
+L'essai z21/LED depuis les nouvelles commandes reste `NOT_TESTED`.
+
 ## Suite du travail
 
-Les trois tickets ont été rapprochés de l'existant. Le nouveau `Lot_A/SIG-004`
-reste à réaliser : CLI de diagnostic et affichage des paquets en dry-run.
+Les trois premiers tickets ont été rapprochés de l'existant. Le logiciel du
+nouveau `Lot_A/SIG-004` est livré avec ses procédures de validation.
 L'ancien SIG-019 reste la recette complète du banc, désormais équipé du
 prototype fonctionnel. L'ancien SIG-020 reste reporté selon le choix utilisateur.
 Les autres lots du nouveau backlog n'ont pas été audités par ce rapprochement.
@@ -141,8 +166,25 @@ Résultats locaux du 25 novembre 2026, sans matériel physique :
 | Lot_A/SIG-003 et intégration finale | 1 293 tests dans 32 packages réussis en standard, avec `-race` et avec `CGO_ENABLED=0` |
 | Contrôles complémentaires | `go vet ./...`, `git diff --check`, formatage et références de fichiers vérifiés |
 
-Les tests de transport utilisent des sockets UDP locaux et des vecteurs fixes.
-Ils complètent la couverture existante ; le code de production des pilotes et
-les contrats HTTP/WebSocket ne sont pas modifiés. Les trois tickets externes et
-leur README sont mis à jour. Ce document conserve la trace versionnée dans le
-dépôt serveur, puisque le dossier Downloads n'appartient pas à ce dépôt.
+Pour SIG-001 à SIG-003, les tests de transport utilisent des sockets UDP locaux
+et des vecteurs fixes. Ils complètent la couverture existante sans modifier le
+code de production des pilotes ni les contrats HTTP/WebSocket. Les trois tickets
+externes et leur README sont mis à jour. Ce document conserve la trace versionnée
+dans le dépôt serveur, puisque le dossier Downloads n'appartient pas à ce dépôt.
+
+### Validation de l'implémentation SIG-004 — 26 novembre 2026
+
+- Suite complète `go test -race ./...` réussie, y compris les nouveaux tests
+  UDP/TCP, CLI et API réelle. Un premier passage avait rencontré un refus 401
+  dans le test existant `TestExternalOccupancyAuthenticationAndLimits`.
+  Trois reprises isolées, puis la suite complète passent, sans modifier
+  le code d'authentification ni ce test existant.
+- `go vet ./...`, formatage Go et différences Git vérifiés.
+- Tests de `internal/diagnostic`, `cmd/dccctl` et `cmd/dccd` réussis avec
+  `CGO_ENABLED=0` ; compilation des deux binaires Linux ARM64 sans CGO réussie.
+- Invocations réelles des CLI vérifiées pour les aperçus z21/DCC-EX et l'envoi
+  au simulateur autonome. Aucun envoi à une centrale physique.
+
+SIG-004 expose les encodeurs existants pour le diagnostic. Les chemins de
+transport et les contrats HTTP/WebSocket restent ceux déjà livrés.
+La recette réelle des quatre aspects à l'adresse 10 demeure ouverte.

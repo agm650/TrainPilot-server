@@ -18,6 +18,14 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- `trainpilot_tickets/Lot_A/SIG-004` extended-accessory diagnostics for z21,
+  DCC-EX and simulator: standalone `dccd diagnostic extended-accessory` and
+  authenticated `dccctl diagnostic extended-accessory` through configured
+  signals and existing server safety checks. Dry-run reuses driver encoders
+  and shows z21 LAN bytes, binary, converted address and XOR, or DCC-EX text.
+  One-shot dispatch has bounded discovery, explicit hardware targets and JSON
+  results without physical acknowledgment. Loopback transport/API tests and a
+  four-aspect address-10 bench procedure complement the pending SIG-019 recipe.
 - SIG-018 end-to-end automatic BAL scenarios through REST/WebSocket, simulator
   feedback and a UDP z21 fixture using the real driver. They verify stop-first
   startup/recovery, partial R-BUS snapshots, recovery without train movement,

@@ -60,6 +60,7 @@ func newRootCommand() (*cobra.Command, error) {
 		newTurnoutsCommand(app),
 		newTurnoutCommand(app),
 		newTopologyCommand(app),
+		newDiagnosticCommand(app),
 		newExportRollingStockCommand(app),
 		newImportRollingStockCommand(app),
 		newExportLayoutCommand(app),
