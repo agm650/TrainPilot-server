@@ -107,7 +107,7 @@ func TestCompoundTurnoutContractsAreDocumented(t *testing.T) {
 		}
 	}
 	for _, fragment := range []string{
-		"version: 1.17.0",
+		"version: 1.18.0",
 		"topologyRevision:",
 		"layoutPresentationRevision:",
 		"name: turnout.commanded",

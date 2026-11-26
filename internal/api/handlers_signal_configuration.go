@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -93,6 +95,8 @@ func (s *Server) signalConfigureAllowed(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) applySignalConfiguration(ctx context.Context, id string, next *model.SignalDefinition, apply func() error) error {
+	s.configurationMu.Lock()
+	defer s.configurationMu.Unlock()
 	if runtime := s.signals.Load(); runtime != nil {
 		return runtime.ApplySignalConfiguration(ctx, id, next, apply)
 	}
@@ -145,10 +149,36 @@ func signalResourceHandlers[T any](s *Server, ops signalResource[T]) signalHandl
 				next = ops.signal(value)
 			}
 			err = s.applySignalConfiguration(r.Context(), retireID, next, func() error {
-				if create {
-					return ops.create(r.Context(), value)
+				changed := true
+				if !create {
+					old, err := ops.get(r.Context(), id)
+					if err != nil {
+						return err
+					}
+					a, err := json.Marshal(old)
+					if err != nil {
+						return err
+					}
+					b, err := json.Marshal(value)
+					if err != nil {
+						return err
+					}
+					changed = !bytes.Equal(a, b)
 				}
-				return ops.update(r.Context(), value)
+				var err error
+				if create {
+					err = ops.create(r.Context(), value)
+				} else {
+					err = ops.update(r.Context(), value)
+				}
+				if err == nil && changed {
+					operation := "updated"
+					if create {
+						operation = "created"
+					}
+					s.events.Publish("signal.configuration.changed", model.SignalConfigurationChanged{Resource: ops.path, ID: id, Operation: operation})
+				}
+				return err
 			})
 			if err != nil {
 				writeOperationProblem(w, err, "signal_configuration_failed")
@@ -174,7 +204,13 @@ func signalResourceHandlers[T any](s *Server, ops signalResource[T]) signalHandl
 		if ops.signal != nil {
 			retireID = id
 		}
-		if err := s.applySignalConfiguration(r.Context(), retireID, nil, func() error { return ops.remove(r.Context(), id) }); err != nil {
+		if err := s.applySignalConfiguration(r.Context(), retireID, nil, func() error {
+			if err := ops.remove(r.Context(), id); err != nil {
+				return err
+			}
+			s.events.Publish("signal.configuration.changed", model.SignalConfigurationChanged{Resource: ops.path, ID: id, Operation: "deleted"})
+			return nil
+		}); err != nil {
 			writeOperationProblem(w, err, "signal_configuration_failed")
 			return
 		}

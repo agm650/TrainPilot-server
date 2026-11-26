@@ -511,6 +511,9 @@ support administrator CRUD through the existing API. Read-only catalogs expose
 BAL/manual-DARK and ATtiny85 presets. See the
 [lot B server guide](docs/SIGNALLING_LOT_B.md) for endpoints, cloning rules,
 runtime invalidation and generic report quality. macOS integration is deferred.
+The existing WebSocket publishes `signal.configuration.changed` after committed
+CRUD changes; snapshots include `signalDecoderProfiles` with coherent signal
+configuration. Event API version 1.18.0 retains sequence-gap snapshot recovery.
 
 Extended signal diagnostics support z21, DCC-EX and simulator in two modes:
 

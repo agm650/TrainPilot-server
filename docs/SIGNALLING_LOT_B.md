@@ -9,7 +9,7 @@ Le client macOS est explicitement hors périmètre de cette implémentation.
 | --- | --- |
 | SIG-005 | Profils matériels réutilisables, migration, associations et DARK manuel |
 | SIG-006 | CRUD individuel, catalogues de préréglages et commande manuelle protégée |
-| SIG-007 | Complément serveur temps réel : à suivre ; macOS reporté |
+| SIG-007 | Serveur livré : notifications et snapshots cohérents ; partie macOS reportée, ticket global partiel |
 
 ## SIG-005 — Deux types de profils
 
@@ -44,6 +44,9 @@ avec un nouvel identifiant, modifier cette copie puis réaffecter explicitement
 les signaux concernés. Le remplacement d'un layout respecte aussi cette règle.
 La suppression d'un profil utilisé est refusée. Changer de profil conserve
 le placement logique et les coordonnées du symbole graphique.
+Lors d'une réaffectation à un profil de codes différents, retirer les anciens
+`aspectCodes` calculés de la requête et fournir les nouvelles associations.
+Le serveur résout les codes ; une copie obsolète ne peut pas les remplacer.
 
 `SNCFBAL3WithDarkProfile()` ajoute une extinction `DARK`, de rôle `other`, avec
 `manualOnly: true`. BAL conserve exactement trois aspects automatiques : stop,
@@ -147,7 +150,55 @@ et préemption de l'arrêt lent par la coupure de voie.
 La suite complète `go test -race ./...`, `go vet ./...` et les tests ciblés
 sans CGO réussissent. L'inventaire serveur/OpenAPI est également vérifié.
 
-## Suite des tickets
+## SIG-007 — Synchronisation serveur
 
-SIG-007 complétera les événements et snapshots serveur. Le décodage et
-l'affichage macOS, ainsi que sa production d'archives adaptées, restent reportés.
+Le contrat événementiel passe à **1.18.0**. L'API HTTP reste à **1.22.0**.
+Le WebSocket existant conserve ses événements de commande, d'échec, de mode et
+d'état. Le nouvel événement est une invalidation de configuration :
+
+```json
+{"type":"signal.configuration.changed","sequence":123,
+ "timestamp":"2026-11-26T12:00:00Z",
+ "payload":{"resource":"signals","id":"s1","operation":"updated"}}
+```
+
+`resource` vaut `signals`, `signal-profiles` ou `signal-decoder-profiles`.
+`operation` vaut `created`, `updated` ou `deleted`. Les identifiants restent
+ceux du stockage et du layout. Une transaction refusée et un PUT de contenu
+identique ne publient pas cet événement. Les changements runtime peuvent
+toutefois être publiés lors de la frontière restrictive d'un PUT ; les vrais
+envois répétés restent des événements de commande distincts.
+
+Après une notification, un client recharge la configuration ou envoie
+`client.snapshot_request`. La notification n'est pas une commande d'aspect
+et ne confirme aucun feu. L'import continue d'utiliser `layout.imported` et
+les changements de mode conservent `signal.mode.changed`.
+
+Les snapshots contiennent toujours les trois tableaux `signals`, `signalProfiles`
+et `signalDecoderProfiles`, y compris vides. La révision de signalisation inclut
+les profils matériels. La lecture des définitions/runtime et des ressources de
+configuration est protégée contre une mutation concurrente : import, CRUD et
+changement de mode ne peuvent pas produire des profils d'une génération avec
+les signaux d'une autre.
+
+La séquence globale est capturée avant les lectures. Les clients ignorent les
+événements anciens/doublons, détectent les trous et demandent un snapshot.
+Une reconnexion donne l'état courant avec ses profils et associations, sans
+rejeu d'anciennes commandes d'ouverture. L'ajout est compatible avec les anciens
+clients qui ignorent les nouveaux champs/événements.
+
+Les tests serveur couvrent notifications CRUD des trois collections, échec et
+PUT identique sans notification, snapshots/reconnexion, tableaux vides et
+cohérence de la révision sous des créations/réaffectations/suppressions
+concurrentes de profils. Les tests existants de perte de séquence et débordement
+de file restent actifs.
+
+Validation finale : suite complète `go test -race ./...`, `go vet ./...`,
+tests ciblés sans CGO et compilation Linux ARM64 des binaires serveur/CLI
+réussis. Aucun essai matériel ni test du client macOS n'est inclus.
+
+**Partie macOS reportée sur demande de l'utilisateur.** Son décodage, son
+affichage demandé/transmis/observé et ses tests de reconnexion restent à faire.
+Son éditeur devra aussi produire les archives layout adaptées (v10). Aucun
+fichier du client n'est modifié. SIG-007 ne doit donc pas être considéré comme
+entièrement terminé dans le backlog commun serveur/client.

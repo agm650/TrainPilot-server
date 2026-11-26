@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: DCC Control Server Events
-  version: 1.17.0
+  version: 1.18.0
   description: >-
     WebSocket event contract for native clients, including complete sequenced
     snapshots and explicit resynchronization requests. After a snapshot, clients
@@ -46,6 +46,7 @@ channels:
       signalCommanded: { $ref: '#/components/messages/SignalCommanded' }
       signalCommandFailed: { $ref: '#/components/messages/SignalCommandFailed' }
       signalModeChanged: { $ref: '#/components/messages/SignalModeChanged' }
+      signalConfigurationChanged: { $ref: '#/components/messages/SignalConfigurationChanged' }
       routeReserved: { $ref: '#/components/messages/RouteReserved' }
       routeActivated: { $ref: '#/components/messages/RouteActivated' }
       routeReleased: { $ref: '#/components/messages/RouteReleased' }
@@ -290,6 +291,27 @@ components:
         state: { type: string, enum: [idle, reserved, active] }
         reservedBySession: { type: string }
   messages:
+    SignalConfigurationChanged:
+      name: signal.configuration.changed
+      description: >-
+        Committed signal/profile CRUD notification with stable identifiers.
+        Identical configuration PUTs and failed transactions emit no notification.
+        Reload configuration or request client.snapshot_request; the payload is
+        an invalidation, never a physical acknowledgment or aspect instruction.
+        Actual transport writes remain separate signal.commanded events.
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/EventEnvelope'
+          - type: object
+            properties:
+              type: { const: signal.configuration.changed }
+              payload:
+                type: object
+                required: [resource, id, operation]
+                properties:
+                  resource: { type: string, enum: [signals, signal-profiles, signal-decoder-profiles] }
+                  id: { type: string, minLength: 1 }
+                  operation: { type: string, enum: [created, updated, deleted] }
     SignalAspectChanged:
       name: signal.aspect.changed
       description: >-
@@ -372,8 +394,12 @@ components:
           capturedAt: { type: string, format: date-time }
           payload:
             type: object
-            required: [station, stationStatus, locomotives, controlLeases, locomotiveControlStates, blocks, turnouts, routes, topologyRevision, layoutPresentationRevision, signals, signalProfiles]
+            required: [station, stationStatus, locomotives, controlLeases, locomotiveControlStates, blocks, turnouts, routes, topologyRevision, layoutPresentationRevision, signals, signalProfiles, signalDecoderProfiles]
             properties:
+              signalDecoderProfiles:
+                type: array
+                description: Always an array in 1.18.0, including when empty. Configuration shares the signal definition snapshot boundary.
+                items: { $ref: './openapi.yaml#/components/schemas/SignalDecoderProfile' }
               signals:
                 type: array
                 description: Optional in earlier servers; always an array in 1.17.0, including when empty.

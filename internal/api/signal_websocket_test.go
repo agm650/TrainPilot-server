@@ -115,7 +115,7 @@ func TestSignalWebSocketEmptyArrays(t *testing.T) {
 	ws := dialTestWebSocket(t, f.server.URL, f.accessToken)
 	defer ws.close()
 	snapshot := readTestSnapshot(t, ws)
-	if snapshot.Payload.Signals == nil || snapshot.Payload.SignalProfiles == nil || len(snapshot.Payload.Signals) != 0 {
+	if snapshot.Payload.Signals == nil || snapshot.Payload.SignalProfiles == nil || snapshot.Payload.SignalDecoderProfiles == nil || len(snapshot.Payload.Signals) != 0 {
 		t.Fatal(snapshot)
 	}
 }

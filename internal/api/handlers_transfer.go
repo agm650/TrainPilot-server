@@ -54,6 +54,8 @@ func (s *Server) importLayout(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.configurationMu.Lock()
+	defer s.configurationMu.Unlock()
 	if err := s.transfer.ImportLayout(r.Context(), userFrom(r), data, replace); err != nil {
 		writeOperationProblem(w, err, "layout_import_failed")
 		return

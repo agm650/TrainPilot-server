@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -20,6 +21,7 @@ const (
 )
 
 type Server struct {
+	configurationMu   sync.Mutex
 	mux               *http.ServeMux
 	auth              *service.AuthService
 	control           *service.ControlService

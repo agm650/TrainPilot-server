@@ -239,6 +239,19 @@ func (s *SignalService) applyLayoutLocked(ctx context.Context, apply func() erro
 func (s *SignalService) Signals() []model.Signal {
 	s.reloadMu.Lock()
 	defer s.reloadMu.Unlock()
+	return s.signalsLocked()
+}
+
+// WithConfigurationSnapshot prevents imports, CRUD and mode changes from
+// mixing runtime definitions with metadata read by the snapshot callback.
+// The callback must not call Signals/Reload or mutate signal configuration.
+func (s *SignalService) WithConfigurationSnapshot(read func([]model.Signal) error) error {
+	s.reloadMu.Lock()
+	defer s.reloadMu.Unlock()
+	return read(s.signalsLocked())
+}
+
+func (s *SignalService) signalsLocked() []model.Signal {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	result := make([]model.Signal, 0, len(s.entries))

@@ -190,6 +190,14 @@ type SignalModeChanged struct {
 	Mode     SignalMode `json:"mode"`
 }
 
+// A committed configuration notification is an invalidation, not an aspect
+// command or physical acknowledgment. Request a fresh snapshot or reload GETs.
+type SignalConfigurationChanged struct {
+	Resource  string `json:"resource"`
+	ID        string `json:"id"`
+	Operation string `json:"operation"`
+}
+
 func NewSignalState(s SignalDefinition, profile SignalProfile) (SignalState, error) {
 	normalized, err := NormalizeSignalDefinition(s, profile)
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 )
 
 type systemSnapshotPayload struct {
+	SignalDecoderProfiles      []model.SignalDecoderProfile   `json:"signalDecoderProfiles"`
 	Signals                    []model.Signal                 `json:"signals"`
 	SignalProfiles             []model.SignalProfile          `json:"signalProfiles"`
 	SignallingRevision         string                         `json:"signallingRevision,omitempty"`
@@ -64,50 +65,75 @@ func (s *Server) buildSystemSnapshot(ctx context.Context, session model.Session)
 	if err != nil {
 		return systemSnapshot{}, err
 	}
-	blocks, err := s.railway.Blocks(ctx)
+	payload, err := s.snapshotConfiguration(ctx)
 	if err != nil {
 		return systemSnapshot{}, err
 	}
-	turnouts, err := s.railway.Turnouts(ctx)
-	if err != nil {
-		return systemSnapshot{}, err
-	}
-	routes, err := s.routes.List(ctx)
-	if err != nil {
-		return systemSnapshot{}, err
-	}
-	topologyDefinition, err := s.topologyDefinition(ctx, turnouts)
-	if err != nil {
-		return systemSnapshot{}, err
-	}
-	presentationDefinition, err := s.layoutPresentationDefinition(ctx)
-	if err != nil {
-		return systemSnapshot{}, err
-	}
-	signals, err := s.readSignals(ctx)
-	if err != nil {
-		return systemSnapshot{}, err
-	}
+	payload.Station = s.station.Capabilities()
+	payload.StationStatus = status
+	payload.Locomotives = snapshotItems(locomotives)
+	payload.ControlLeases = snapshotItems(leases)
+	payload.LocomotiveControlStates = snapshotItems(controlStates)
 	return systemSnapshot{
 		Type:       "system.snapshot",
 		Sequence:   sequence,
 		CapturedAt: time.Now().UTC(),
-		Payload: systemSnapshotPayload{
+		Payload:    payload,
+	}, nil
+}
+
+func (s *Server) snapshotConfiguration(ctx context.Context) (systemSnapshotPayload, error) {
+	s.configurationMu.Lock()
+	defer s.configurationMu.Unlock()
+	var payload systemSnapshotPayload
+	runtime := s.signals.Load()
+	read := func(signals []model.Signal) error {
+		blocks, err := s.railway.Blocks(ctx)
+		if err != nil {
+			return err
+		}
+		turnouts, err := s.railway.Turnouts(ctx)
+		if err != nil {
+			return err
+		}
+		routes, err := s.routes.List(ctx)
+		if err != nil {
+			return err
+		}
+		topology, err := s.topologyDefinition(ctx, turnouts)
+		if err != nil {
+			return err
+		}
+		presentation, err := s.layoutPresentationDefinition(ctx)
+		if err != nil {
+			return err
+		}
+		if runtime == nil {
+			signals, err = s.readSignals(ctx)
+			if err != nil {
+				return err
+			}
+		}
+		payload = systemSnapshotPayload{
 			Signals:                    snapshotItems(signals),
-			SignalProfiles:             snapshotItems(topologyDefinition.SignalProfiles),
-			SignallingRevision:         topologyDefinition.SignallingRevision,
-			Station:                    s.station.Capabilities(),
-			StationStatus:              status,
-			Locomotives:                snapshotItems(locomotives),
-			ControlLeases:              snapshotItems(leases),
-			LocomotiveControlStates:    snapshotItems(controlStates),
+			SignalProfiles:             snapshotItems(topology.SignalProfiles),
+			SignalDecoderProfiles:      snapshotItems(topology.SignalDecoderProfiles),
+			SignallingRevision:         topology.SignallingRevision,
 			Blocks:                     snapshotItems(blocks),
 			Turnouts:                   snapshotItems(turnouts),
 			Routes:                     snapshotItems(routes),
-			TopologyRevision:           topologyDefinition.Revision,
-			LayoutPresentationRevision: presentationDefinition.Revision,
-		},
-	}, nil
+			TopologyRevision:           topology.Revision,
+			LayoutPresentationRevision: presentation.Revision,
+		}
+		return nil
+	}
+	var err error
+	if runtime != nil {
+		err = runtime.WithConfigurationSnapshot(read)
+	} else {
+		err = read(nil)
+	}
+	return payload, err
 }
 
 func (s *Server) writeSystemSnapshot(conn *ws.Conn, r *http.Request) (uint64, error) {

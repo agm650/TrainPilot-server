@@ -6,7 +6,7 @@ Versions du contrat actuellement documentées :
 
 - serveur : `0.2.0` ;
 - API HTTP : `1.22.0` ;
-- API événementielle : `1.17.0` ;
+- API événementielle : `1.18.0` ;
 - format des scénarios du simulateur : `1`.
 
 Ce guide explique comment utiliser TrainPilot-server comme banc virtuel pour
@@ -258,7 +258,7 @@ Exemple :
   "serverVersion": "0.2.0",
   "apiVersion": "1.22.0",
   "minimumClientApiVersion": "1.0.0",
-  "eventApiVersion": "1.17.0",
+  "eventApiVersion": "1.18.0",
   "minimumClientEventApiVersion": "1.3.0",
   "station": {
     "driver": "simulator",
@@ -468,6 +468,9 @@ Le premier message est toujours `system.snapshot` :
     "blocks": [],
     "turnouts": [],
     "routes": [],
+    "signals": [],
+    "signalProfiles": [],
+    "signalDecoderProfiles": [],
     "topologyRevision": "<sha256-topologie>",
     "layoutPresentationRevision": "<sha256-presentation>"
   }
@@ -476,6 +479,13 @@ Le premier message est toujours `system.snapshot` :
 
 Le client doit remplacer son état local complet par ce snapshot. Les tableaux
 sont présents même lorsqu'ils sont vides.
+
+Les signaux et leurs profils logiques/matériels partagent une frontière de
+configuration cohérente. `signal.configuration.changed` annonce un CRUD
+commité avec `resource`, `id` et `operation`. Demander ensuite un snapshot ou
+recharger les ressources concernées. Les états demandé/transmis/rapporté et
+leur qualité restent distincts d'une confirmation physique. Voir le
+[guide du nouveau lot B](SIGNALLING_LOT_B.md). La partie macOS reste reportée.
 
 `controlLeases` contient uniquement les leases complets appartenant à la
 session authentifiée. `locomotiveControlStates` contient l'occupation publique

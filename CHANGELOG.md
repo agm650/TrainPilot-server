@@ -18,6 +18,13 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- `trainpilot_tickets/Lot_B/SIG-007` server-side configuration notifications
+  with stable resource IDs, emitted only after committed CRUD changes and
+  suppressed for identical PUTs. Snapshots include decoder profiles and share
+  a configuration boundary with imports, mode changes and runtime reloads.
+  WebSocket tests cover CRUD, failures, reconnect, empty arrays and concurrent
+  configuration changes; existing sequence-gap recovery stays in place.
+  Events advance to 1.18.0. The macOS part remains deferred by user request.
 - `trainpilot_tickets/Lot_B/SIG-006` administrator CRUD for signal definitions,
   signalling profiles and decoder profiles, plus read-only preset catalogs and
   typed Go client methods. Creation cannot overwrite an existing ID. Referenced
