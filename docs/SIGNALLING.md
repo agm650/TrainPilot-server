@@ -1,5 +1,10 @@
 # Signalisation — spécification SIG-001
 
+Le nouveau `trainpilot_tickets/Lot_B` étend cette base. Voir
+[profils matériels et administration](SIGNALLING_LOT_B.md) pour la livraison
+du 26 novembre 2026 : associations de profils, DARK manuel et format layout 10.
+La partie macOS reste reportée à la demande de l'utilisateur.
+
 Version cible du serveur : **2.0.0**, avec les autres lots de signalisation.
 Ce document fixe les contrats des lots B à D, validés le 18 novembre 2026.
 La validation comprend les précisions de généricité apportées par l'utilisateur.

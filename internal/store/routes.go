@@ -231,7 +231,7 @@ func (s *Store) ExportLayout(ctx context.Context) (model.LayoutDefinition, error
 		defs = append(defs, def)
 	}
 	return model.LayoutDefinition{
-		SignalProfiles: topology.SignalProfiles, Signals: topology.Signals,
+		SignalProfiles: topology.SignalProfiles, Signals: topology.Signals, SignalDecoderProfiles: topology.SignalDecoderProfiles,
 		Presentation:            &presentation,
 		Blocks:                  blocks,
 		Turnouts:                turnouts,
@@ -313,6 +313,9 @@ func (s *Store) importLayout(ctx context.Context, layout model.LayoutDefinition,
 			if err := rejectExistingTurnoutAddressConflicts(ctx, tx, normalizedTurnouts); err != nil {
 				return err
 			}
+		}
+		if err := replaceSignalDecoderProfiles(ctx, tx, layout.SignalDecoderProfiles, replace); err != nil {
+			return err
 		}
 		if replace {
 			if err := replaceSignalDefinitions(ctx, tx, nil, nil, true); err != nil {

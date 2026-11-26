@@ -508,6 +508,7 @@ type RouteDefinition struct {
 }
 
 type LayoutDefinition struct {
+	SignalDecoderProfiles   []SignalDecoderProfile   `json:"signalDecoderProfiles,omitempty"`
 	SignalProfiles          []SignalProfile          `json:"signalProfiles,omitempty"`
 	Signals                 []SignalDefinition       `json:"signals,omitempty"`
 	Presentation            *LayoutPresentation      `json:"presentation,omitempty"`

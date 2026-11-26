@@ -609,7 +609,8 @@ revision.
 ## Import and export
 
 Exports are ZIP archives containing `manifest.json` and a JSON document.
-Layout archives use version 9 and include graphical presentation, occupancy
+Layout archives use version 10 and include reusable signal decoder profiles,
+graphical presentation, occupancy
 provider power dependencies, configurable signal profiles and definitions.
 Rolling-stock archives remain version 7. Layout versions 1 through 8 remain importable.
 Imports use `merge` by default. `--replace` replaces the corresponding library

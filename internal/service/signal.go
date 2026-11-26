@@ -244,6 +244,10 @@ func (s *SignalService) Signals() []model.Signal {
 		for id, code := range r.definition.Endpoint.AspectCodes {
 			d.Endpoint.AspectCodes[id] = code
 		}
+		d.Endpoint.AspectBindings = make(map[model.SignalAspectID]string, len(r.definition.Endpoint.AspectBindings))
+		for id, function := range r.definition.Endpoint.AspectBindings {
+			d.Endpoint.AspectBindings[id] = function
+		}
 		result = append(result, model.Signal{Definition: d, State: cloneSignalState(r.state)})
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Definition.ID < result[j].Definition.ID })

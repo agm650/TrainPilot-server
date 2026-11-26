@@ -16,6 +16,10 @@ func validateStoredSignalLayout(ctx context.Context, tx *sqlite.Tx, profiles []m
 		return err
 	}
 	layout.SignalProfiles = profiles
+	layout.SignalDecoderProfiles, err = readSignalDecoderProfiles(ctx, tx)
+	if err != nil {
+		return err
+	}
 	layout.Signals = signals
 	indexes := map[string]int{}
 	for i, b := range layout.Blocks {

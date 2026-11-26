@@ -29,3 +29,20 @@ func TestSignalMetadataPreservesLegacyPhysicalRevision(t *testing.T) {
 		t.Fatal("modified signalling metadata passed revision validation")
 	}
 }
+
+func TestDecoderMetadataRevisionAndOwnedMappings(t *testing.T) {
+	l := topologyfixture.PassingStation()
+	l.SignalDecoderProfiles = []model.SignalDecoderProfile{model.ATtiny85TargetAProfile()}
+	a, err := DefinitionFromLayout(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.SignalDecoderProfiles[0].AspectCodes["STOP"] = 9
+	if a.SignalDecoderProfiles[0].AspectCodes["STOP"] != 0 {
+		t.Fatal("canonical definition shares caller mapping")
+	}
+	b, err := DefinitionFromLayout(l)
+	if err != nil || a.Revision != b.Revision || a.SignallingRevision == b.SignallingRevision {
+		t.Fatal(a, b, err)
+	}
+}

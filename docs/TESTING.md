@@ -95,7 +95,7 @@
 ### Jalon BAL logiciel — SIG-014 à SIG-018
 
 La cible serveur reste **2.0.0**, sous `Unreleased`. Les contrats courants sont
-HTTP **1.20.0**, événements **1.17.0**, circuit **9**, matériel roulant **7**.
+HTTP **1.21.0**, événements **1.17.0**, circuit **10**, matériel roulant **7**.
 Les minima clients restent HTTP 1.0.0 et événements 1.3.0. Le test
 `TestSignallingContractVersionsMatchLiveServer` compare les versions des fichiers
 OpenAPI/AsyncAPI à celles annoncées par un serveur actif. L'inventaire reste

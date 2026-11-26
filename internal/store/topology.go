@@ -143,13 +143,12 @@ func (s *Store) ListTurnoutTopologies(ctx context.Context) ([]model.TurnoutTopol
 }
 
 func (s *Store) GetTopologyDefinition(ctx context.Context) (model.LayoutDefinition, error) {
-	profiles, err := s.ListSignalProfiles(ctx)
+	profiles, signals, decoders, err := s.SignalConfigurationWithDecoders(ctx)
 	if err != nil {
 		return model.LayoutDefinition{}, err
 	}
-	signals, err := s.ListSignals(ctx)
-	if err != nil {
-		return model.LayoutDefinition{}, err
+	if len(decoders) == 0 {
+		decoders = nil
 	}
 	if len(profiles) == 0 {
 		profiles = nil
@@ -170,7 +169,7 @@ func (s *Store) GetTopologyDefinition(ctx context.Context) (model.LayoutDefiniti
 		return model.LayoutDefinition{}, err
 	}
 	return model.LayoutDefinition{
-		SignalProfiles: profiles, Signals: signals,
+		SignalProfiles: profiles, Signals: signals, SignalDecoderProfiles: decoders,
 		TopologyNodes:     nodes,
 		TrackSections:     sections,
 		TurnoutTopologies: turnoutTopologies,

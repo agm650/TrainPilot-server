@@ -30,9 +30,11 @@ const SignalEndpointDCCExtended SignalEndpointKind = "dcc-extended"
 
 // Manufacturer and country are intentionally absent from the wire mapping.
 type SignalEndpoint struct {
-	Kind          SignalEndpointKind     `json:"kind"`
-	LinearAddress int                    `json:"linearAddress"`
-	AspectCodes   map[SignalAspectID]int `json:"aspectCodes"`
+	DecoderProfileID string                    `json:"decoderProfileId,omitempty"`
+	AspectBindings   map[SignalAspectID]string `json:"aspectBindings,omitempty"`
+	Kind             SignalEndpointKind        `json:"kind"`
+	LinearAddress    int                       `json:"linearAddress"`
+	AspectCodes      map[SignalAspectID]int    `json:"aspectCodes"`
 }
 
 type SignalPlacement struct {
@@ -124,6 +126,9 @@ func validateSignalDefinition(s SignalDefinition, profile SignalProfile) error {
 		return invalid("explicit downstream signal or terminal is required")
 	}
 	e := s.Endpoint
+	if e.DecoderProfileID == "" && len(e.AspectBindings) != 0 || e.DecoderProfileID != "" && len(e.AspectBindings) != len(profile.Aspects) {
+		return invalid("decoder profile and complete aspect bindings must agree")
+	}
 	if e.Kind != SignalEndpointDCCExtended || e.LinearAddress < MinSignalLinearAddress || e.LinearAddress > MaxSignalLinearAddress {
 		return invalid("unsupported endpoint kind or address")
 	}

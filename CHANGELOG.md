@@ -18,6 +18,12 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- `trainpilot_tickets/Lot_B/SIG-005` reusable decoder profiles and explicit
+  logical-to-hardware aspect bindings, with the ATtiny85 target-A preset.
+  Referenced mappings require cloning before code changes; profile switches
+  preserve placement and legacy inline mappings remain supported. Manual-only
+  DARK coexists with the three automatic BAL roles. SQLite migration and layout
+  format 10 preserve configuration across restart; HTTP advances to 1.21.0.
 - `trainpilot_tickets/Lot_A/SIG-004` extended-accessory diagnostics for z21,
   DCC-EX and simulator: standalone `dccd diagnostic extended-accessory` and
   authenticated `dccctl diagnostic extended-accessory` through configured

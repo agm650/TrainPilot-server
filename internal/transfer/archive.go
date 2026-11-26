@@ -22,7 +22,7 @@ import (
 const (
 	FormatID            = "org.dcc-control.package"
 	FormatVersion       = 7 // rolling-stock archives
-	LayoutFormatVersion = 9
+	LayoutFormatVersion = 10
 	OldestVersion       = 1
 	MaxArchiveSize      = 25 << 20
 	MaxEntrySize        = 10 << 20
@@ -61,6 +61,7 @@ type layoutArchiveBlockDefinition struct {
 }
 
 type layoutArchiveDefinition struct {
+	SignalDecoderProfiles   []model.SignalDecoderProfile   `json:"signalDecoderProfiles,omitempty"`
 	SignalProfiles          []model.SignalProfile          `json:"signalProfiles"`
 	Signals                 []model.SignalDefinition       `json:"signals"`
 	Presentation            model.LayoutPresentation       `json:"presentation"`
@@ -119,7 +120,7 @@ func (d LayoutDocument) MarshalJSON() ([]byte, error) {
 	return json.Marshal(struct {
 		Layout layoutArchiveDefinition `json:"layout"`
 	}{Layout: layoutArchiveDefinition{
-		SignalProfiles: append([]model.SignalProfile{}, d.Layout.SignalProfiles...), Signals: append([]model.SignalDefinition{}, d.Layout.Signals...),
+		SignalProfiles: append([]model.SignalProfile{}, d.Layout.SignalProfiles...), Signals: append([]model.SignalDefinition{}, d.Layout.Signals...), SignalDecoderProfiles: d.Layout.SignalDecoderProfiles,
 		Presentation: presentation,
 		Nodes:        d.Layout.TopologyNodes, TrackSections: d.Layout.TrackSections,
 		TurnoutTopologies: d.Layout.TurnoutTopologies,
@@ -133,6 +134,7 @@ func (d LayoutDocument) MarshalJSON() ([]byte, error) {
 func (d *LayoutDocument) UnmarshalJSON(data []byte) error {
 	var document struct {
 		Layout struct {
+			SignalDecoderProfiles   []model.SignalDecoderProfile   `json:"signalDecoderProfiles,omitempty"`
 			SignalProfiles          []model.SignalProfile          `json:"signalProfiles"`
 			Signals                 []model.SignalDefinition       `json:"signals"`
 			Presentation            *model.LayoutPresentation      `json:"presentation"`
@@ -173,7 +175,7 @@ func (d *LayoutDocument) UnmarshalJSON(data []byte) error {
 		})
 	}
 	d.Layout = model.LayoutDefinition{
-		SignalProfiles: document.Layout.SignalProfiles, Signals: document.Layout.Signals,
+		SignalProfiles: document.Layout.SignalProfiles, Signals: document.Layout.Signals, SignalDecoderProfiles: document.Layout.SignalDecoderProfiles,
 		Presentation:            document.Layout.Presentation,
 		TopologyNodes:           document.Layout.Nodes,
 		TrackSections:           document.Layout.TrackSections,
@@ -352,6 +354,23 @@ func readArchive(data []byte, packageType, documentName string, target any) erro
 	if doc, ok := target.(*LayoutDocument); ok && manifest.Version < 9 {
 		if len(doc.Layout.Signals) > 0 || len(doc.Layout.SignalProfiles) > 0 || (doc.Layout.Presentation != nil && len(doc.Layout.Presentation.Signals) > 0) {
 			return errors.New("signal definitions require layout format 9")
+		}
+	}
+	if doc, ok := target.(*LayoutDocument); ok && manifest.Version < 10 {
+		if len(doc.Layout.SignalDecoderProfiles) != 0 {
+			return errors.New("decoder profiles require layout format 10")
+		}
+		for _, signal := range doc.Layout.Signals {
+			if signal.Endpoint.DecoderProfileID != "" || len(signal.Endpoint.AspectBindings) != 0 {
+				return errors.New("decoder bindings require layout format 10")
+			}
+		}
+		for _, profile := range doc.Layout.SignalProfiles {
+			for _, aspect := range profile.Aspects {
+				if aspect.ManualOnly {
+					return errors.New("manual-only aspects require layout format 10")
+				}
+			}
 		}
 	}
 	return nil

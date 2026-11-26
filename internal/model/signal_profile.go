@@ -56,6 +56,7 @@ type SignalLightIndication struct {
 // Indications are sparse: an omitted light is off; an empty list is dark.
 // Flashing is representable here, independently from driver/rendering support.
 type SignalAspect struct {
+	ManualOnly  bool                    `json:"manualOnly,omitempty"`
 	ID          SignalAspectID          `json:"id"`
 	Name        string                  `json:"name"`
 	Role        SignalAspectRole        `json:"role"`
@@ -147,6 +148,9 @@ func ValidateSignalProfile(p SignalProfile) error {
 			return invalid("invalid or duplicate aspect %q", aspect.ID)
 		}
 		aspects[aspect.ID] = true
+		if aspect.ManualOnly && aspect.Role != SignalRoleOther {
+			return invalid("manual-only aspects must use the other role")
+		}
 		seen := make(map[string]bool, len(aspect.Indications))
 		for _, indication := range aspect.Indications {
 			if !lights[indication.LightID] || seen[indication.LightID] || !indication.State.Valid() {
@@ -162,8 +166,14 @@ func ValidateSignalProfile(p SignalProfile) error {
 	switch p.RuleSetID {
 	case "": // Custom manual profiles do not inherit an automatic ruleset.
 	case SignalRuleSetBAL3:
-		if len(p.Aspects) != 3 {
-			return invalid("bal-3 requires exactly three aspects")
+		automatic := 0
+		for _, aspect := range p.Aspects {
+			if !aspect.ManualOnly {
+				automatic++
+			}
+		}
+		if automatic != 3 {
+			return invalid("bal-3 requires exactly three automatic aspects")
 		}
 		for _, role := range []SignalAspectRole{SignalRoleStop, SignalRoleCaution, SignalRoleProceed} {
 			if _, found := p.AspectForRole(role); !found {

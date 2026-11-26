@@ -43,7 +43,7 @@ func TestSignallingArchiveRoundTripAndPresentationIndependence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if archiveManifest(t, first).Version != 9 || FormatVersion != 7 {
+	if archiveManifest(t, first).Version != LayoutFormatVersion || FormatVersion != 7 {
 		t.Fatal("wrong archive version")
 	}
 	data := archiveEntry(t, first, "layout.json")

@@ -14,6 +14,7 @@ import (
 func (s *Store) migrateSignalSchema(ctx context.Context) error {
 	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
 		for _, query := range []string{
+			`CREATE TABLE IF NOT EXISTS signal_decoder_profiles(id TEXT PRIMARY KEY, definition_json TEXT NOT NULL)`,
 			`CREATE TABLE IF NOT EXISTS signal_profiles(id TEXT PRIMARY KEY, definition_json TEXT NOT NULL)`,
 			`CREATE TABLE IF NOT EXISTS signals(
 			 id TEXT PRIMARY KEY,
@@ -98,6 +99,11 @@ func (s *Store) ListSignals(ctx context.Context) ([]model.SignalDefinition, erro
 
 // SignalConfiguration reads both collections in the same database snapshot.
 func (s *Store) SignalConfiguration(ctx context.Context) (profiles []model.SignalProfile, signals []model.SignalDefinition, err error) {
+	profiles, signals, _, err = s.SignalConfigurationWithDecoders(ctx)
+	return
+}
+
+func (s *Store) SignalConfigurationWithDecoders(ctx context.Context) (profiles []model.SignalProfile, signals []model.SignalDefinition, decoders []model.SignalDecoderProfile, err error) {
 	err = s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
 		var readErr error
 		profiles, readErr = readSignalProfiles(ctx, tx)
@@ -105,6 +111,10 @@ func (s *Store) SignalConfiguration(ctx context.Context) (profiles []model.Signa
 			return readErr
 		}
 		signals, readErr = readSignals(ctx, tx)
+		if readErr != nil {
+			return readErr
+		}
+		decoders, readErr = readSignalDecoderProfiles(ctx, tx)
 		return readErr
 	})
 	return
@@ -147,6 +157,14 @@ func upsertSignalProfile(ctx context.Context, tx *sqlite.Tx, p model.SignalProfi
 }
 
 func upsertSignal(ctx context.Context, tx *sqlite.Tx, value model.SignalDefinition, profiles []model.SignalProfile) error {
+	decoders, err := readSignalDecoderProfiles(ctx, tx)
+	if err != nil {
+		return err
+	}
+	value, err = model.ResolveSignalDecoderProfile(value, decoders)
+	if err != nil {
+		return err
+	}
 	var profile model.SignalProfile
 	for _, p := range profiles {
 		if p.ID == value.ProfileID {
@@ -182,6 +200,15 @@ func validateStoredSignalProfiles(ctx context.Context, tx *sqlite.Tx) error {
 	signals, err := readSignals(ctx, tx)
 	if err != nil {
 		return err
+	}
+	decoders, err := readSignalDecoderProfiles(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for _, signal := range signals {
+		if _, err := model.ResolveSignalDecoderProfile(signal, decoders); err != nil {
+			return err
+		}
 	}
 	for _, signal := range signals {
 		found := false

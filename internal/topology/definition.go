@@ -12,8 +12,9 @@ import (
 )
 
 type signallingContent struct {
-	SignalProfiles []model.SignalProfile    `json:"signalProfiles,omitempty"`
-	Signals        []model.SignalDefinition `json:"signals,omitempty"`
+	SignalDecoderProfiles []model.SignalDecoderProfile `json:"signalDecoderProfiles,omitempty"`
+	SignalProfiles        []model.SignalProfile        `json:"signalProfiles,omitempty"`
+	Signals               []model.SignalDefinition     `json:"signals,omitempty"`
 }
 
 type definitionContent struct {
@@ -34,6 +35,11 @@ func DefinitionFromLayout(layout model.LayoutDefinition) (model.TopologyDefiniti
 		return model.TopologyDefinition{}, err
 	}
 	metadata := signallingContent{SignalProfiles: slices.Clone(layout.SignalProfiles), Signals: slices.Clone(layout.Signals)}
+	metadata.SignalDecoderProfiles = slices.Clone(layout.SignalDecoderProfiles)
+	slices.SortFunc(metadata.SignalDecoderProfiles, func(a, b model.SignalDecoderProfile) int { return cmp.Compare(a.ID, b.ID) })
+	for i, p := range metadata.SignalDecoderProfiles {
+		metadata.SignalDecoderProfiles[i] = model.NormalizeSignalDecoderProfile(p)
+	}
 	content := definitionContent{
 		Nodes:             graph.Nodes(),
 		TrackSections:     graph.TrackSections(),
@@ -46,6 +52,7 @@ func DefinitionFromLayout(layout model.LayoutDefinition) (model.TopologyDefiniti
 		metadata.SignalProfiles[i] = model.NormalizeSignalProfile(p)
 	}
 	for i, value := range metadata.Signals {
+		value, _ = model.ResolveSignalDecoderProfile(value, metadata.SignalDecoderProfiles)
 		for _, p := range metadata.SignalProfiles {
 			if value.ProfileID == p.ID {
 				value, _ = model.NormalizeSignalDefinition(value, p)
@@ -81,7 +88,7 @@ func DefinitionFromLayout(layout model.LayoutDefinition) (model.TopologyDefiniti
 		return model.TopologyDefinition{}, fmt.Errorf("encode topology revision: %w", err)
 	}
 	signalRevision := ""
-	if len(metadata.SignalProfiles) > 0 || len(metadata.Signals) > 0 {
+	if len(metadata.SignalProfiles) > 0 || len(metadata.Signals) > 0 || len(metadata.SignalDecoderProfiles) > 0 {
 		data, err := json.Marshal(metadata)
 		if err != nil {
 			return model.TopologyDefinition{}, err
@@ -91,7 +98,7 @@ func DefinitionFromLayout(layout model.LayoutDefinition) (model.TopologyDefiniti
 	}
 	digest := sha256.Sum256(encoded)
 	return model.TopologyDefinition{
-		SignallingRevision: signalRevision, SignalProfiles: metadata.SignalProfiles, Signals: metadata.Signals,
+		SignallingRevision: signalRevision, SignalProfiles: metadata.SignalProfiles, Signals: metadata.Signals, SignalDecoderProfiles: metadata.SignalDecoderProfiles,
 		Revision:          hex.EncodeToString(digest[:]),
 		Nodes:             content.Nodes,
 		TrackSections:     content.TrackSections,
@@ -104,7 +111,7 @@ func DefinitionFromLayout(layout model.LayoutDefinition) (model.TopologyDefiniti
 // turnout definitions and returns its static graph.
 func BuildDefinition(definition model.TopologyDefinition, turnouts []model.Turnout) (*Graph, error) {
 	layout := model.LayoutDefinition{
-		SignalProfiles: definition.SignalProfiles, Signals: definition.Signals,
+		SignalProfiles: definition.SignalProfiles, Signals: definition.Signals, SignalDecoderProfiles: definition.SignalDecoderProfiles,
 		Blocks:            definition.Blocks,
 		Turnouts:          turnouts,
 		TopologyNodes:     definition.Nodes,

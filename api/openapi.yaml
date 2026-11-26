@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: DCC Control Server API
-  version: 1.20.0
+  version: 1.21.0
   description: >-
     Contract for native DCC clients. User administration is deliberately absent
     from this public API and is available only over the local administration socket.
@@ -1133,6 +1133,9 @@ components:
       additionalProperties: false
       required: [revision, nodes, trackSections, turnoutTopologies, blocks]
       properties:
+        signalDecoderProfiles:
+          type: array
+          items: { $ref: '#/components/schemas/SignalDecoderProfile' }
         signallingRevision:
           type: string
           pattern: '^[0-9a-f]{64}$'
@@ -1436,6 +1439,10 @@ components:
       additionalProperties: false
       required: ["id", "name", "role", "indications"]
       properties:
+        manualOnly:
+          type: boolean
+          default: false
+          description: An extra other-role aspect available in manual mode only. BAL still requires exactly three automatic stop/caution/proceed aspects.
         id:
           type: "string"
           minLength: 1
@@ -1512,6 +1519,18 @@ components:
             $ref: "#/components/schemas/SignalAspect"
           minItems: 1
 
+    SignalDecoderProfile:
+      type: object
+      additionalProperties: false
+      required: [id, name, aspectCodes]
+      properties:
+        id: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        aspectCodes:
+          type: object
+          minProperties: 1
+          additionalProperties: { type: integer, minimum: 0, maximum: 255 }
+      description: Reusable hardware function mapping. Clone an in-use profile before changing its codes. Logical aspects bind to hardware functions independently of signalling country or ruleset.
     Signal:
       type: object
       required: [definition, state]
@@ -1598,8 +1617,16 @@ components:
         endpoint:
           type: "object"
           additionalProperties: false
-          required: ["kind", "linearAddress", "aspectCodes"]
+          required: ["kind", "linearAddress"]
+          anyOf:
+            - required: [aspectCodes]
+            - required: [decoderProfileId, aspectBindings]
           properties:
+            decoderProfileId: { type: string, minLength: 1 }
+            aspectBindings:
+              type: object
+              minProperties: 1
+              additionalProperties: { type: string, minLength: 1 }
             kind:
               const: "dcc-extended"
             linearAddress:

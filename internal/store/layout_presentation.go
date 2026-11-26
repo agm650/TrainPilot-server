@@ -275,6 +275,10 @@ func layoutPresentationResources(ctx context.Context, tx *sqlite.Tx) (model.Layo
 	if err != nil {
 		return layout, err
 	}
+	layout.SignalDecoderProfiles, err = readSignalDecoderProfiles(ctx, tx)
+	if err != nil {
+		return layout, err
+	}
 	return layout, nil
 }
 

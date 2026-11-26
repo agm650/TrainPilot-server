@@ -15,6 +15,31 @@ func balInput(id string) BALSignalInput {
 	return BALSignalInput{Definition: d, Profile: p, Occupancy: model.OccupancyFree, Available: true, State: model.SignalState{ID: id, DesiredAspect: value, CommandedAspect: &value, Synchronized: true}}
 }
 
+func TestBALNeverSelectsManualDarkAndTreatsDarkDownstreamRestrictively(t *testing.T) {
+	a, b := balInput("a"), balInput("b")
+	for _, v := range []*BALSignalInput{&a, &b} {
+		v.Profile = model.SNCFBAL3WithDarkProfile()
+		v.Definition.ProfileID = v.Profile.ID
+		v.Definition.Endpoint.AspectCodes["DARK"] = 3
+	}
+	a.Definition.Downstream = model.SignalDownstream{Kind: model.SignalDownstreamSignal, SignalID: "b"}
+	b.Definition.Mode = model.SignalModeManual
+	dark := model.SignalAspectID("DARK")
+	b.State.DesiredAspect = dark
+	b.State.CommandedAspect = &dark
+	for _, occupied := range []model.OccupancyState{model.OccupancyUnknown, model.OccupancyOccupied, model.OccupancyFree} {
+		a.Occupancy = occupied
+		got := CalculateBAL(map[string]BALSignalInput{"a": a, "b": b})["a"]
+		want := model.SignalAspectID("S")
+		if occupied == model.OccupancyFree {
+			want = "A"
+		}
+		if got.Aspect != want {
+			t.Fatal(occupied, got)
+		}
+	}
+}
+
 func TestBALMatrixAndExplicitTerminal(t *testing.T) {
 	for _, occupied := range []model.OccupancyState{model.OccupancyUnknown, model.OccupancyOccupied, model.OccupancyFree, "invalid"} {
 		for _, available := range []bool{false, true} {
