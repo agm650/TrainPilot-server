@@ -31,6 +31,11 @@ func TestPublicEndpointInventoryMatchesServerAndOpenAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	configurationSource, err := os.ReadFile("../../internal/api/handlers_signal_configuration.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	serverSource = append(serverSource, configurationSource...)
 	openAPI, err := os.ReadFile("../../api/openapi.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -86,7 +91,7 @@ func TestCompoundTurnoutContractsAreDocumented(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, fragment := range []string{
-		"version: 1.21.0",
+		"version: 1.22.0",
 		"operationId: validateLayoutArchive",
 		"TopologyDefinition:",
 		"LayoutPresentationDefinition:",

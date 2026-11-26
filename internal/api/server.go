@@ -102,6 +102,7 @@ func (s *Server) register(testAPI bool) {
 	s.mux.Handle("GET /api/v1/signal-profiles", s.requireAuth(http.HandlerFunc(s.listSignalProfiles)))
 	s.mux.Handle("PUT /api/v1/signals/{id}/aspect", s.requireAuth(http.HandlerFunc(s.setSignalAspect)))
 	s.mux.Handle("PUT /api/v1/signals/{id}/mode", s.requireAuth(http.HandlerFunc(s.setSignalMode)))
+	s.registerSignalConfigurationRoutes()
 	s.mux.Handle("PUT /api/v1/turnouts/{id}", s.requireAuth(http.HandlerFunc(s.setTurnout)))
 	s.mux.Handle("GET /api/v1/exports/rolling-stock", s.requireAuth(http.HandlerFunc(s.exportRollingStock)))
 	s.mux.Handle("POST /api/v1/imports/rolling-stock", s.requireAuth(http.HandlerFunc(s.importRollingStock)))

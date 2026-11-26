@@ -506,6 +506,12 @@ permissions. Override the path with `--state-file`. The password is not stored.
 After the first login, later commands reuse the same session and refresh its
 tokens automatically when required.
 
+Signal definitions, signalling profiles and reusable decoder profiles also
+support administrator CRUD through the existing API. Read-only catalogs expose
+BAL/manual-DARK and ATtiny85 presets. See the
+[lot B server guide](docs/SIGNALLING_LOT_B.md) for endpoints, cloning rules,
+runtime invalidation and generic report quality. macOS integration is deferred.
+
 Extended signal diagnostics support z21, DCC-EX and simulator in two modes:
 
 ```bash

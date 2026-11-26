@@ -147,6 +147,16 @@ func run(ctx context.Context, cfg configuration, output io.Writer) int {
 	add("authenticated client lists signals", signalErr)
 	_, err = c1.SignalProfiles(ctx)
 	add("authenticated client lists signal profiles", err)
+	decoderProfiles, decoderErr := c1.SignalDecoderProfiles(ctx)
+	add("authenticated client lists decoder profiles", decoderErr)
+	if decoderErr == nil && len(decoderProfiles) > 0 {
+		_, err = c1.SignalDecoderProfile(ctx, decoderProfiles[0].ID)
+		add("authenticated client reads decoder profile", err)
+	}
+	_, err = c1.SignalProfilePresets(ctx)
+	add("authenticated client reads signalling presets", err)
+	_, err = c1.SignalDecoderProfilePresets(ctx)
+	add("authenticated client reads decoder presets", err)
 	if signalErr == nil && len(signals) > 0 {
 		_, err = c1.Signal(ctx, signals[0].Definition.ID)
 		add("authenticated client reads signal state", err)
@@ -158,6 +168,16 @@ func run(ctx context.Context, cfg configuration, output io.Writer) int {
 	if meErr == nil && (me.Role == model.RoleDriver || me.Role == model.RoleViewer) {
 		add("signal aspect commands require dispatch permission", expectHTTPError(c1.SetSignalAspect(ctx, "conformance-unknown-signal", "S"), http.StatusForbidden, "authorization", "permission_denied"))
 		add("signal mode commands require dispatch permission", expectHTTPError(c1.SetSignalMode(ctx, "conformance-unknown-signal", model.SignalModeManual), http.StatusForbidden, "authorization", "permission_denied"))
+		for _, path := range []string{"signals", "signal-profiles", "signal-decoder-profiles"} {
+			for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
+				endpoint := "/api/v1/" + path
+				if method != http.MethodPost {
+					endpoint += "/conformance-unknown"
+				}
+				_, deniedErr := c1.Do(ctx, method, endpoint, map[string]any{}, nil)
+				add(method+" "+path+" requires configure permission", expectHTTPError(deniedErr, http.StatusForbidden, "authorization", "permission_denied"))
+			}
+		}
 	}
 	_, err = c1.StationStatus(ctx)
 	add("authenticated client reads station status", err)
@@ -533,6 +553,7 @@ func requireTurnoutState(turnouts []model.Turnout, turnoutID, position string) e
 }
 
 func runConfigurationChecks(ctx context.Context, admin *client.Client, rollingStockArchive, layoutArchive []byte, add func(string, error)) {
+	runSignalProfileConfigurationChecks(ctx, admin, add)
 	input := model.LocomotiveInput{Name: "Conformance temporary", DCCAddress: 9999, AddressKind: "long", SpeedSteps: 128}
 	created, err := admin.CreateLocomotive(ctx, input)
 	add("administrator can create a locomotive", err)

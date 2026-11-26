@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: DCC Control Server API
-  version: 1.21.0
+  version: 1.22.0
   description: >-
     Contract for native DCC clients. User administration is deliberately absent
     from this public API and is available only over the local administration socket.
@@ -460,6 +460,26 @@ paths:
                 blocks: []
         '401': { $ref: '#/components/responses/Unauthorized' }
   /api/v1/signals:
+    post:
+      operationId: createSignal
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignalDefinitionInput' }
+      responses:
+        '201':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalDefinition' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
     get:
       operationId: listSignals
       description: Signal definitions and current runtime states. Requires view permission.
@@ -478,6 +498,38 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/signals/{signalId}:
+    put:
+      operationId: updateSignal
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignalDefinitionInput' }
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalDefinition' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      operationId: deleteSignal
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      responses:
+        '204':
+          description: Configuration deleted.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
     parameters:
       - { name: signalId, in: path, required: true, schema: { type: string } }
     get:
@@ -492,9 +544,29 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /api/v1/signal-profiles:
+    post:
+      operationId: createSignalProfile
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignalProfile' }
+      responses:
+        '201':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalProfile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
     get:
       operationId: listSignalProfiles
-      description: Configurable profiles. Configuration changes use layout import.
+      description: Configurable signalling profiles. Administration supports individual CRUD and atomic layout import.
       responses:
         '200':
           description: 'Profiles; an empty list is items: [].'
@@ -509,6 +581,154 @@ paths:
                     items: { $ref: '#/components/schemas/SignalProfile' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/signal-profiles/{profileId}:
+    parameters:
+      - { name: profileId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getSignalProfile
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: updateSignalProfile
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignalProfile' }
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalProfile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      operationId: deleteSignalProfile
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      responses:
+        '204':
+          description: Configuration deleted.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/signal-decoder-profiles:
+    get:
+      operationId: listSignalDecoderProfiles
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalDecoderProfileList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: createSignalDecoderProfile
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignalDecoderProfile' }
+      responses:
+        '201':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalDecoderProfile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/signal-decoder-profiles/{profileId}:
+    parameters:
+      - { name: profileId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getSignalDecoderProfile
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalDecoderProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: updateSignalDecoderProfile
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignalDecoderProfile' }
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalDecoderProfile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      operationId: deleteSignalDecoderProfile
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      responses:
+        '204':
+          description: Configuration deleted.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/signal-profile-presets:
+    get:
+      operationId: listSignalProfilePresets
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalProfileList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/signal-decoder-profile-presets:
+    get:
+      operationId: listSignalDecoderProfilePresets
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalDecoderProfileList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/v1/signals/{signalId}/aspect:
     parameters:
       - { name: signalId, in: path, required: true, schema: { type: string } }
@@ -1562,6 +1782,102 @@ components:
       type: "object"
       additionalProperties: false
       required: ["id", "name", "profileId", "mode", "placement", "protectedBlockId", "downstream", "fallbackAspect", "endpoint"]
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        name:
+          type: "string"
+          minLength: 1
+        profileId:
+          type: "string"
+          minLength: 1
+        mode:
+          type: "string"
+          enum: ["manual", "automatic"]
+        placement:
+          type: "object"
+          additionalProperties: false
+          required: ["trackSectionId", "entryNodeId"]
+          properties:
+            trackSectionId:
+              type: "string"
+              minLength: 1
+            entryNodeId:
+              type: "string"
+              minLength: 1
+        protectedBlockId:
+          type: "string"
+          minLength: 1
+        downstream:
+          oneOf:
+            -
+              type: "object"
+              additionalProperties: false
+              required: ["kind", "signalId"]
+              properties:
+                kind:
+                  const: "signal"
+                signalId:
+                  type: "string"
+                  minLength: 1
+            -
+              type: "object"
+              additionalProperties: false
+              required: ["kind", "aspect"]
+              properties:
+                kind:
+                  const: "terminal"
+                aspect:
+                  type: "string"
+                  minLength: 1
+        fallbackAspect:
+          type: "string"
+          minLength: 1
+        endpoint:
+          type: "object"
+          additionalProperties: false
+          required: ["kind", "linearAddress"]
+          anyOf:
+            - required: [aspectCodes]
+            - required: [decoderProfileId, aspectBindings]
+          properties:
+            decoderProfileId: { type: string, minLength: 1 }
+            aspectBindings:
+              type: object
+              minProperties: 1
+              additionalProperties: { type: string, minLength: 1 }
+            kind:
+              const: "dcc-extended"
+            linearAddress:
+              type: "integer"
+              minimum: 1
+              maximum: 2040
+            aspectCodes:
+              type: "object"
+              additionalProperties:
+                type: "integer"
+                minimum: 0
+                maximum: 255
+
+    SignalProfileList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/SignalProfile' }
+    SignalDecoderProfileList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/SignalDecoderProfile' }
+    SignalDefinitionInput:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "name", "profileId", "placement", "protectedBlockId", "downstream", "endpoint"]
       properties:
         id:
           type: "string"

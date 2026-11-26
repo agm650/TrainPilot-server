@@ -220,6 +220,10 @@ func (s *SignalService) reloadLocked(ctx context.Context) error {
 func (s *SignalService) ApplyLayout(ctx context.Context, apply func() error) error {
 	s.reloadMu.Lock()
 	defer s.reloadMu.Unlock()
+	return s.applyLayoutLocked(ctx, apply)
+}
+
+func (s *SignalService) applyLayoutLocked(ctx context.Context, apply func() error) error {
 	s.Invalidate("configuration_unavailable")
 	release, err := s.gate.acquire(ctx, true)
 	if err == nil {

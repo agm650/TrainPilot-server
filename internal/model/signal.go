@@ -34,7 +34,7 @@ type SignalEndpoint struct {
 	AspectBindings   map[SignalAspectID]string `json:"aspectBindings,omitempty"`
 	Kind             SignalEndpointKind        `json:"kind"`
 	LinearAddress    int                       `json:"linearAddress"`
-	AspectCodes      map[SignalAspectID]int    `json:"aspectCodes"`
+	AspectCodes      map[SignalAspectID]int    `json:"aspectCodes,omitempty"`
 }
 
 type SignalPlacement struct {
@@ -61,11 +61,11 @@ type SignalDefinition struct {
 	ID               string           `json:"id"`
 	Name             string           `json:"name"`
 	ProfileID        string           `json:"profileId"`
-	Mode             SignalMode       `json:"mode"`
+	Mode             SignalMode       `json:"mode,omitempty"`
 	Placement        SignalPlacement  `json:"placement"`
 	ProtectedBlockID string           `json:"protectedBlockId"`
 	Downstream       SignalDownstream `json:"downstream"`
-	FallbackAspect   SignalAspectID   `json:"fallbackAspect"`
+	FallbackAspect   SignalAspectID   `json:"fallbackAspect,omitempty"`
 	Endpoint         SignalEndpoint   `json:"endpoint"`
 }
 

@@ -18,6 +18,14 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- `trainpilot_tickets/Lot_B/SIG-006` administrator CRUD for signal definitions,
+  signalling profiles and decoder profiles, plus read-only preset catalogs and
+  typed Go client methods. Creation cannot overwrite an existing ID. Referenced
+  resources, invalid mappings and address conflicts are rejected transactionally.
+  Removed/remapped endpoints receive their old stop before commit; failed or
+  preempted writes retain configuration. Runtime and occupancy are invalidated
+  before acknowledgment. Existing manual-command protections and report quality
+  remain authoritative. HTTP advances to 1.22.0; macOS work remains deferred.
 - `trainpilot_tickets/Lot_B/SIG-005` reusable decoder profiles and explicit
   logical-to-hardware aspect bindings, with the ATtiny85 target-A preset.
   Referenced mappings require cloning before code changes; profile switches
