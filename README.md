@@ -935,4 +935,5 @@ decimal JSON value `432` represents octal mode `0660`.
 
 See [signalling automation](docs/SIGNALLING_LOT_D.md) for route-dependent signals,
 `signalling.openingDelay` (default `500ms`, real time; `0s` disables the filter),
+`signalling.resyncInterval` (default `50ms`, recovery openings only),
 and the lot D delivery status.

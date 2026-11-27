@@ -127,6 +127,9 @@ func serve(args []string) error {
 	if err := signals.SetOpeningDelay(cfg.Signalling.OpeningDelay); err != nil {
 		log.Fatal(err)
 	}
+	if err := signals.SetResyncInterval(cfg.Signalling.ResyncInterval); err != nil {
+		log.Fatal(err)
+	}
 	control.SetSignalService(signals)
 	routes := service.NewRouteService(db, railway, bus)
 	railway.SetMetrics(metrics)

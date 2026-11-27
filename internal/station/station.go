@@ -222,6 +222,12 @@ type AccessoryStateEventProvider interface {
 	AccessoryStateEvents() <-chan AccessoryStateEvent
 }
 
+// BasicAccessoryStateQuerier observes an endpoint without energizing an output.
+// Implementations must return the response to this query, never a cached command.
+type BasicAccessoryStateQuerier interface {
+	QueryBasicAccessory(context.Context, int) (AccessoryStateEvent, error)
+}
+
 type HealthProvider interface {
 	Health() Health
 }

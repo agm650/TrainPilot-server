@@ -19,6 +19,7 @@ type signalJob struct {
 	cancel      context.CancelFunc
 	done        chan error
 	sequence    uint64
+	resync      bool
 }
 
 type signalCommandQueue struct {
@@ -114,7 +115,10 @@ func (s *SignalService) runCommands(ctx context.Context, q *signalCommandQueue) 
 			}
 			continue
 		}
-		err := s.dispatch(job.ctx, job.id, job.runtime, job.generation, job.target, job.restrictive)
+		_ = s.waitSignalResync(job)
+		writeCtx, writeCancel := context.WithTimeout(job.ctx, signalCommandTimeout)
+		err := s.dispatch(writeCtx, job.id, job.runtime, job.generation, job.target, job.restrictive)
+		writeCancel()
 		job.cancel()
 		job.done <- err
 		s.notify()
@@ -122,7 +126,7 @@ func (s *SignalService) runCommands(ctx context.Context, q *signalCommandQueue) 
 }
 
 func (s *SignalService) enqueueSignalLocked(ctx context.Context, cancel context.CancelFunc, id string, r *signalRuntime, generation uint64, target model.SignalAspectID, restrictive bool) (*signalJob, error) {
-	job := &signalJob{id: id, runtime: r, generation: generation, target: target, restrictive: restrictive, ctx: ctx, cancel: cancel, done: make(chan error, 1)}
+	job := &signalJob{id: id, runtime: r, generation: generation, target: target, restrictive: restrictive, ctx: ctx, cancel: cancel, done: make(chan error, 1), resync: r.resynchronizing && r.definition.Mode == model.SignalModeAutomatic}
 	victim, err := s.queue.enqueue(job)
 	if err != nil {
 		return nil, err

@@ -157,6 +157,7 @@ func (s *SignalService) syncFeedbackEpochLocked() {
 	}
 	state := provider.FeedbackState()
 	if !s.feedbackEpochKnown || state.Generation != s.feedbackEpoch.Generation || state.PowerGeneration != s.feedbackEpoch.PowerGeneration {
+		s.resetRouteObservationsLocked()
 		for _, r := range s.entries {
 			s.invalidateLocked(r, "station_resynchronizing")
 		}

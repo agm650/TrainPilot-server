@@ -9,7 +9,7 @@ Le client macOS reste reporté.
 | AUTO-001 | Modèle, références, persistance et contrats livrés |
 | AUTO-002 | Calcul BAL par itinéraire et filtre de stabilité livrés |
 | AUTO-003 | Arbitrage, contrôle manuel et verrouillage concurrent livrés |
-| AUTO-004 | À réaliser |
+| AUTO-004 | Reprise logicielle et débit livrés ; recette physique à réaliser |
 | AUTO-005 | À réaliser |
 
 ## Dépendances et itinéraires
@@ -117,3 +117,49 @@ cette barrière et peuvent interrompre une écriture lente.
 Les réservations et activations revérifient atomiquement les conflits déclarés,
 les cantons communs et les aiguillages communs. Des demandes simultanées ne
 peuvent pas réserver deux itinéraires incompatibles.
+
+## AUTO-004 — Reprise et resynchronisation
+
+Au démarrage, après coupure DCC et après perte réseau dès `degraded`, les
+observations de signal sont invalidées. Un STOP précède toute ouverture. Les
+occupations doivent être fraîches dans la génération courante. Le cas accepté
+« protégé libre, suivant UNKNOWN » conserve WARNING ; il ne produit pas CLEAR.
+Une configuration invalide ou un canton protégé UNKNOWN conserve STOP.
+
+Une position d'aiguillage persistée ne suffit pas. Les itinéraires actifs
+conservent leur intention de sélection, mais chaque sortie de leurs aiguillages
+est relue dans la nouvelle génération. Toutes les sorties d'un appareil composé
+doivent répondre dans la même ronde. Les réponses partielles ne sont jamais
+fusionnées entre rondes. Une ancienne ronde ne valide pas une nouvelle génération.
+Les lectures ne commandent aucun mouvement d'aiguillage.
+
+Le pilote z21 utilise sa requête d'état basic existante, sans impulsion de
+commutation. Le simulateur fournit la même interface de lecture. Un pilote sans
+lecture d'aiguillage, notamment DCC-EX actuellement, garde les itinéraires avec
+aiguillages au STOP (`route_turnout_refresh_unsupported`). Les signaux sans ces
+dépendances gardent leur fonctionnement. La lecture indique l'état de sortie
+connu de la centrale ; elle ne confirme pas physiquement les lames.
+
+Les sondes tournent hors de la file des commandes de signal. Une absence de
+réponse ne bloque pas un STOP. Elles ont un délai de 2 s et une nouvelle tentative
+au plus toutes les 500 ms après la précédente. Seules les lectures sont réessayées.
+
+```json
+{
+  "signalling": {
+    "openingDelay": "500ms",
+    "resyncInterval": "50ms"
+  }
+}
+```
+
+`resyncInterval` est l'intervalle minimal en temps réel entre les premières
+ouvertures automatiques de reprise. Défaut : `50ms` (20 ouvertures/s au maximum).
+`0s` désactive cette limitation. STOP, arrêt d'urgence et commandes manuelles
+explicites ne sont pas retardés par ce réglage. Le délai transport de 2 s commence
+après l'attente de file et de débit pour les commandes automatiques.
+
+Sur le prototype ATtiny85, la perte DCC conserve la dernière couleur : aucun
+ordre serveur ne peut changer cette couleur pendant l'absence DCC. Le logiciel
+ne transforme jamais un envoi ou un état z21 en confirmation physique.
+La recette réelle Ethernet/DCC/10819/ATtiny reste à exécuter dans SIG-019.

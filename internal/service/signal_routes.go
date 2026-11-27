@@ -101,6 +101,9 @@ func (s *SignalService) routeSelectionLocked(r *signalRuntime) *SignalRouteSelec
 				guard := r.definition
 				guard.Routes = []model.SignalRouteBinding{{RouteID: id, Downstream: guard.Downstream}}
 				selection := SelectSignalRoute(guard, s.routing)
+				if selection.Reason == "" {
+					selection.Reason = s.routeFreshReasonLocked(id)
+				}
 				if selection.Reason != "" {
 					return &selection
 				}
@@ -112,6 +115,9 @@ func (s *SignalService) routeSelectionLocked(r *signalRuntime) *SignalRouteSelec
 		return nil
 	}
 	selection := SelectSignalRoute(r.definition, s.routing)
+	if selection.Reason == "" {
+		selection.Reason = s.routeFreshReasonLocked(selection.RouteID)
+	}
 	if s.routingUnavailable {
 		selection.Reason = "route_unavailable"
 	}

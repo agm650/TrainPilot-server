@@ -59,6 +59,8 @@ type Config struct {
 		ConfirmationTimeoutText string        `json:"confirmationTimeout"`
 	} `json:"turnout"`
 	Signalling struct {
+		ResyncInterval           time.Duration `json:"-"`
+		ResyncIntervalText       string        `json:"resyncInterval"`
 		OpeningDelay             time.Duration `json:"-"`
 		OpeningDelayText         string        `json:"openingDelay"`
 		RefreshInterval          time.Duration `json:"-"`
@@ -90,6 +92,7 @@ func Default() Config {
 	c.Turnout.ConfirmationTimeout = 2 * time.Second
 	c.Signalling.SafetyDispatchBudget = 100 * time.Millisecond
 	c.Signalling.OpeningDelay = 500 * time.Millisecond
+	c.Signalling.ResyncInterval = 50 * time.Millisecond
 	return c
 }
 
@@ -136,6 +139,12 @@ func Load(path string) (Config, error) {
 	}
 	if c.Turnout.ConfirmationTimeout <= 0 {
 		return c, errors.New("turnout.confirmationTimeout must be greater than zero")
+	}
+	if err := parse(c.Signalling.ResyncIntervalText, &c.Signalling.ResyncInterval); err != nil {
+		return c, fmt.Errorf("signalling.resyncInterval: %w", err)
+	}
+	if c.Signalling.ResyncInterval < 0 {
+		return c, errors.New("signalling.resyncInterval must be non-negative")
 	}
 	if err := parse(c.Signalling.OpeningDelayText, &c.Signalling.OpeningDelay); err != nil {
 		return c, fmt.Errorf("signalling.openingDelay: %w", err)

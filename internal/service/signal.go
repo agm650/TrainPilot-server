@@ -20,20 +20,21 @@ var ErrSignalUnavailable = errors.New("signal is unavailable")
 const signalCommandTimeout = 2 * time.Second
 
 type signalRuntime struct {
-	definition    model.SignalDefinition
-	profile       model.SignalProfile
-	state         model.SignalState
-	generation    uint64
-	fence         time.Time
-	cancel        context.CancelFunc
-	needsFallback bool
-	published     *model.SignalState
-	stopRequired  bool
-	retryAt       time.Time
-	retryDelay    time.Duration
-	lastSent      time.Time
-	opening       signalOpeningFilter
-	selectedRoute string
+	definition      model.SignalDefinition
+	profile         model.SignalProfile
+	state           model.SignalState
+	generation      uint64
+	fence           time.Time
+	cancel          context.CancelFunc
+	needsFallback   bool
+	published       *model.SignalState
+	stopRequired    bool
+	retryAt         time.Time
+	retryDelay      time.Duration
+	lastSent        time.Time
+	opening         signalOpeningFilter
+	selectedRoute   string
+	resynchronizing bool
 }
 
 // SignalService owns runtime state. No aspect or observation is persisted.
@@ -65,12 +66,21 @@ type SignalService struct {
 	routingReadMu         sync.Mutex
 	routing               store.SignalRoutingSnapshot
 	routingUnavailable    bool
+	turnoutDefinitions    map[string]model.Turnout
+	turnoutEpoch          uint64
+	freshTurnouts         map[string]string
+	turnoutRetryAt        map[string]time.Time
+	turnoutProbeRunning   bool
+	turnoutProbeCancel    context.CancelFunc
+	routeWasAvailable     bool
+	resyncInterval        time.Duration
+	lastResyncWrite       time.Time
 	routeDirections       map[string]map[model.SignalPlacement]bool
 	emergencyStop         bool
 }
 
 func NewSignalService(db *store.Store, st station.CommandStation, bus *events.Bus, occupancy *OccupancyService) *SignalService {
-	return &SignalService{openingDelay: DefaultSignalOpeningDelay, store: db, station: st, events: bus, occupancy: occupancy, entries: map[string]*signalRuntime{}, wake: make(chan struct{}, 1), gate: newPriorityCommandGate()}
+	return &SignalService{openingDelay: DefaultSignalOpeningDelay, resyncInterval: DefaultSignalResyncInterval, store: db, station: st, events: bus, occupancy: occupancy, entries: map[string]*signalRuntime{}, wake: make(chan struct{}, 1), gate: newPriorityCommandGate()}
 }
 
 func (s *SignalService) Start(ctx context.Context) error {
@@ -149,6 +159,7 @@ func (s *SignalService) Close() {
 		return
 	}
 	s.cancel()
+	s.resetRouteObservationsLocked()
 	for _, r := range s.entries {
 		s.invalidateLocked(r, "stopped")
 	}
@@ -227,7 +238,7 @@ func (s *SignalService) reloadLocked(ctx context.Context) error {
 			return err
 		}
 		d, _ = model.NormalizeSignalDefinition(d, p)
-		next[d.ID] = &signalRuntime{definition: d, profile: p, state: state, fence: time.Now(), needsFallback: true, stopRequired: true}
+		next[d.ID] = &signalRuntime{definition: d, profile: p, state: state, fence: time.Now(), needsFallback: true, stopRequired: true, resynchronizing: true}
 	}
 	s.mu.Lock()
 	for _, r := range s.entries {
@@ -236,6 +247,11 @@ func (s *SignalService) reloadLocked(ctx context.Context) error {
 		}
 	}
 	s.entries = next
+	s.turnoutDefinitions = map[string]model.Turnout{}
+	for _, t := range layout.Turnouts {
+		s.turnoutDefinitions[t.ID] = t
+	}
+	s.resetRouteObservationsLocked()
 	s.routeDirections = directions
 	s.lastCalculationInputs = nil
 	s.configurationValid = true
@@ -368,6 +384,9 @@ func (s *SignalService) ObserveStatus(v station.Status) {
 	s.mu.Lock()
 	was := signalPowerUsable(s.status)
 	s.status = v
+	if signalPowerUsable(v) != was {
+		s.resetRouteObservationsLocked()
+	}
 	if v.EmergencyStop && !s.emergencyStop {
 		s.emergencyStop = true
 		for _, r := range s.entries {
@@ -411,6 +430,7 @@ func (s *SignalService) invalidateLocked(r *signalRuntime, reason string) {
 	r.retryAt = time.Time{}
 	r.retryDelay = 0
 	r.opening = signalOpeningFilter{}
+	r.resynchronizing = true
 }
 
 func (s *SignalService) setReasonLocked(r *signalRuntime) {
@@ -445,6 +465,11 @@ func (s *SignalService) reconcile() {
 		return
 	}
 	s.syncFeedbackEpochLocked()
+	if available := s.usableLocked(); available != s.routeWasAvailable {
+		s.resetRouteObservationsLocked()
+		s.routeWasAvailable = available
+	}
+	s.startTurnoutProbeLocked()
 	s.calculateLocked(snapshot)
 	for id, r := range s.entries {
 		if !s.usableLocked() {
@@ -496,7 +521,7 @@ func (s *SignalService) reconcile() {
 		r.generation++
 		generation := r.generation
 		r.fence = time.Now()
-		ctx, cancel := context.WithTimeout(s.ctx, signalCommandTimeout)
+		ctx, cancel := context.WithCancel(s.ctx)
 		r.cancel = cancel
 		r.state.DesiredAspect = target
 		aspect, _ := r.profile.Aspect(target)
@@ -590,6 +615,10 @@ func (s *SignalService) dispatch(ctx context.Context, id string, r *signalRuntim
 	r.retryAt = time.Time{}
 	r.retryDelay = 0
 	r.lastSent = time.Now()
+	if !restrictive && r.resynchronizing && r.definition.Mode == model.SignalModeAutomatic {
+		s.lastResyncWrite = r.lastSent
+		r.resynchronizing = false
+	}
 	if target == r.definition.FallbackAspect {
 		r.stopRequired = false
 	}

@@ -1,0 +1,90 @@
+package service
+
+import (
+	"context"
+	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/station"
+	"time"
+)
+
+func (s *SignalService) resetRouteObservationsLocked() {
+	s.turnoutEpoch++
+	if s.turnoutProbeCancel != nil {
+		s.turnoutProbeCancel()
+		s.turnoutProbeCancel = nil
+	}
+	s.turnoutProbeRunning = false
+	s.freshTurnouts = map[string]string{}
+	s.turnoutRetryAt = map[string]time.Time{}
+}
+
+func (s *SignalService) routeFreshReasonLocked(routeID string) string {
+	route := s.routing.Definitions[routeID]
+	for id, position := range route.TurnoutStates {
+		if s.freshTurnouts[id] != position {
+			if _, ok := s.station.(station.BasicAccessoryStateQuerier); !ok {
+				return "route_turnout_refresh_unsupported"
+			}
+			return "route_turnout_resynchronizing"
+		}
+	}
+	return ""
+}
+
+// Read-only probes run outside the command worker so a missing turnout reply
+// cannot delay a signal STOP. Every endpoint in a compound turnout must answer
+// within the same recovery epoch before its route can reopen.
+func (s *SignalService) startTurnoutProbeLocked() {
+	query, ok := s.station.(station.BasicAccessoryStateQuerier)
+	if !ok || s.turnoutProbeRunning || !s.usableLocked() || s.ctx.Err() != nil {
+		return
+	}
+	for rid, route := range s.routing.Definitions {
+		if s.routing.Routes[rid].State != "active" {
+			continue
+		}
+		for id := range route.TurnoutStates {
+			observed := s.routing.Turnouts[id]
+			if s.freshTurnouts[id] != "" && s.freshTurnouts[id] == observed.ReportedPosition {
+				continue
+			}
+			if time.Now().Before(s.turnoutRetryAt[id]) {
+				continue
+			}
+			definition, exists := s.turnoutDefinitions[id]
+			if !exists {
+				continue
+			}
+			ctx, cancel := context.WithTimeout(s.ctx, signalCommandTimeout)
+			s.turnoutProbeCancel = cancel
+			s.turnoutProbeRunning = true
+			epoch := s.turnoutEpoch
+			s.wg.Add(1)
+			go func() {
+				defer s.wg.Done()
+				defer cancel()
+				positions := map[string]model.AccessoryPosition{}
+				for _, endpoint := range definition.Endpoints {
+					event, err := query.QueryBasicAccessory(ctx, endpoint.LinearAddress)
+					if err != nil || ctx.Err() != nil || event.Address != endpoint.LinearAddress || !event.HasKnownPosition() || !event.Quality.Valid() || event.ObservedAt.IsZero() {
+						break
+					}
+					positions[endpoint.ID] = event.Position
+				}
+				position, known := model.ResolveTurnoutPosition(definition, positions)
+				s.mu.Lock()
+				if epoch == s.turnoutEpoch {
+					s.turnoutProbeRunning = false
+					s.turnoutProbeCancel = nil
+					if known && ctx.Err() == nil && s.usableLocked() {
+						s.freshTurnouts[id] = position
+					}
+					s.turnoutRetryAt[id] = time.Now().Add(500 * time.Millisecond)
+				}
+				s.mu.Unlock()
+				s.notify()
+			}()
+			return
+		}
+	}
+}

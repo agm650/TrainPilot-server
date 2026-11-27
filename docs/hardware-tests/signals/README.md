@@ -169,3 +169,23 @@ Les tests des deux CLI couvrent aussi les arguments, l'aide et l'authentificatio
 go test -race ./internal/diagnostic ./cmd/dccctl ./cmd/dccd
 go test -race ./internal/api -run TestSignalDiagnostic
 ```
+
+## Complément lot D / AUTO-004 — à réaliser sur banc
+
+Statut : **NOT_TESTED** sur matériel pour cette évolution.
+
+1. Activer un itinéraire avec aiguillage et obtenir un aspect ouvert.
+2. Couper Ethernet, attendre `degraded`, changer la position réelle de
+   l'aiguillage depuis la centrale, puis reconnecter.
+3. Sans déplacer le train, vérifier le STOP initial, la lecture d'état basic
+   de chaque sortie et l'absence d'ancienne ouverture si l'alignement diffère.
+4. Rétablir l'alignement et vérifier l'ouverture après occupations fraîches et
+   délai `signalling.openingDelay` (500 ms par défaut).
+5. Répéter avec DCC off/on. Pendant DCC off, l'ATtiny peut conserver sa couleur ;
+   le serveur doit afficher un état non confirmé. Aucune confirmation physique
+   ne doit être inventée après remise sous tension.
+6. Avec plusieurs signaux, vérifier l'espacement des ouvertures de reprise
+   (`signalling.resyncInterval`, 50 ms par défaut). Un STOP doit rester prioritaire.
+
+Conserver versions de firmware, configuration, captures UDP et observations des
+LED. Les tests UDP locaux ne remplacent pas cette recette de SIG-019.

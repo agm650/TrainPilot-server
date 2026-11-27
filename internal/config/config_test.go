@@ -318,3 +318,21 @@ func TestSignallingOpeningDelay(t *testing.T) {
 		}
 	}
 }
+
+func TestSignallingResyncInterval(t *testing.T) {
+	if Default().Signalling.ResyncInterval != 50*time.Millisecond {
+		t.Fatal("wrong default")
+	}
+	for _, value := range []string{"0s", "25ms", "1s"} {
+		c, err := Load(writeConfig(t, `{"signalling":{"resyncInterval":"`+value+`"}}`))
+		want, _ := time.ParseDuration(value)
+		if err != nil || c.Signalling.ResyncInterval != want {
+			t.Fatal(c.Signalling, err)
+		}
+	}
+	for _, value := range []string{"-1ms", "invalid"} {
+		if _, err := Load(writeConfig(t, `{"signalling":{"resyncInterval":"`+value+`"}}`)); err == nil {
+			t.Fatal("invalid interval accepted")
+		}
+	}
+}

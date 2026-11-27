@@ -18,6 +18,14 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- `trainpilot_tickets/Lot_D/AUTO-004`: recovery revalidates route turnout
+  positions using fresh read-only endpoint queries, fenced by synchronization
+  epochs. Compound turnouts require a complete query round. z21 and simulator
+  support querying; unsupported/unknown route observations retain STOP.
+  Automatic recovery openings are paced by `signalling.resyncInterval` (50 ms
+  default); STOP bypasses pacing and queue waits do not consume I/O timeouts.
+  Physical z21/R-BUS/ATtiny acceptance remains pending.
+
 - `trainpilot_tickets/Lot_D/AUTO-003`: manual openings obey established route
   direction, conflicts and turnout locks, with continuous and final dispatch
   checks. Route/turnout mutations preempt in-flight openings; atomic reservation
