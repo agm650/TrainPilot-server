@@ -75,10 +75,7 @@ func (s *SignalService) refreshSignalRouting(ctx context.Context) error {
 	s.routingReadMu.Lock()
 	defer s.routingReadMu.Unlock()
 	s.mu.RLock()
-	needed := false
-	for _, r := range s.entries {
-		needed = needed || len(r.definition.Routes) > 0
-	}
+	needed := len(s.entries) > 0
 	s.mu.RUnlock()
 	if !needed {
 		return nil
@@ -93,6 +90,25 @@ func (s *SignalService) refreshSignalRouting(ctx context.Context) error {
 
 func (s *SignalService) routeSelectionLocked(r *signalRuntime) *SignalRouteSelection {
 	if len(r.definition.Routes) == 0 {
+		for id, d := range s.routing.Definitions {
+			state := s.routing.Routes[id].State
+			if (state == "reserved" || state == "active") && containsID(d.BlockIDs, r.definition.ProtectedBlockID) {
+				if state != "active" || !s.routeDirections[id][r.definition.Placement] {
+					return &SignalRouteSelection{Reason: "route_protected"}
+				}
+				// A fixed intermediate signal keeps its explicit downstream. It
+				// must still respect the established route's direction and locks.
+				guard := r.definition
+				guard.Routes = []model.SignalRouteBinding{{RouteID: id, Downstream: guard.Downstream}}
+				selection := SelectSignalRoute(guard, s.routing)
+				if selection.Reason != "" {
+					return &selection
+				}
+			}
+		}
+		if s.routingUnavailable {
+			return &SignalRouteSelection{Reason: "route_unavailable"}
+		}
 		return nil
 	}
 	selection := SelectSignalRoute(r.definition, s.routing)
@@ -100,4 +116,30 @@ func (s *SignalService) routeSelectionLocked(r *signalRuntime) *SignalRouteSelec
 		selection.Reason = "route_unavailable"
 	}
 	return &selection
+}
+
+func (s *SignalService) routeOpeningAllowedLocked(r *signalRuntime) bool {
+	selection := s.routeSelectionLocked(r)
+	return selection == nil || selection.Reason == ""
+}
+
+// Lock ordering: routingReadMu -> store routing lease -> signal mu. All
+// database reads finish before the callback can send a station command.
+func (s *SignalService) withFreshRouting(ctx context.Context, use func(context.Context) error) error {
+	s.routingReadMu.Lock()
+	locked := true
+	defer func() {
+		if locked {
+			s.routingReadMu.Unlock()
+		}
+	}()
+	return s.store.WithSignalRoutingSnapshot(ctx, func(writeCtx context.Context, snapshot store.SignalRoutingSnapshot) error {
+		s.mu.Lock()
+		s.routing = snapshot
+		s.routingUnavailable = false
+		s.mu.Unlock()
+		s.routingReadMu.Unlock()
+		locked = false
+		return use(writeCtx)
+	})
 }

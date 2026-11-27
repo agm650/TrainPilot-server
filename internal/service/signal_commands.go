@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	ErrSignalUnsafe               = errors.New("protected block must be known free")
+	ErrSignalUnsafe               = errors.New("signal opening is inhibited by occupancy or route protection")
 	ErrSignalBusy                 = errors.New("signal command is already pending")
 	ErrSignalMode                 = errors.New("signal must be in manual mode")
 	ErrSignalAutomaticUnavailable = errors.New("automatic signalling ruleset is unavailable for this profile")
@@ -39,6 +39,18 @@ func (s *SignalService) CommandAspect(ctx context.Context, user model.User, id s
 	}
 	if s.occupancy != nil {
 		if err := s.refreshSignalOccupancy(ctx); err != nil {
+			return err
+		}
+	}
+	s.mu.RLock()
+	stopRequest := false
+	if r := s.entries[id]; r != nil {
+		a, _ := r.profile.Aspect(target)
+		stopRequest = a.Role == model.SignalRoleStop
+	}
+	s.mu.RUnlock()
+	if !stopRequest {
+		if err := s.refreshSignalRouting(ctx); err != nil {
 			return err
 		}
 	}
@@ -76,7 +88,7 @@ func (s *SignalService) CommandAspect(ctx context.Context, user model.User, id s
 		s.mu.Unlock()
 		return ErrSignalUnavailable
 	}
-	if !restrictive && !s.blockFreeLocked(r) {
+	if !restrictive && (!s.blockFreeLocked(r) || !s.routeOpeningAllowedLocked(r)) {
 		s.mu.Unlock()
 		return ErrSignalUnsafe
 	}

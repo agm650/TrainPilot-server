@@ -67,25 +67,24 @@ func (s *Store) RouteBlockIDs(ctx context.Context, id string) ([]string, error) 
 	}
 	return ids, nil
 }
+
+const routeConflictPredicate = `EXISTS (
+ SELECT 1 FROM routes other WHERE other.id<>routes.id AND other.state IN ('reserved','active') AND (
+ EXISTS(SELECT 1 FROM route_conflicts c WHERE (c.route_id=routes.id AND c.conflict_route_id=other.id) OR (c.route_id=other.id AND c.conflict_route_id=routes.id))
+ OR EXISTS(SELECT 1 FROM route_blocks a JOIN route_blocks b ON a.block_id=b.block_id WHERE a.route_id=routes.id AND b.route_id=other.id)
+ OR EXISTS(SELECT 1 FROM route_turnouts a JOIN route_turnouts b ON a.turnout_id=b.turnout_id WHERE a.route_id=routes.id AND b.route_id=other.id)
+ ))`
+
 func (s *Store) RouteHasActiveConflict(ctx context.Context, id string) (bool, error) {
-	var count int
-	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM route_conflicts rc JOIN routes r ON r.id=rc.conflict_route_id WHERE rc.route_id=? AND r.state IN ('reserved','active')`, id).Scan(&count)
-	return count > 0, err
+	var conflict bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM routes WHERE id=? AND `+routeConflictPredicate+`)`, id).Scan(&conflict)
+	return conflict, err
 }
+
 func (s *Store) ValidateRouteActivation(ctx context.Context, id, sessionID string) error {
 	var state, reservedBySession string
 	var conflict int
-	err := s.DB.QueryRowContext(ctx, `
-		SELECT r.state,
-		       r.reserved_by_session,
-		       EXISTS (
-		           SELECT 1
-		           FROM route_conflicts rc
-		           JOIN routes conflicting ON conflicting.id=rc.conflict_route_id
-		           WHERE rc.route_id=r.id AND conflicting.state IN ('reserved','active')
-		       )
-		FROM routes r
-		WHERE r.id=?`, id).Scan(&state, &reservedBySession, &conflict)
+	err := s.DB.QueryRowContext(ctx, `SELECT state,reserved_by_session,`+routeConflictPredicate+` FROM routes WHERE id=?`, id).Scan(&state, &reservedBySession, &conflict)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -101,9 +100,11 @@ func (s *Store) ValidateRouteActivation(ctx context.Context, id, sessionID strin
 	return nil
 }
 func (s *Store) ReserveRoute(ctx context.Context, id, sessionID string) (err error) {
+	unlockRouting := s.lockSignalRoutingMutation()
+	defer unlockRouting()
 	started := time.Now()
 	defer func() { s.observe("reserve_route", started, err) }()
-	res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='reserved',reserved_by_session=? WHERE id=? AND state='idle'`, sessionID, id)
+	res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='reserved',reserved_by_session=? WHERE id=? AND state='idle' AND NOT `+routeConflictPredicate, sessionID, id)
 	if err != nil {
 		return err
 	}
@@ -115,9 +116,11 @@ func (s *Store) ReserveRoute(ctx context.Context, id, sessionID string) (err err
 	return nil
 }
 func (s *Store) ActivateRoute(ctx context.Context, id, sessionID string) (err error) {
+	unlockRouting := s.lockSignalRoutingMutation()
+	defer unlockRouting()
 	started := time.Now()
 	defer func() { s.observe("activate_route", started, err) }()
-	res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='active' WHERE id=? AND state='reserved' AND reserved_by_session=?`, id, sessionID)
+	res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='active' WHERE id=? AND state='reserved' AND reserved_by_session=? AND NOT `+routeConflictPredicate, id, sessionID)
 	if err != nil {
 		return err
 	}
@@ -125,6 +128,8 @@ func (s *Store) ActivateRoute(ctx context.Context, id, sessionID string) (err er
 	return err
 }
 func (s *Store) ReleaseRoute(ctx context.Context, id, sessionID string) (err error) {
+	unlockRouting := s.lockSignalRoutingMutation()
+	defer unlockRouting()
 	started := time.Now()
 	defer func() { s.observe("release_route", started, err) }()
 	res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='idle',reserved_by_session='' WHERE id=? AND reserved_by_session=?`, id, sessionID)
@@ -262,6 +267,8 @@ func (s *Store) ValidateLayoutImport(ctx context.Context, layout model.LayoutDef
 }
 
 func (s *Store) importLayout(ctx context.Context, layout model.LayoutDefinition, replace, dryRun bool) error {
+	unlockRouting := s.lockSignalRoutingMutation()
+	defer unlockRouting()
 	normalizedTurnouts := make([]model.Turnout, len(layout.Turnouts))
 	for index, turnout := range layout.Turnouts {
 		normalized, err := model.NormalizeTurnout(turnout)

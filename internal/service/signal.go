@@ -12,6 +12,7 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/store"
+	"github.com/agm650/TrainPilot-server/internal/topology"
 )
 
 var ErrSignalUnavailable = errors.New("signal is unavailable")
@@ -64,6 +65,7 @@ type SignalService struct {
 	routingReadMu         sync.Mutex
 	routing               store.SignalRoutingSnapshot
 	routingUnavailable    bool
+	routeDirections       map[string]map[model.SignalPlacement]bool
 	emergencyStop         bool
 }
 
@@ -89,7 +91,7 @@ func (s *SignalService) Start(ctx context.Context) error {
 		s.mu.Unlock()
 		return err
 	}
-	ch, overflow, unsubscribe := s.events.SubscribeTypesWithOverflow(64, "layout.imported", "block.occupancy.changed", "route.reserved", "route.activated", "route.released", "turnout.state.changed")
+	ch, overflow, unsubscribe := s.events.SubscribeTypesWithOverflow(64, "layout.imported", "block.occupancy.changed", "route.reserved", "route.activated", "route.released", "turnout.state.changed", "turnout.commanded")
 	s.wg.Add(1)
 	go s.runCommands(s.ctx, s.queue)
 	s.wg.Add(1)
@@ -187,6 +189,31 @@ func (s *SignalService) reloadLocked(ctx context.Context) error {
 		s.Invalidate("configuration_unavailable")
 		return err
 	}
+	directions := map[string]map[model.SignalPlacement]bool{}
+	layout, err := s.store.ExportLayout(ctx)
+	if err != nil {
+		s.Invalidate("configuration_unavailable")
+		return err
+	}
+	if len(layout.Routes) > 0 {
+		graph, err := topology.Build(layout)
+		if err != nil {
+			s.Invalidate("invalid_configuration")
+			return err
+		}
+		for _, route := range layout.Routes {
+			path, found := graph.FindPath(route.EntryNodeID, route.ExitNodeID, topology.PathConstraints{RequiredTurnoutPositions: route.TurnoutStates})
+			if !found {
+				continue
+			}
+			directions[route.ID] = map[model.SignalPlacement]bool{}
+			for _, step := range path.Traversals {
+				if step.TrackSection != nil {
+					directions[route.ID][model.SignalPlacement{TrackSectionID: step.TrackSection.TrackSectionID, EntryNodeID: step.TrackSection.FromNodeID}] = true
+				}
+			}
+		}
+	}
 	byProfile := map[string]model.SignalProfile{}
 	for _, p := range profiles {
 		byProfile[p.ID] = p
@@ -209,6 +236,7 @@ func (s *SignalService) reloadLocked(ctx context.Context) error {
 		}
 	}
 	s.entries = next
+	s.routeDirections = directions
 	s.lastCalculationInputs = nil
 	s.configurationValid = true
 	s.lastLayoutSequence = s.events.CurrentSequence()
@@ -437,10 +465,13 @@ func (s *SignalService) reconcile() {
 		if r.definition.Mode == model.SignalModeManual {
 			s.setReasonLocked(r)
 			desired, _ := r.profile.Aspect(r.state.DesiredAspect)
-			if snapshot.Blocks[r.definition.ProtectedBlockID].State != model.OccupancyFree && desired.Role != model.SignalRoleStop {
+			if (snapshot.Blocks[r.definition.ProtectedBlockID].State != model.OccupancyFree || !s.routeOpeningAllowedLocked(r)) && desired.Role != model.SignalRoleStop {
 				s.invalidateLocked(r, "protected_block_not_free")
 			}
-			r.state.Synchronized = r.state.Error == nil && !r.stopRequired && knownSignalOccupancy(snapshot, r.definition.ProtectedBlockID)
+			r.state.Synchronized = r.state.Error == nil && !r.stopRequired && knownSignalOccupancy(snapshot, r.definition.ProtectedBlockID) && s.routeOpeningAllowedLocked(r)
+			if route := s.routeSelectionLocked(r); route != nil {
+				r.state.InhibitedReason = route.Reason
+			}
 		}
 		target := r.state.DesiredAspect
 		if r.stopRequired {
@@ -500,26 +531,27 @@ func (s *SignalService) dispatch(ctx context.Context, id string, r *signalRuntim
 		// cancel shared SQLite reads; generation is checked after acquisition.
 		err = s.refreshSignalOccupancy(s.ctx)
 	}
-	if err == nil && !restrictive {
-		err = s.refreshSignalRouting(s.ctx)
-	}
 	var release func()
 	if err == nil {
 		release, err = s.gate.acquirePriority(ctx, priority, activeCancel)
 	}
 	if err == nil {
-		snapshot := s.occupancySnapshot()
-		s.mu.Lock()
-		if r.definition.Mode == model.SignalModeAutomatic {
+		send := func(writeCtx context.Context) error {
+			snapshot := s.occupancySnapshot()
+			s.mu.Lock()
 			s.calculateLocked(snapshot)
+			valid := s.entries[id] == r && r.generation == generation && s.usableLocked() && (restrictive || (!s.emergencyStop && s.blockFreeLocked(r) && s.routeOpeningAllowedLocked(r)))
+			command := station.ExtendedAccessoryCommand{Address: r.definition.Endpoint.LinearAddress, Aspect: r.definition.Endpoint.AspectCodes[target]}
+			s.mu.Unlock()
+			if !valid {
+				return ErrSignalUnavailable
+			}
+			return station.SendExtendedAccessory(writeCtx, s.station, command)
 		}
-		valid := s.entries[id] == r && r.generation == generation && s.usableLocked() && (restrictive || (!s.emergencyStop && s.blockFreeLocked(r)))
-		command := station.ExtendedAccessoryCommand{Address: r.definition.Endpoint.LinearAddress, Aspect: r.definition.Endpoint.AspectCodes[target]}
-		s.mu.Unlock()
-		if !valid {
-			err = ErrSignalUnavailable
-		} else if err == nil {
-			err = station.SendExtendedAccessory(ctx, s.station, command)
+		if restrictive {
+			err = send(ctx)
+		} else {
+			err = s.withFreshRouting(ctx, send)
 		}
 		release()
 	}
@@ -530,7 +562,7 @@ func (s *SignalService) dispatch(ctx context.Context, id string, r *signalRuntim
 		s.events.Publish("signal.command.failed", model.SignalCommandFailed{SignalID: id, Aspect: target, Reason: "preempted"})
 		return ErrSafetyPreempted
 	}
-	if err == nil && (!s.usableLocked() || (!restrictive && !s.blockFreeLocked(r))) {
+	if err == nil && (!s.usableLocked() || (!restrictive && (!s.blockFreeLocked(r) || !s.routeOpeningAllowedLocked(r)))) {
 		s.invalidateLocked(r, "safety_changed")
 		s.notify()
 		s.events.Publish("signal.command.failed", model.SignalCommandFailed{SignalID: id, Aspect: target, Reason: "safety_changed"})
@@ -561,6 +593,9 @@ func (s *SignalService) dispatch(ctx context.Context, id string, r *signalRuntim
 	if target == r.definition.FallbackAspect {
 		r.stopRequired = false
 	}
+	// Publish the successful write with the calculation that follows its stop
+	// boundary, rather than briefly exposing a stale "synchronizing" reason.
+	s.calculateLocked(s.occupancySnapshot())
 	s.events.Publish("signal.commanded", model.SignalCommanded{SignalID: id, Aspect: target})
 	s.notify()
 	return nil

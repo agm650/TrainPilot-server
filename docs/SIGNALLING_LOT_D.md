@@ -8,7 +8,7 @@ Le client macOS reste reporté.
 | --- | --- |
 | AUTO-001 | Modèle, références, persistance et contrats livrés |
 | AUTO-002 | Calcul BAL par itinéraire et filtre de stabilité livrés |
-| AUTO-003 | À réaliser |
+| AUTO-003 | Arbitrage, contrôle manuel et verrouillage concurrent livrés |
 | AUTO-004 | À réaliser |
 | AUTO-005 | À réaliser |
 
@@ -90,3 +90,30 @@ restriction s'applique immédiatement, sans attendre les 500 ms. La réconciliat
 périodique ajoute au plus son pas nominal de 100 ms, hors charge/transport.
 `computedAspect` donne la cible brute ; `desiredAspect` peut encore être retenu
 avec la raison `opening_stability_wait`.
+
+## AUTO-003 — Arbitrage et verrouillages
+
+La priorité est : sécurité globale et STOP, verrouillage d'itinéraire, calcul
+automatique, puis commande manuelle autorisée. Changer de mode exige une
+commande explicite et conserve un audit avec auteur, tentative et résultat.
+Un changement de mode annule une ouverture en cours et impose un STOP préalable.
+
+Les ouvertures manuelles vérifient l'occupation et l'itinéraire à l'admission,
+puis au dernier moment avant l'écriture. La réconciliation maintient ces
+conditions en continu. Une libération ne rejoue pas une ancienne commande
+manuelle ; une nouvelle demande est requise. Même règle après redémarrage.
+
+Un signal fixe intermédiaire garde son aval explicite. Sur les ressources d'un
+itinéraire réservé/actif, il respecte son orientation. Un itinéraire réservé,
+opposé ou non confirmé bloque son ouverture. Les signaux alignés peuvent
+fonctionner dans un itinéraire actif sans changer leur aval fixe.
+
+Les changements d'itinéraire et d'état d'aiguillage annulent les ouvertures en
+cours avant de modifier la configuration observée. Une barrière en mémoire
+protège le contrôle final jusqu'à la fin de l'écriture. La transaction SQLite
+est fermée avant l'accès transport. STOP et arrêt d'urgence ne prennent pas
+cette barrière et peuvent interrompre une écriture lente.
+
+Les réservations et activations revérifient atomiquement les conflits déclarés,
+les cantons communs et les aiguillages communs. Des demandes simultanées ne
+peuvent pas réserver deux itinéraires incompatibles.

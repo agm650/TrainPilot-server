@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/observability"
@@ -12,8 +13,13 @@ import (
 )
 
 type Store struct {
-	DB      *sqlite.DB
-	metrics *observability.Metrics
+	DB             *sqlite.DB
+	metrics        *observability.Metrics
+	routingMu      sync.RWMutex
+	routingLeaseMu sync.Mutex
+	routingWriters int
+	routingLeaseID uint64
+	routingLeases  map[uint64]context.CancelFunc
 }
 
 func Open(path string) (*Store, error) {

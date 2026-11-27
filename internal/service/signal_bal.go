@@ -35,6 +35,9 @@ func CalculateBAL(inputs map[string]BALSignalInput) map[string]BALDecision {
 			continue
 		}
 		routeReason := ""
+		if input.Route != nil {
+			routeReason = input.Route.Reason
+		}
 		if len(definition.Routes) > 0 {
 			routeReason = "route_not_established"
 			if input.Route != nil {

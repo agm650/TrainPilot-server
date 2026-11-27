@@ -18,6 +18,12 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- `trainpilot_tickets/Lot_D/AUTO-003`: manual openings obey established route
+  direction, conflicts and turnout locks, with continuous and final dispatch
+  checks. Route/turnout mutations preempt in-flight openings; atomic reservation
+  checks prevent concurrent claims on shared resources. Mode changes remain
+  explicit and audited; restart/release never replay a manual opening.
+
 - `trainpilot_tickets/Lot_D/AUTO-002`: automatic BAL selects the unique active
   signal route and rejects route conflicts or unconfirmed turnout positions.
   Configurable real-time `signalling.openingDelay` defaults to 500 ms; less
