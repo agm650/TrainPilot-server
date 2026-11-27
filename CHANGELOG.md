@@ -18,6 +18,16 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- `trainpilot_tickets/Lot_D/AUTO-005`: bounded per-signal causal journals via
+  `GET /signals/{id}/journal`, with occupancy, route, wire aspect, synchronization
+  generations and computed/desired/commanded/reported state. Context-only
+  changes do not duplicate WebSocket events. Dedicated bounded metrics distinguish
+  recovery, refresh, failed and preempted dispatches and unknown states. HTTP
+  advances to 1.24.0; reproducible software scenarios and physical bench steps
+  are documented. Final scenarios also reject a route that bypasses its oriented
+  signal and keep conflicting-route selection deterministic. No physical
+  acceptance is claimed.
+
 - `trainpilot_tickets/Lot_D/AUTO-004`: recovery revalidates route turnout
   positions using fresh read-only endpoint queries, fenced by synchronization
   epochs. Compound turnouts require a complete query round. z21 and simulator

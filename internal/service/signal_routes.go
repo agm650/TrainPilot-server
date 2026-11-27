@@ -2,10 +2,21 @@ package service
 
 import (
 	"context"
+	"sort"
+
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/store"
 )
+
+func sortedSignalKeys[V any](values map[string]V) []string {
+	ids := make([]string, 0, len(values))
+	for id := range values {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
 
 type SignalRouteSelection struct {
 	RouteID    string
@@ -90,11 +101,12 @@ func (s *SignalService) refreshSignalRouting(ctx context.Context) error {
 
 func (s *SignalService) routeSelectionLocked(r *signalRuntime) *SignalRouteSelection {
 	if len(r.definition.Routes) == 0 {
-		for id, d := range s.routing.Definitions {
+		for _, id := range sortedSignalKeys(s.routing.Definitions) {
+			d := s.routing.Definitions[id]
 			state := s.routing.Routes[id].State
 			if (state == "reserved" || state == "active") && containsID(d.BlockIDs, r.definition.ProtectedBlockID) {
 				if state != "active" || !s.routeDirections[id][r.definition.Placement] {
-					return &SignalRouteSelection{Reason: "route_protected"}
+					return &SignalRouteSelection{RouteID: id, Reason: "route_protected"}
 				}
 				// A fixed intermediate signal keeps its explicit downstream. It
 				// must still respect the established route's direction and locks.
@@ -104,9 +116,7 @@ func (s *SignalService) routeSelectionLocked(r *signalRuntime) *SignalRouteSelec
 				if selection.Reason == "" {
 					selection.Reason = s.routeFreshReasonLocked(id)
 				}
-				if selection.Reason != "" {
-					return &selection
-				}
+				return &selection
 			}
 		}
 		if s.routingUnavailable {
@@ -115,6 +125,9 @@ func (s *SignalService) routeSelectionLocked(r *signalRuntime) *SignalRouteSelec
 		return nil
 	}
 	selection := SelectSignalRoute(r.definition, s.routing)
+	if selection.Reason == "" && !s.routeDirections[selection.RouteID][r.definition.Placement] {
+		selection.Reason = "route_direction_unavailable"
+	}
 	if selection.Reason == "" {
 		selection.Reason = s.routeFreshReasonLocked(selection.RouteID)
 	}

@@ -2,10 +2,11 @@ package service
 
 import (
 	"context"
+	"testing"
+
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/store"
-	"testing"
 )
 
 func TestAutomaticSignalUsesEstablishedRouteAndStopsOnRelease(t *testing.T) {
@@ -134,5 +135,17 @@ func TestSignalRouteAuthorizationMatrix(t *testing.T) {
 				t.Fatalf("%s: %+v", kind, got)
 			}
 		})
+	}
+}
+
+func TestFixedSignalConflictSelectionIsStable(t *testing.T) {
+	s := NewSignalService(nil, nil, nil, nil)
+	r := &signalRuntime{definition: model.SignalDefinition{ProtectedBlockID: "a"}}
+	s.routing = store.SignalRoutingSnapshot{Definitions: map[string]model.RouteDefinition{"z": {ID: "z", BlockIDs: []string{"a"}}, "a": {ID: "a", BlockIDs: []string{"a"}}}, Routes: map[string]model.Route{"z": {ID: "z", State: "reserved"}, "a": {ID: "a", State: "reserved"}}}
+	for range 100 {
+		selection := s.routeSelectionLocked(r)
+		if selection.RouteID != "a" || selection.Reason != "route_protected" {
+			t.Fatal("map order changed conflict generation", selection)
+		}
 	}
 }

@@ -10,7 +10,7 @@ Le client macOS reste reporté.
 | AUTO-002 | Calcul BAL par itinéraire et filtre de stabilité livrés |
 | AUTO-003 | Arbitrage, contrôle manuel et verrouillage concurrent livrés |
 | AUTO-004 | Reprise logicielle et débit livrés ; recette physique à réaliser |
-| AUTO-005 | À réaliser |
+| AUTO-005 | Journal, métriques et scénarios logiciels livrés ; banc à répéter |
 
 ## Dépendances et itinéraires
 
@@ -31,7 +31,10 @@ déclare `downstream: {}` et une liste `routes` :
 Chaque itinéraire commence à l'entrée orientée du signal et contient le canton
 protégé. Les connexions des aiguillages dans ce canton viennent des positions
 déclarées par l'itinéraire. Un aval absent, mal orienté ou ambigu est refusé.
-Les profils matériels ne déterminent ni le sens ni les dépendances.
+Les profils matériels ne déterminent ni le sens ni les dépendances. Un canton
+déclaré comme protection supplémentaire ne suffit pas à autoriser une route qui
+part derrière le signal. La route doit traverser sa section orientée et atteindre
+la sortie de son canton protégé.
 Un canton sans détecteur peut être configuré. Son occupation reste UNKNOWN.
 
 Le modèle autorise plusieurs itinéraires par signal. L'autorisation de passage
@@ -163,3 +166,48 @@ Sur le prototype ATtiny85, la perte DCC conserve la dernière couleur : aucun
 ordre serveur ne peut changer cette couleur pendant l'absence DCC. Le logiciel
 ne transforme jamais un envoi ou un état z21 en confirmation physique.
 La recette réelle Ethernet/DCC/10819/ATtiny reste à exécuter dans SIG-019.
+
+## AUTO-005 — Journal et métriques
+
+HTTP passe à **1.24.0**. `GET /api/v1/signals/{id}/journal` exige la permission
+`view` et retourne `items` et `capacity` (128). Le client Go expose
+`SignalJournal(ctx, id)`. Une lecture ne déclenche aucune commande.
+
+Le journal conserve les 128 dernières entrées par signal en mémoire. Il survit
+à un rechargement de configuration si l'identifiant du signal est conservé.
+Il disparaît après suppression du signal ou redémarrage du processus. Il ne
+remplace pas l'audit persistant des commandes manuelles et changements de mode.
+Il ne garantit ni historique complet ni rejeu WebSocket.
+
+Chaque entrée contient :
+
+- Une `sequence` locale au journal et un horodatage UTC.
+- `eventSequence` lorsqu'un événement public est associé. Les entrées `context`
+  enregistrent un changement causal sans republier un état WebSocket identique.
+- Canton protégé, canton suivant, occupations observées et révision du contexte.
+- Itinéraire sélectionné ou contraignant, raison de décision et adresse/codage DCC.
+- Générations réseau, alimentation et runtime ; génération de la commande pour
+  les envois/résultats, même si le runtime a changé depuis son admission.
+- Les aspects calculé, souhaité, envoyé et rapporté, avec la qualité du rapport.
+
+Les erreurs de transport restent génériques ; aucun détail privé n'est copié.
+Un état connu par la centrale ou supposé n'est pas une confirmation physique.
+Les journaux de rétrosignalisation STDOUT gardent leur activation explicite.
+
+Les diagnostics Prometheus privés ajoutent :
+
+| Métrique | Sens |
+| --- | --- |
+| `trainpilot_signal_commands_total{kind,result}` | Tentatives admises au dispatch ; certaines sont préemptées avant le transport |
+| `trainpilot_signal_command_duration_seconds{kind,result}` | Durée de dispatch, hors attente de file et de débit |
+| `trainpilot_signal_states{state}` | Nombre de signaux non synchronisés ou sans aspect envoyé/rapporté connu |
+| `trainpilot_station_commands_total{operation="extended_accessory",result}` | Appels réels au transport étendu |
+
+`kind` distingue `normal`, `recovery` et `refresh` (répétition d'un aspect déjà
+commandé dans la génération courante). `result` distingue `ok`, `failed`,
+`preempted`, `unavailable` et `timeout`. Les identifiants de signal/itinéraire et
+les messages d'erreur ne deviennent jamais des labels Prometheus.
+
+La matrice et les commandes de répétition sont dans
+[SIGNALLING_SCENARIOS.md](SIGNALLING_SCENARIOS.md). La recette z21 réelle reste
+à répéter dans l'ancien SIG-019. DCC-EX matériel reste reporté à SIG-020.

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
@@ -61,6 +62,10 @@ func DefinitionFromLayout(layout model.LayoutDefinition) (model.TopologyDefiniti
 		}
 		slices.SortFunc(metadata.RouteDefinitions, func(a, b model.RouteDefinition) int { return cmp.Compare(a.ID, b.ID) })
 		for i, r := range metadata.RouteDefinitions {
+			r.TurnoutStates = maps.Clone(r.TurnoutStates)
+			if r.TurnoutStates == nil {
+				r.TurnoutStates = map[string]string{}
+			}
 			r.BlockIDs = slices.Clone(r.BlockIDs)
 			slices.Sort(r.BlockIDs)
 			r.ConflictRouteIDs = slices.Clone(r.ConflictRouteIDs)

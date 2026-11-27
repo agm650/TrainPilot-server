@@ -141,5 +141,84 @@ func ResolveSignalDependency(layout LayoutDefinition, signalID, routeID string) 
 	} else if downstream.Kind != SignalDownstreamTerminal {
 		return invalid("explicit downstream required")
 	}
+	if routeID != "" && !signalRouteContinuesForward(layout, route, first.ID, node, visited) {
+		return invalid("route bypasses the oriented signal or ends before its protected block exit")
+	}
 	return dependency, nil
+}
+
+// Additional route protection blocks must not let a route ending behind the
+// signal authorize its opening. A bound route must cross this first section,
+// then continue beyond the protected exit without retracing protected edges.
+func signalRouteContinuesForward(layout LayoutDefinition, route RouteDefinition, firstID, exitNode string, visited map[string]bool) bool {
+	type edge struct{ id, a, b string }
+	edges := []edge{}
+	allowed := map[string]bool{}
+	for _, id := range route.BlockIDs {
+		allowed[id] = true
+	}
+	sections := map[string]bool{}
+	turnouts := map[string]bool{}
+	for _, b := range layout.Blocks {
+		if allowed[b.ID] {
+			for _, id := range b.TrackSectionIDs {
+				sections[id] = true
+			}
+			for _, id := range b.TurnoutIDs {
+				turnouts[id] = true
+			}
+		}
+	}
+	for _, section := range layout.TrackSections {
+		if sections[section.ID] {
+			edges = append(edges, edge{"section:" + section.ID, section.NodeAID, section.NodeBID})
+		}
+	}
+	for _, topology := range layout.TurnoutTopologies {
+		if !turnouts[topology.TurnoutID] {
+			continue
+		}
+		ports := map[string]string{}
+		for _, port := range topology.Ports {
+			ports[port.ID] = port.NodeID
+		}
+		for _, p := range topology.Positions {
+			if p.PositionID == route.TurnoutStates[topology.TurnoutID] {
+				for _, c := range p.Connections {
+					edges = append(edges, edge{"turnout:" + topology.TurnoutID + ":" + c.PortAID + ":" + c.PortBID, ports[c.PortAID], ports[c.PortBID]})
+				}
+			}
+		}
+	}
+	reachable := func(from, to string, excluded map[string]bool) bool {
+		queue := []string{from}
+		seen := map[string]bool{from: true}
+		for len(queue) > 0 {
+			node := queue[0]
+			queue = queue[1:]
+			if node == to {
+				return true
+			}
+			for _, e := range edges {
+				if excluded[e.id] {
+					continue
+				}
+				next := ""
+				if e.a == node {
+					next = e.b
+				} else if e.b == node {
+					next = e.a
+				}
+				if next != "" && !seen[next] {
+					seen[next] = true
+					queue = append(queue, next)
+				}
+			}
+		}
+		return false
+	}
+	if reachable(route.EntryNodeID, route.ExitNodeID, map[string]bool{"section:" + firstID: true}) {
+		return false
+	}
+	return reachable(exitNode, route.ExitNodeID, visited)
 }

@@ -2,9 +2,10 @@ package service
 
 import (
 	"context"
+	"time"
+
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/station"
-	"time"
 )
 
 func (s *SignalService) resetRouteObservationsLocked() {
@@ -39,11 +40,12 @@ func (s *SignalService) startTurnoutProbeLocked() {
 	if !ok || s.turnoutProbeRunning || !s.usableLocked() || s.ctx.Err() != nil {
 		return
 	}
-	for rid, route := range s.routing.Definitions {
+	for _, rid := range sortedSignalKeys(s.routing.Definitions) {
+		route := s.routing.Definitions[rid]
 		if s.routing.Routes[rid].State != "active" {
 			continue
 		}
-		for id := range route.TurnoutStates {
+		for _, id := range sortedSignalKeys(route.TurnoutStates) {
 			observed := s.routing.Turnouts[id]
 			if s.freshTurnouts[id] != "" && s.freshTurnouts[id] == observed.ReportedPosition {
 				continue

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/station"
@@ -72,11 +73,25 @@ func (s *SignalService) retireSignalEndpoint(ctx context.Context, d model.Signal
 	if !ok {
 		return ErrSignalUnavailable
 	}
+	started := time.Now()
 	err = station.SendExtendedAccessory(ctx, s.station, station.ExtendedAccessoryCommand{Address: d.Endpoint.LinearAddress, Aspect: code})
+	s.mu.Lock()
+	s.metrics.ObserveStationCommand("extended_accessory", err, time.Since(started))
+	result := "ok"
 	if err != nil {
-		s.events.Publish("signal.command.failed", model.SignalCommandFailed{SignalID: d.ID, Aspect: d.FallbackAspect, Reason: "command_failed"})
+		result = "failed"
+	}
+	s.metrics.ObserveSignalCommand("recovery", result, time.Since(started))
+	if r := s.entries[d.ID]; r != nil {
+		if err == nil {
+			s.publishSignalCommandedLocked(r, d.FallbackAspect)
+		} else {
+			s.publishSignalFailedLocked(r, d.FallbackAspect, "command_failed", r.generation)
+		}
+	}
+	s.mu.Unlock()
+	if err != nil {
 		return fmt.Errorf("%w: could not dispatch the old endpoint's stop aspect", ErrSignalUnavailable)
 	}
-	s.events.Publish("signal.commanded", model.SignalCommanded{SignalID: d.ID, Aspect: d.FallbackAspect})
 	return nil
 }

@@ -121,14 +121,15 @@ func serve(args []string) error {
 	control.SetSafetyDispatchBudget(cfg.Signalling.SafetyDispatchBudget)
 	control.SetOccupancyProvider(railway.OccupancyService(), feedbackProviderID(st.Capabilities().Driver))
 	signals := service.NewSignalService(db, st, bus, railway.OccupancyService())
+	signals.SetMetrics(metrics)
 	if err := signals.SetRefreshInterval(cfg.Signalling.RefreshInterval); err != nil {
 		return err
 	}
 	if err := signals.SetOpeningDelay(cfg.Signalling.OpeningDelay); err != nil {
-		log.Fatal(err)
+		return err
 	}
 	if err := signals.SetResyncInterval(cfg.Signalling.ResyncInterval); err != nil {
-		log.Fatal(err)
+		return err
 	}
 	control.SetSignalService(signals)
 	routes := service.NewRouteService(db, railway, bus)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/store"
 	"github.com/agm650/TrainPilot-server/internal/topology"
@@ -20,6 +21,7 @@ var ErrSignalUnavailable = errors.New("signal is unavailable")
 const signalCommandTimeout = 2 * time.Second
 
 type signalRuntime struct {
+	journal         []model.SignalJournalEntry
 	definition      model.SignalDefinition
 	profile         model.SignalProfile
 	state           model.SignalState
@@ -40,6 +42,7 @@ type signalRuntime struct {
 // SignalService owns runtime state. No aspect or observation is persisted.
 // Status is fed by ControlService; it never competes for its status channel.
 type SignalService struct {
+	metrics               *observability.Metrics
 	store                 *store.Store
 	station               station.CommandStation
 	events                *events.Bus
@@ -213,7 +216,13 @@ func (s *SignalService) reloadLocked(ctx context.Context) error {
 			return err
 		}
 		for _, route := range layout.Routes {
-			path, found := graph.FindPath(route.EntryNodeID, route.ExitNodeID, topology.PathConstraints{RequiredTurnoutPositions: route.TurnoutStates})
+			excluded := map[string]bool{}
+			for _, t := range layout.TurnoutTopologies {
+				if route.TurnoutStates[t.TurnoutID] == "" {
+					excluded[t.TurnoutID] = true
+				}
+			}
+			path, found := graph.FindPath(route.EntryNodeID, route.ExitNodeID, topology.PathConstraints{RequiredTurnoutPositions: route.TurnoutStates, ExcludedTurnouts: excluded})
 			if !found {
 				continue
 			}
@@ -241,9 +250,12 @@ func (s *SignalService) reloadLocked(ctx context.Context) error {
 		next[d.ID] = &signalRuntime{definition: d, profile: p, state: state, fence: time.Now(), needsFallback: true, stopRequired: true, resynchronizing: true}
 	}
 	s.mu.Lock()
-	for _, r := range s.entries {
+	for id, r := range s.entries {
 		if r.cancel != nil {
 			r.cancel()
+		}
+		if replacement := next[id]; replacement != nil {
+			replacement.journal = append([]model.SignalJournalEntry(nil), r.journal...)
 		}
 	}
 	s.entries = next
@@ -539,7 +551,7 @@ func (s *SignalService) signalCommandErrorLocked(r *signalRuntime, target model.
 	return station.ValidateExtendedAccessoryCommand(s.station, station.ExtendedAccessoryCommand{Address: r.definition.Endpoint.LinearAddress, Aspect: r.definition.Endpoint.AspectCodes[target]})
 }
 
-func (s *SignalService) dispatch(ctx context.Context, id string, r *signalRuntime, generation uint64, target model.SignalAspectID, restrictive bool) error {
+func (s *SignalService) dispatchSignal(ctx context.Context, id string, r *signalRuntime, generation uint64, target model.SignalAspectID, restrictive bool) error {
 	priority := commandOrdinary
 	if restrictive {
 		priority = commandSignalStop
@@ -571,7 +583,13 @@ func (s *SignalService) dispatch(ctx context.Context, id string, r *signalRuntim
 			if !valid {
 				return ErrSignalUnavailable
 			}
-			return station.SendExtendedAccessory(writeCtx, s.station, command)
+			started := time.Now()
+			err := station.SendExtendedAccessory(writeCtx, s.station, command)
+			s.mu.RLock()
+			metrics := s.metrics
+			s.mu.RUnlock()
+			metrics.ObserveStationCommand("extended_accessory", err, time.Since(started))
+			return err
 		}
 		if restrictive {
 			err = send(ctx)
@@ -584,13 +602,13 @@ func (s *SignalService) dispatch(ctx context.Context, id string, r *signalRuntim
 	defer s.mu.Unlock()
 	defer s.publishAllLocked()
 	if s.entries[id] != r || r.generation != generation {
-		s.events.Publish("signal.command.failed", model.SignalCommandFailed{SignalID: id, Aspect: target, Reason: "preempted"})
+		s.publishSignalFailedLocked(r, target, "preempted", generation)
 		return ErrSafetyPreempted
 	}
 	if err == nil && (!s.usableLocked() || (!restrictive && (!s.blockFreeLocked(r) || !s.routeOpeningAllowedLocked(r)))) {
 		s.invalidateLocked(r, "safety_changed")
 		s.notify()
-		s.events.Publish("signal.command.failed", model.SignalCommandFailed{SignalID: id, Aspect: target, Reason: "safety_changed"})
+		s.publishSignalFailedLocked(r, target, "safety_changed", generation)
 		return ErrSafetyPreempted
 	}
 	r.cancel = nil
@@ -604,9 +622,10 @@ func (s *SignalService) dispatch(ctx context.Context, id string, r *signalRuntim
 		r.state.DesiredAspect = r.definition.FallbackAspect
 		r.state.Synchronized = false
 		r.stopRequired = true
+		r.resynchronizing = true
 		r.needsFallback = true
 		s.scheduleRetryLocked(r)
-		s.events.Publish("signal.command.failed", model.SignalCommandFailed{SignalID: id, Aspect: target, Reason: "command_failed"})
+		s.publishSignalFailedLocked(r, target, "command_failed", generation)
 		return err
 	}
 	value := target
@@ -615,8 +634,10 @@ func (s *SignalService) dispatch(ctx context.Context, id string, r *signalRuntim
 	r.retryAt = time.Time{}
 	r.retryDelay = 0
 	r.lastSent = time.Now()
-	if !restrictive && r.resynchronizing && r.definition.Mode == model.SignalModeAutomatic {
-		s.lastResyncWrite = r.lastSent
+	if !restrictive && r.resynchronizing {
+		if r.definition.Mode == model.SignalModeAutomatic {
+			s.lastResyncWrite = r.lastSent
+		}
 		r.resynchronizing = false
 	}
 	if target == r.definition.FallbackAspect {
@@ -625,7 +646,7 @@ func (s *SignalService) dispatch(ctx context.Context, id string, r *signalRuntim
 	// Publish the successful write with the calculation that follows its stop
 	// boundary, rather than briefly exposing a stale "synchronizing" reason.
 	s.calculateLocked(s.occupancySnapshot())
-	s.events.Publish("signal.commanded", model.SignalCommanded{SignalID: id, Aspect: target})
+	s.publishSignalCommandedLocked(r, target)
 	s.notify()
 	return nil
 }
@@ -668,17 +689,28 @@ func (s *SignalService) observeReport(e station.ExtendedAccessoryStateEvent) {
 }
 
 func (s *SignalService) publishAllLocked() {
+	defer s.updateSignalMetricsLocked()
+	// Share one coherent occupancy copy for the whole publication batch.
+	// Journal maintenance must not clone every block once for every signal.
+	snapshot := s.occupancySnapshot()
 	for _, r := range s.entries {
-		s.publishStateLocked(r)
+		s.publishStateSnapshotLocked(r, snapshot)
 	}
 }
 
 func (s *SignalService) publishStateLocked(r *signalRuntime) {
+	defer s.updateSignalMetricsLocked()
+	s.publishStateSnapshotLocked(r, s.occupancySnapshot())
+}
+
+func (s *SignalService) publishStateSnapshotLocked(r *signalRuntime, snapshot OccupancySnapshot) {
 	if r.published != nil && reflect.DeepEqual(*r.published, r.state) {
+		s.recordSignalJournalSnapshotLocked(r, events.Event{Timestamp: time.Now().UTC()}, "context", r.state.DesiredAspect, r.state.InhibitedReason, 0, snapshot)
 		return
 	}
 	state := cloneSignalState(r.state)
 	saved := cloneSignalState(state)
 	r.published = &saved
-	s.events.Publish("signal.aspect.changed", state)
+	e := s.events.Publish("signal.aspect.changed", state)
+	s.recordSignalJournalSnapshotLocked(r, e, "state", state.DesiredAspect, state.InhibitedReason, 0, snapshot)
 }

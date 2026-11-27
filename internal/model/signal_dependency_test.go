@@ -52,3 +52,17 @@ func TestSignalDependencyDirectionAndUndetectedBlock(t *testing.T) {
 		t.Fatalf("%+v %v", d, err)
 	}
 }
+
+func TestSignalRouteCannotAuthorizeUsingAnExtraProtectionBlockBehindSignal(t *testing.T) {
+	l := signalLineLayout()
+	l.TopologyNodes[0].Kind = TopologyNodeJoint
+	l.TopologyNodes = append(l.TopologyNodes, TopologyNode{ID: "behind", Kind: TopologyNodeBoundary})
+	l.TrackSections = append(l.TrackSections, TrackSection{ID: "behind-a", Name: "Behind", NodeAID: "behind", NodeBID: "a"})
+	l.Blocks = append(l.Blocks, BlockDefinition{ID: "behind", Name: "Behind", TrackSectionIDs: []string{"behind-a"}})
+	l.Routes = []RouteDefinition{{ID: "reverse", Name: "Reverse", EntryNodeID: "a", ExitNodeID: "behind", BlockIDs: []string{"behind", "block-a"}}}
+	l.Signals[0].Routes = []SignalRouteBinding{{RouteID: "reverse", Downstream: l.Signals[0].Downstream}}
+	l.Signals[0].Downstream = SignalDownstream{}
+	if ValidateSignalDefinitions(l) == nil {
+		t.Fatal("route ending behind signal authorized an extra protected block")
+	}
+}

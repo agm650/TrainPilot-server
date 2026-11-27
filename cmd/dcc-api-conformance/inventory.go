@@ -46,6 +46,7 @@ var publicEndpointInventory = []endpointDefinition{
 	{"GET", "/api/v1/turnouts", "passive"},
 	{"GET", "/api/v1/signals", "passive"},
 	{"GET", "/api/v1/signals/{}", "passive"},
+	{"GET", "/api/v1/signals/{}/journal", "passive"},
 	{"GET", "/api/v1/signal-profiles", "passive"},
 	{"POST", "/api/v1/signals", "configuration"},
 	{"PUT", "/api/v1/signals/{}", "configuration"},

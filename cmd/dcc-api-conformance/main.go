@@ -160,7 +160,11 @@ func run(ctx context.Context, cfg configuration, output io.Writer) int {
 	if signalErr == nil && len(signals) > 0 {
 		_, err = c1.Signal(ctx, signals[0].Definition.ID)
 		add("authenticated client reads signal state", err)
+		_, err = c1.SignalJournal(ctx, signals[0].Definition.ID)
+		add("authenticated client reads signal journal", err)
 	}
+	_, journalErr := c1.SignalJournal(ctx, "conformance-unknown-signal")
+	add("unknown signal journal returns not found", expectHTTPError(journalErr, http.StatusNotFound, "not_found", "signal_not_found"))
 	_, err = c1.Signal(ctx, "conformance-unknown-signal")
 	add("unknown signal returns not found", expectHTTPError(err, http.StatusNotFound, "not_found", "signal_not_found"))
 	// Only unauthorized roles are exercised without the active-command opt-in.

@@ -69,6 +69,24 @@ func (s *Server) getSignal(w http.ResponseWriter, r *http.Request) {
 	}
 	writeOperationProblem(w, store.ErrNotFound, "signal_not_found")
 }
+
+func (s *Server) getSignalJournal(w http.ResponseWriter, r *http.Request) {
+	if !s.signalReadAllowed(w, r) {
+		return
+	}
+	items := []model.SignalJournalEntry{}
+	var err error
+	if runtime := s.signals.Load(); runtime != nil {
+		items, err = runtime.Journal(r.PathValue("id"))
+	} else {
+		_, err = s.store.Signal(r.Context(), r.PathValue("id"))
+	}
+	if err != nil {
+		writeOperationProblem(w, err, "signal_not_found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "capacity": service.SignalJournalCapacity})
+}
 func (s *Server) listSignalProfiles(w http.ResponseWriter, r *http.Request) {
 	if !s.signalReadAllowed(w, r) {
 		return

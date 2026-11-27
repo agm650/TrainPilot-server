@@ -24,9 +24,13 @@ func (s *SignalService) calculateLocked(snapshot OccupancySnapshot) {
 	inputs := make(map[string]BALSignalInput, len(s.entries))
 	for id, r := range s.entries {
 		route := s.routeSelectionLocked(r)
-		if route != nil && route.RouteID != r.selectedRoute {
+		selectedRoute := ""
+		if route != nil {
+			selectedRoute = route.RouteID
+		}
+		if selectedRoute != r.selectedRoute {
 			s.invalidateLocked(r, "route_changed")
-			r.selectedRoute = route.RouteID
+			r.selectedRoute = selectedRoute
 		}
 		available := s.usableLocked() && !s.emergencyStop && s.signalCommandErrorLocked(r, r.definition.FallbackAspect) == nil && !r.stopRequired
 		r.state.Synchronized = available && r.state.Error == nil && knownSignalOccupancy(snapshot, r.definition.ProtectedBlockID) && (route == nil || route.Reason == "")

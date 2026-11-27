@@ -37,6 +37,10 @@ func (c *Client) DeleteSignal(ctx context.Context, id string) error {
 	return err
 }
 
+func (c *Client) SignalJournal(ctx context.Context, id string) ([]model.SignalJournalEntry, error) {
+	return signalItems[model.SignalJournalEntry](ctx, c, "/api/v1/signals/"+url.PathEscape(id)+"/journal")
+}
+
 func (c *Client) SignalProfile(ctx context.Context, id string) (model.SignalProfile, error) {
 	return signalItem[model.SignalProfile](ctx, c, "/api/v1/signal-profiles/"+url.PathEscape(id))
 }

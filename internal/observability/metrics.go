@@ -25,7 +25,10 @@ const otherLabel = "other"
 // registered with prometheus.DefaultRegisterer so tests and multiple server
 // instances in one process cannot collide.
 type Metrics struct {
-	registry *prometheus.Registry
+	signalCommands *prometheus.CounterVec
+	signalDuration *prometheus.HistogramVec
+	signalStates   *prometheus.GaugeVec
+	registry       *prometheus.Registry
 
 	httpRequests      *prometheus.CounterVec
 	httpInFlight      *prometheus.GaugeVec
@@ -274,6 +277,7 @@ func New(databasePath string) *Metrics {
 		}, []string{"result"}),
 	}
 
+	m.initSignalMetrics()
 	registry.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
@@ -603,7 +607,7 @@ func (m *Metrics) ObserveStationCommand(operation string, err error, duration ti
 	if m == nil {
 		return
 	}
-	operation = bounded(operation, "track_power", "emergency_stop", "throttle", "function", "accessory")
+	operation = bounded(operation, "track_power", "emergency_stop", "throttle", "function", "accessory", "extended_accessory")
 	result := Result(err)
 	m.stationCommands.WithLabelValues(operation, result).Inc()
 	m.stationDuration.WithLabelValues(operation, result).Observe(duration.Seconds())

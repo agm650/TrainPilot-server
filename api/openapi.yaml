@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: DCC Control Server API
-  version: 1.23.0
+  version: 1.24.0
   description: >-
     Contract for native DCC clients. User administration is deliberately absent
     from this public API and is available only over the local administration socket.
@@ -729,6 +729,42 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/signals/{signalId}/journal:
+    get:
+      tags: [Signals]
+      operationId: getSignalJournal
+      summary: Read the bounded causal journal of one signal
+      description: |
+        Requires view permission. Returns up to 128 entries in ascending event
+        per-signal journal sequence, retained in memory for the lifetime of the signal service.
+        eventSequence correlates state/command entries with the public event bus;
+        context-only entries do not publish duplicate WebSocket state events.
+        This is not a durable audit or a complete WebSocket replay. An embedded
+        server without a controller returns an empty array for an existing signal.
+      parameters:
+        - name: signalId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Current journal window
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, capacity]
+                properties:
+                  capacity: { type: integer, const: 128 }
+                  items:
+                    type: array
+                    maxItems: 128
+                    items: { $ref: '#/components/schemas/SignalJournalEntry' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/signals/{signalId}/aspect:
     parameters:
       - { name: signalId, in: path, required: true, schema: { type: string } }
@@ -1994,8 +2030,36 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
-        blockIds: { type: array, items: { type: string } }
+        blockIds: { type: [array, "null"], items: { type: string } }
         turnoutStates: { type: object, additionalProperties: { type: string } }
         conflictRouteIds: { type: array, items: { type: string } }
         entryNodeId: { type: string }
         exitNodeId: { type: string }
+
+    SignalJournalEntry:
+      type: object
+      additionalProperties: false
+      required: [sequence, timestamp, kind, signalId, protectedBlockId, protectedOccupancy, contextOccupancyRevision, runtimeGeneration, linearAddress, networkGeneration, powerGeneration, connectivity, trackPower, reason, state]
+      properties:
+        sequence: { type: integer, minimum: 1 }
+        timestamp: { type: string, format: date-time }
+        eventSequence: { type: integer, minimum: 1 }
+        kind: { type: string, enum: [state, context, commanded, command_failed] }
+        signalId: { type: string }
+        routeId: { type: string }
+        protectedBlockId: { type: string }
+        protectedOccupancy: { type: string, enum: [free, occupied, unknown] }
+        downstreamBlockId: { type: string }
+        downstreamOccupancy: { type: string, enum: [free, occupied, unknown] }
+        contextOccupancyRevision: { type: integer, minimum: 0 }
+        runtimeGeneration: { type: integer, minimum: 0 }
+        commandGeneration: { type: integer, minimum: 1 }
+        linearAddress: { type: integer, minimum: 1, maximum: 2040 }
+        aspectCode: { type: integer, minimum: 0, maximum: 255 }
+        networkGeneration: { type: integer, minimum: 0 }
+        powerGeneration: { type: integer, minimum: 0 }
+        connectivity: { type: string, enum: [unknown, online, degraded, offline] }
+        trackPower: { type: string, enum: [unknown, on, off] }
+        aspect: { type: string }
+        reason: { type: string }
+        state: { $ref: '#/components/schemas/SignalState' }

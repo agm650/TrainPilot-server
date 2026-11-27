@@ -157,3 +157,12 @@ signal has `downstream: {}`; a fixed signal keeps its existing downstream and
 omits `routes`. Missing route or downstream references are rejected atomically.
 Topology responses include `routeDefinitions` when needed to validate bindings.
 Archives 1..10 remain readable but cannot declare route bindings.
+
+### Lot D / AUTO-005
+
+HTTP **1.24.0** ajoute la lecture `GET /signals/{id}/journal` avec permission
+`view` et son client Go typé. Les entrées sont des données runtime bornées,
+jamais exportées dans le layout. `sequence` est locale au journal du signal ;
+`eventSequence` référence l'événement public associé lorsqu'il existe.
+Le contrat Events reste **1.19.0** ; aucun type d'événement public n'est ajouté.
+Le format des archives layout reste **11**, avec import des formats **1..10**.

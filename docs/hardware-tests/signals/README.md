@@ -189,3 +189,19 @@ Statut : **NOT_TESTED** sur matériel pour cette évolution.
 
 Conserver versions de firmware, configuration, captures UDP et observations des
 LED. Les tests UDP locaux ne remplacent pas cette recette de SIG-019.
+
+## Complément lot D / AUTO-005 — preuves à conserver
+
+Statut : **NOT_TESTED** sur matériel pour cette évolution.
+Pour chaque scénario Ethernet, DCC, occupation et conflit d'itinéraire :
+
+- Exporter `GET /api/v1/signals/{id}/journal` avant que sa fenêtre de 128 entrées
+  ne soit dépassée. Ne pas enregistrer de jeton d'API dans les preuves.
+- Conserver les compteurs de commandes `recovery`/`refresh`/`failed`/`preempted`
+  et les jauges d'états inconnus depuis les diagnostics privés.
+- Rapprocher les horodatages, `eventSequence`, générations et captures UDP.
+- Noter séparément la couleur LED observée. Un envoi réussi ou un rapport z21
+  ne remplace pas cette observation physique.
+
+Les scénarios logiciels et commandes de répétition figurent dans
+`docs/SIGNALLING_SCENARIOS.md`.

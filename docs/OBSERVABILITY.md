@@ -232,3 +232,23 @@ Pour la collecte externe et les dashboards Grafana de benchmark, voir
 
 `trainpilot-bench` possède un registre distinct. Il reste désactivé par défaut
 et n'est exposé que lorsque `--metrics-listen` est fourni au générateur.
+
+## Automatisation des signaux (AUTO-005)
+
+Le journal `GET /api/v1/signals/{id}/journal` est protégé par la permission
+`view`. Il conserve les 128 dernières entrées par signal en mémoire, avec les
+occupations, itinéraires, raisons, aspects logiques/codes DCC et générations.
+Une entrée `context` peut documenter une coupure DCC alors que l'aspect était
+déjà au STOP, sans dupliquer l'événement WebSocket.
+
+Les métriques privées `trainpilot_signal_commands_total{kind,result}` et
+`trainpilot_signal_command_duration_seconds{kind,result}` distinguent les
+commandes normales, reprises, répétitions, erreurs et préemptions. Les jauges
+`trainpilot_signal_states{state}` comptent les états `unsynchronized`,
+`command_unknown` et `report_unknown`. Elles n'indiquent pas la couleur physique.
+Les appels réels au transport sont aussi comptés comme opération
+`extended_accessory` dans les métriques de centrale existantes.
+
+Aucun identifiant de signal/itinéraire ni message de transport ne sert de label.
+Voir [le lot D](SIGNALLING_LOT_D.md) et [les scénarios](SIGNALLING_SCENARIOS.md)
+pour les limites de rétention et la validation.
