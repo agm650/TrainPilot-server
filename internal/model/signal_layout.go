@@ -40,11 +40,8 @@ func ValidateSignalDefinitions(layout LayoutDefinition) error {
 		profiles[p.ID] = p
 	}
 	sections := map[string]TrackSection{}
-	incident := map[string][]string{}
 	for _, section := range layout.TrackSections {
 		sections[section.ID] = section
-		incident[section.NodeAID] = append(incident[section.NodeAID], section.ID)
-		incident[section.NodeBID] = append(incident[section.NodeBID], section.ID)
 	}
 	owners := map[string]string{}
 	for _, b := range layout.Blocks {
@@ -93,39 +90,13 @@ func ValidateSignalDefinitions(layout LayoutDefinition) error {
 		signals[value.ID] = value
 	}
 	for _, value := range layout.Signals {
-		current := signals[value.ID]
-		first := sections[current.Placement.TrackSectionID]
-		node := first.NodeBID
-		if node == current.Placement.EntryNodeID {
-			node = first.NodeAID
+		bindings := value.Routes
+		if len(bindings) == 0 {
+			bindings = []SignalRouteBinding{{Downstream: value.Downstream}}
 		}
-		visited := map[string]bool{first.ID: true}
-		for {
-			next := ""
-			for _, id := range incident[node] {
-				if owners[id] == current.ProtectedBlockID && !visited[id] {
-					if next != "" {
-						return invalid(current.ID, "ambiguous continuation in protected block")
-					}
-					next = id
-				}
-			}
-			if next == "" {
-				if current.Downstream.Kind == SignalDownstreamTerminal {
-					break
-				}
-				target, found := signals[current.Downstream.SignalID]
-				if !found || target.Placement.EntryNodeID != node || (visited[target.Placement.TrackSectionID] && target.ID != current.ID) {
-					return invalid(current.ID, "downstream is missing, discontinuous or oppositely oriented")
-				}
-				break
-			}
-			visited[next] = true
-			section := sections[next]
-			if section.NodeAID == node {
-				node = section.NodeBID
-			} else {
-				node = section.NodeAID
+		for _, binding := range bindings {
+			if _, err := ResolveSignalDependency(layout, value.ID, binding.RouteID); err != nil {
+				return err
 			}
 		}
 	}

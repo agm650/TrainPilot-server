@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: DCC Control Server API
-  version: 1.22.0
+  version: 1.23.0
   description: >-
     Contract for native DCC clients. User administration is deliberately absent
     from this public API and is available only over the local administration socket.
@@ -1353,6 +1353,9 @@ components:
       additionalProperties: false
       required: [revision, nodes, trackSections, turnoutTopologies, blocks]
       properties:
+        routeDefinitions:
+          type: array
+          items: { $ref: '#/components/schemas/SignalRouteDefinition' }
         signalDecoderProfiles:
           type: array
           items: { $ref: '#/components/schemas/SignalDecoderProfile' }
@@ -1782,6 +1785,13 @@ components:
       type: "object"
       additionalProperties: false
       required: ["id", "name", "profileId", "mode", "placement", "protectedBlockId", "downstream", "fallbackAspect", "endpoint"]
+      oneOf:
+        - not: { required: [routes] }
+          properties:
+            downstream: { $ref: '#/components/schemas/SignalDownstream' }
+        - required: [routes]
+          properties:
+            downstream: { type: object, maxProperties: 0 }
       properties:
         id:
           type: "string"
@@ -1811,26 +1821,13 @@ components:
           minLength: 1
         downstream:
           oneOf:
-            -
-              type: "object"
-              additionalProperties: false
-              required: ["kind", "signalId"]
-              properties:
-                kind:
-                  const: "signal"
-                signalId:
-                  type: "string"
-                  minLength: 1
-            -
-              type: "object"
-              additionalProperties: false
-              required: ["kind", "aspect"]
-              properties:
-                kind:
-                  const: "terminal"
-                aspect:
-                  type: "string"
-                  minLength: 1
+            - $ref: '#/components/schemas/SignalDownstream'
+            - type: object
+              maxProperties: 0
+        routes:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/SignalRouteBinding' }
         fallbackAspect:
           type: "string"
           minLength: 1
@@ -1878,6 +1875,13 @@ components:
       type: "object"
       additionalProperties: false
       required: ["id", "name", "profileId", "placement", "protectedBlockId", "downstream", "endpoint"]
+      oneOf:
+        - not: { required: [routes] }
+          properties:
+            downstream: { $ref: '#/components/schemas/SignalDownstream' }
+        - required: [routes]
+          properties:
+            downstream: { type: object, maxProperties: 0 }
       properties:
         id:
           type: "string"
@@ -1907,26 +1911,13 @@ components:
           minLength: 1
         downstream:
           oneOf:
-            -
-              type: "object"
-              additionalProperties: false
-              required: ["kind", "signalId"]
-              properties:
-                kind:
-                  const: "signal"
-                signalId:
-                  type: "string"
-                  minLength: 1
-            -
-              type: "object"
-              additionalProperties: false
-              required: ["kind", "aspect"]
-              properties:
-                kind:
-                  const: "terminal"
-                aspect:
-                  type: "string"
-                  minLength: 1
+            - $ref: '#/components/schemas/SignalDownstream'
+            - type: object
+              maxProperties: 0
+        routes:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/SignalRouteBinding' }
         fallbackAspect:
           type: "string"
           minLength: 1
@@ -1966,3 +1957,45 @@ components:
         y: { type: number }
         rotationDegrees: { type: number }
         mirrored: { type: boolean }
+
+    SignalDownstream:
+      oneOf:
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["kind", "signalId"]
+          properties:
+            kind:
+              const: "signal"
+            signalId:
+              type: "string"
+              minLength: 1
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["kind", "aspect"]
+          properties:
+            kind:
+              const: "terminal"
+            aspect:
+              type: "string"
+              minLength: 1
+    SignalRouteBinding:
+      type: object
+      additionalProperties: false
+      required: [routeId, downstream]
+      properties:
+        routeId: { type: string, minLength: 1 }
+        downstream: { $ref: '#/components/schemas/SignalDownstream' }
+    SignalRouteDefinition:
+      type: object
+      additionalProperties: false
+      required: [id, name, blockIds, turnoutStates]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        blockIds: { type: array, items: { type: string } }
+        turnoutStates: { type: object, additionalProperties: { type: string } }
+        conflictRouteIds: { type: array, items: { type: string } }
+        entryNodeId: { type: string }
+        exitNodeId: { type: string }

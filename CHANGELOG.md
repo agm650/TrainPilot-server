@@ -18,6 +18,12 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- `trainpilot_tickets/Lot_D/AUTO-001`: multiple explicit route bindings per
+  signal, each with a next signal or terminal limit. Dependencies follow oriented
+  track and route turnout positions; invalid references and dangling deletions
+  roll back. Legacy fixed downstream definitions remain supported. Layout format
+  11, HTTP 1.23.0 and Events 1.19.0 carry the configuration.
+
 - `trainpilot_tickets/Lot_B/SIG-007` server-side configuration notifications
   with stable resource IDs, emitted only after committed CRUD changes and
   suppressed for identical PUTs. Snapshots include decoder profiles and share

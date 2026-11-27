@@ -272,7 +272,15 @@ func deleteSignalRow(ctx context.Context, tx *sqlite.Tx, table, id string) error
 	return nil
 }
 func (s *Store) DeleteSignal(ctx context.Context, id string) error {
-	return signalStoreError(s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error { return deleteSignalRow(ctx, tx, "signals", id) }))
+	return signalStoreError(s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
+		if err := deleteSignalRow(ctx, tx, "signals", id); err != nil {
+			return err
+		}
+		if err := validateStoredSignalProfiles(ctx, tx); err != nil {
+			return fmt.Errorf("%w: %w", ErrConflict, err)
+		}
+		return nil
+	}))
 }
 func (s *Store) DeleteSignalProfile(ctx context.Context, id string) error {
 	return signalStoreError(s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error { return deleteSignalRow(ctx, tx, "signal_profiles", id) }))

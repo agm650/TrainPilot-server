@@ -257,6 +257,7 @@ func (s *SignalService) signalsLocked() []model.Signal {
 	result := make([]model.Signal, 0, len(s.entries))
 	for _, r := range s.entries {
 		d := r.definition
+		d.Routes = append([]model.SignalRouteBinding(nil), d.Routes...)
 		d.Endpoint.AspectCodes = make(map[model.SignalAspectID]int, len(r.definition.Endpoint.AspectCodes))
 		for id, code := range r.definition.Endpoint.AspectCodes {
 			d.Endpoint.AspectCodes[id] = code

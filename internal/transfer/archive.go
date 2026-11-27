@@ -22,7 +22,7 @@ import (
 const (
 	FormatID            = "org.dcc-control.package"
 	FormatVersion       = 7 // rolling-stock archives
-	LayoutFormatVersion = 10
+	LayoutFormatVersion = 11
 	OldestVersion       = 1
 	MaxArchiveSize      = 25 << 20
 	MaxEntrySize        = 10 << 20
@@ -354,6 +354,13 @@ func readArchive(data []byte, packageType, documentName string, target any) erro
 	if doc, ok := target.(*LayoutDocument); ok && manifest.Version < 9 {
 		if len(doc.Layout.Signals) > 0 || len(doc.Layout.SignalProfiles) > 0 || (doc.Layout.Presentation != nil && len(doc.Layout.Presentation.Signals) > 0) {
 			return errors.New("signal definitions require layout format 9")
+		}
+	}
+	if doc, ok := target.(*LayoutDocument); ok && manifest.Version < 11 {
+		for _, signal := range doc.Layout.Signals {
+			if len(signal.Routes) > 0 {
+				return errors.New("signal route bindings require layout format 11")
+			}
 		}
 	}
 	if doc, ok := target.(*LayoutDocument); ok && manifest.Version < 10 {

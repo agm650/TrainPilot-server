@@ -37,6 +37,8 @@ func CalculateBAL(inputs map[string]BALSignalInput) map[string]BALDecision {
 		normalized[id] = input
 		decision.Aspect = definition.FallbackAspect
 		switch {
+		case len(definition.Routes) > 0:
+			decision.Reason = "route_not_established"
 		case definition.Downstream.Kind == model.SignalDownstreamSignal && inputs[definition.Downstream.SignalID].Definition.ID == "":
 		case !input.Available:
 			decision.Reason = "station_or_endpoint_unavailable"

@@ -58,6 +58,7 @@ type TurnoutTopologyPosition struct {
 // railway topology. Runtime state and DCC endpoint configuration stay on the
 // existing turnout and block resources.
 type TopologyDefinition struct {
+	RouteDefinitions      []RouteDefinition      `json:"routeDefinitions,omitempty"`
 	SignalDecoderProfiles []SignalDecoderProfile `json:"signalDecoderProfiles,omitempty"`
 	SignallingRevision    string                 `json:"signallingRevision,omitempty"`
 	SignalProfiles        []SignalProfile        `json:"signalProfiles,omitempty"`

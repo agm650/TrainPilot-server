@@ -22,7 +22,7 @@ func TestDecoderArchiveRoundTripAndVersionGuards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if archiveManifest(t, data).Version != 10 {
+	if archiveManifest(t, data).Version != LayoutFormatVersion {
 		t.Fatal("wrong format")
 	}
 	db := openArchiveStore(t)

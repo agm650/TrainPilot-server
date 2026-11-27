@@ -55,18 +55,26 @@ type SignalDownstream struct {
 	Aspect   SignalAspectID       `json:"aspect,omitempty"`
 }
 
+// Each route has its own explicit downstream. A signal never chooses a route
+// from decoder codes or from an arbitrary ordering of topology branches.
+type SignalRouteBinding struct {
+	RouteID    string           `json:"routeId"`
+	Downstream SignalDownstream `json:"downstream"`
+}
+
 // SignalDefinition contains configuration only. Cross-resource references
 // and oriented continuity are validated by the layout layer in SIG-006.
 type SignalDefinition struct {
-	ID               string           `json:"id"`
-	Name             string           `json:"name"`
-	ProfileID        string           `json:"profileId"`
-	Mode             SignalMode       `json:"mode,omitempty"`
-	Placement        SignalPlacement  `json:"placement"`
-	ProtectedBlockID string           `json:"protectedBlockId"`
-	Downstream       SignalDownstream `json:"downstream"`
-	FallbackAspect   SignalAspectID   `json:"fallbackAspect,omitempty"`
-	Endpoint         SignalEndpoint   `json:"endpoint"`
+	ID               string               `json:"id"`
+	Name             string               `json:"name"`
+	ProfileID        string               `json:"profileId"`
+	Mode             SignalMode           `json:"mode,omitempty"`
+	Placement        SignalPlacement      `json:"placement"`
+	ProtectedBlockID string               `json:"protectedBlockId"`
+	Downstream       SignalDownstream     `json:"downstream"`
+	Routes           []SignalRouteBinding `json:"routes,omitempty"`
+	FallbackAspect   SignalAspectID       `json:"fallbackAspect,omitempty"`
+	Endpoint         SignalEndpoint       `json:"endpoint"`
 }
 
 var ErrInvalidSignal = errors.New("invalid signal definition")
@@ -112,19 +120,26 @@ func validateSignalDefinition(s SignalDefinition, profile SignalProfile) error {
 	if !found || fallback.Role != SignalRoleStop {
 		return invalid("fallback must be a declared stop aspect")
 	}
-	switch s.Downstream.Kind {
-	case SignalDownstreamSignal:
-		if !validSignalID(s.Downstream.SignalID) || s.Downstream.Aspect != "" {
-			return invalid("downstream signal requires only a signal id")
+	if len(s.Routes) == 0 {
+		if err := validateSignalDownstream(s.Downstream, profile); err != nil {
+			return invalid("%s", err)
 		}
-	case SignalDownstreamTerminal:
-		aspect, found := profile.Aspect(s.Downstream.Aspect)
-		if s.Downstream.SignalID != "" || !found || aspect.Role != SignalRoleStop {
-			return invalid("terminal requires only a declared stop aspect")
+	} else {
+		if s.Downstream != (SignalDownstream{}) {
+			return invalid("route bindings and a fixed downstream are mutually exclusive")
 		}
-	default:
-		return invalid("explicit downstream signal or terminal is required")
+		seen := map[string]bool{}
+		for _, binding := range s.Routes {
+			if !validSignalID(binding.RouteID) || seen[binding.RouteID] {
+				return invalid("route ids must be non-empty and unique")
+			}
+			seen[binding.RouteID] = true
+			if err := validateSignalDownstream(binding.Downstream, profile); err != nil {
+				return invalid("route %q: %s", binding.RouteID, err)
+			}
+		}
 	}
+
 	e := s.Endpoint
 	if e.DecoderProfileID == "" && len(e.AspectBindings) != 0 || e.DecoderProfileID != "" && len(e.AspectBindings) != len(profile.Aspects) {
 		return invalid("decoder profile and complete aspect bindings must agree")
@@ -144,6 +159,24 @@ func validateSignalDefinition(s SignalDefinition, profile SignalProfile) error {
 			return invalid("invalid or duplicate hardware code %d", code)
 		}
 		used[code] = true
+	}
+	return nil
+}
+
+func validateSignalDownstream(d SignalDownstream, profile SignalProfile) error {
+	invalid := func(message string) error { return errors.New(message) }
+	switch d.Kind {
+	case SignalDownstreamSignal:
+		if !validSignalID(d.SignalID) || d.Aspect != "" {
+			return invalid("downstream signal requires only a signal id")
+		}
+	case SignalDownstreamTerminal:
+		aspect, found := profile.Aspect(d.Aspect)
+		if d.SignalID != "" || !found || aspect.Role != SignalRoleStop {
+			return invalid("terminal requires only a declared stop aspect")
+		}
+	default:
+		return invalid("explicit downstream signal or terminal is required")
 	}
 	return nil
 }

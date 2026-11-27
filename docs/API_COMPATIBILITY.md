@@ -148,3 +148,12 @@ clients restent inchangés. `automaticControl` annonce le moteur `bal-3` ;
 un profil sans ce ruleset reste refusé en 409. `SignalState` ajoute les champs
 optionnels `calculationRevision` et `occupancyRevision`. Les clients antérieurs
 peuvent les ignorer. L'envoi d'une commande ne confirme toujours pas les feux.
+
+### Lot D / AUTO-001
+
+HTTP **1.23.0**, Events **1.19.0** and layout archives **11** add signal `routes`
+bindings. Each binding contains `routeId` and an explicit `downstream`. A routed
+signal has `downstream: {}`; a fixed signal keeps its existing downstream and
+omits `routes`. Missing route or downstream references are rejected atomically.
+Topology responses include `routeDefinitions` when needed to validate bindings.
+Archives 1..10 remain readable but cannot declare route bindings.

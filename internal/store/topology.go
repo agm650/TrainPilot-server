@@ -44,7 +44,11 @@ func (s *Store) ListTrackSections(ctx context.Context) ([]model.TrackSection, er
 }
 
 func (s *Store) ListTurnoutTopologies(ctx context.Context) ([]model.TurnoutTopology, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT turnout_id FROM turnout_topologies ORDER BY turnout_id`)
+	return readTurnoutTopologies(ctx, s.DB)
+}
+
+func readTurnoutTopologies(ctx context.Context, reader signalReader) ([]model.TurnoutTopology, error) {
+	rows, err := reader.QueryContext(ctx, `SELECT turnout_id FROM turnout_topologies ORDER BY turnout_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +69,7 @@ func (s *Store) ListTurnoutTopologies(ctx context.Context) ([]model.TurnoutTopol
 	}
 	rows.Close()
 
-	rows, err = s.DB.QueryContext(ctx, `SELECT turnout_id,port_id,node_id FROM turnout_topology_ports ORDER BY turnout_id,ordinal`)
+	rows, err = reader.QueryContext(ctx, `SELECT turnout_id,port_id,node_id FROM turnout_topology_ports ORDER BY turnout_id,ordinal`)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +94,7 @@ func (s *Store) ListTurnoutTopologies(ctx context.Context) ([]model.TurnoutTopol
 	rows.Close()
 
 	positionIndexes := map[topologyPositionKey]int{}
-	rows, err = s.DB.QueryContext(ctx, `SELECT turnout_id,position_id FROM turnout_topology_positions ORDER BY turnout_id,ordinal`)
+	rows, err = reader.QueryContext(ctx, `SELECT turnout_id,position_id FROM turnout_topology_positions ORDER BY turnout_id,ordinal`)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +119,7 @@ func (s *Store) ListTurnoutTopologies(ctx context.Context) ([]model.TurnoutTopol
 	}
 	rows.Close()
 
-	rows, err = s.DB.QueryContext(ctx, `SELECT turnout_id,position_id,port_a_id,port_b_id FROM turnout_topology_connections ORDER BY turnout_id,position_id,ordinal`)
+	rows, err = reader.QueryContext(ctx, `SELECT turnout_id,position_id,port_a_id,port_b_id FROM turnout_topology_connections ORDER BY turnout_id,position_id,ordinal`)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +172,15 @@ func (s *Store) GetTopologyDefinition(ctx context.Context) (model.LayoutDefiniti
 	if err != nil {
 		return model.LayoutDefinition{}, err
 	}
+	routes, err := readRouteDefinitions(ctx, s.DB)
+	if err != nil {
+		return model.LayoutDefinition{}, err
+	}
+	if len(routes) == 0 {
+		routes = nil
+	}
 	return model.LayoutDefinition{
+		Routes:         routes,
 		SignalProfiles: profiles, Signals: signals, SignalDecoderProfiles: decoders,
 		TopologyNodes:     nodes,
 		TrackSections:     sections,

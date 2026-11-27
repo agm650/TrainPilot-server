@@ -513,7 +513,7 @@ BAL/manual-DARK and ATtiny85 presets. See the
 runtime invalidation and generic report quality. macOS integration is deferred.
 The existing WebSocket publishes `signal.configuration.changed` after committed
 CRUD changes; snapshots include `signalDecoderProfiles` with coherent signal
-configuration. Event API version 1.18.0 retains sequence-gap snapshot recovery.
+configuration. Event API version 1.19.0 retains sequence-gap snapshot recovery.
 
 Extended signal diagnostics support z21, DCC-EX and simulator in two modes:
 
@@ -618,10 +618,10 @@ revision.
 ## Import and export
 
 Exports are ZIP archives containing `manifest.json` and a JSON document.
-Layout archives use version 10 and include reusable signal decoder profiles,
+Layout archives use version 11 and include signal route bindings, reusable signal decoder profiles,
 graphical presentation, occupancy
 provider power dependencies, configurable signal profiles and definitions.
-Rolling-stock archives remain version 7. Layout versions 1 through 8 remain importable.
+Rolling-stock archives remain version 7. Layout versions 1 through 10 remain importable.
 Imports use `merge` by default. `--replace` replaces the corresponding library
 after validation. Layout merge updates graphical resources by ID; replace
 replaces the entire presentation.
@@ -932,3 +932,5 @@ decimal JSON value `432` represents octal mode `0660`.
 4. Add signals, explicit route conflicts, and progressive route release.
 5. Add hardware tests that run only on a dedicated test bench.
 6. Build Swift and Linux clients against the simulator and published contracts.
+
+See [signalling automation](docs/SIGNALLING_LOT_D.md) for route-dependent signals and the lot D delivery status.

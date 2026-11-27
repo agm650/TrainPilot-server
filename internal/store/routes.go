@@ -362,14 +362,7 @@ func (s *Store) importLayout(ctx context.Context, layout model.LayoutDefinition,
 		if err := replaceBlockMemberships(ctx, tx, layout.Blocks); err != nil {
 			return err
 		}
-		if err := replaceSignalDefinitions(ctx, tx, layout.SignalProfiles, layout.Signals, false); err != nil {
-			return err
-		}
-		if layout.Presentation != nil || replace {
-			if err := replaceLayoutPresentation(ctx, tx, presentation); err != nil {
-				return err
-			}
-		}
+
 		for _, m := range layout.FeedbackMappings {
 			providerType := "current-detection"
 			if m.Provider == "simulator" {
@@ -421,6 +414,14 @@ func (s *Store) importLayout(ctx context.Context, layout model.LayoutDefinition,
 				if _, err := tx.ExecContext(ctx, `INSERT INTO route_conflicts(route_id,conflict_route_id) VALUES(?,?)`, r.ID, conflictID); err != nil {
 					return err
 				}
+			}
+		}
+		if err := replaceSignalDefinitions(ctx, tx, layout.SignalProfiles, layout.Signals, false); err != nil {
+			return err
+		}
+		if layout.Presentation != nil || replace {
+			if err := replaceLayoutPresentation(ctx, tx, presentation); err != nil {
+				return err
 			}
 		}
 		if dryRun {

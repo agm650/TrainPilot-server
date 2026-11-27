@@ -43,5 +43,30 @@ func validateStoredSignalLayout(ctx context.Context, tx *sqlite.Tx, profiles []m
 		return err
 	}
 	rows.Close()
+	layout.TurnoutTopologies, err = readTurnoutTopologies(ctx, tx)
+	if err != nil {
+		return err
+	}
+	layout.Routes, err = readRouteDefinitions(ctx, tx)
+	if err != nil {
+		return err
+	}
+	rows, err = tx.QueryContext(ctx, `SELECT block_id,turnout_id FROM block_turnouts`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var blockID, turnoutID string
+		if err := rows.Scan(&blockID, &turnoutID); err != nil {
+			return err
+		}
+		if i, found := indexes[blockID]; found {
+			layout.Blocks[i].TurnoutIDs = append(layout.Blocks[i].TurnoutIDs, turnoutID)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	return model.ValidateSignalDefinitions(layout)
 }
