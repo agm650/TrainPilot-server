@@ -23,20 +23,32 @@ func knownSignalOccupancy(snapshot OccupancySnapshot, blockID string) bool {
 func (s *SignalService) calculateLocked(snapshot OccupancySnapshot) {
 	inputs := make(map[string]BALSignalInput, len(s.entries))
 	for id, r := range s.entries {
+		route := s.routeSelectionLocked(r)
+		if route != nil && route.RouteID != r.selectedRoute {
+			s.invalidateLocked(r, "route_changed")
+			r.selectedRoute = route.RouteID
+		}
 		available := s.usableLocked() && !s.emergencyStop && s.signalCommandErrorLocked(r, r.definition.FallbackAspect) == nil && !r.stopRequired
-		r.state.Synchronized = available && r.state.Error == nil && knownSignalOccupancy(snapshot, r.definition.ProtectedBlockID)
+		r.state.Synchronized = available && r.state.Error == nil && knownSignalOccupancy(snapshot, r.definition.ProtectedBlockID) && (route == nil || route.Reason == "")
 		state := cloneSignalState(r.state)
 		state.ComputedAspect = ""
 		state.InhibitedReason = ""
 		state.CalculationRevision = 0
 		state.OccupancyRevision = 0
-		inputs[id] = BALSignalInput{Definition: r.definition, Profile: r.profile, Occupancy: snapshot.Blocks[r.definition.ProtectedBlockID].State, Available: available, State: state}
+		inputs[id] = BALSignalInput{Definition: r.definition, Profile: r.profile, Occupancy: snapshot.Blocks[r.definition.ProtectedBlockID].State, Available: available, State: state, Route: route}
 	}
-	if reflect.DeepEqual(inputs, s.lastCalculationInputs) {
+	unchanged := reflect.DeepEqual(inputs, s.lastCalculationInputs)
+	waiting := false
+	for _, r := range s.entries {
+		waiting = waiting || r.opening.candidate != ""
+	}
+	if unchanged && !waiting {
 		return
 	}
-	s.lastCalculationInputs = inputs
-	s.calculationRevision++
+	if !unchanged {
+		s.lastCalculationInputs = inputs
+		s.calculationRevision++
+	}
 	decisions := CalculateBAL(inputs)
 	for id, r := range s.entries {
 		decision := decisions[id]
@@ -52,6 +64,12 @@ func (s *SignalService) calculateLocked(snapshot OccupancySnapshot) {
 		if r.stopRequired || s.signalCommandErrorLocked(r, target) != nil {
 			target = r.definition.FallbackAspect
 		}
+		routeID := ""
+		if inputs[id].Route != nil {
+			routeID = inputs[id].Route.RouteID
+		}
+		var delaying bool
+		target, delaying = r.opening.apply(time.Now(), s.openingDelay, r.profile, r.state.DesiredAspect, target, routeID)
 		if target != r.state.DesiredAspect {
 			if r.cancel != nil {
 				r.cancel()
@@ -66,6 +84,9 @@ func (s *SignalService) calculateLocked(snapshot OccupancySnapshot) {
 			s.notify()
 		}
 		r.state.InhibitedReason = decision.Reason
+		if delaying {
+			r.state.InhibitedReason = "opening_stability_wait"
+		}
 		if r.stopRequired {
 			r.state.InhibitedReason = "synchronizing"
 		}

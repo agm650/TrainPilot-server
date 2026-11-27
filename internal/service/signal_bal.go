@@ -11,6 +11,7 @@ type BALSignalInput struct {
 	Occupancy  model.OccupancyState
 	Available  bool
 	State      model.SignalState
+	Route      *SignalRouteSelection
 }
 
 type BALDecision struct {
@@ -33,17 +34,37 @@ func CalculateBAL(inputs map[string]BALSignalInput) map[string]BALDecision {
 			base[id] = decision
 			continue
 		}
+		routeReason := ""
+		if len(definition.Routes) > 0 {
+			routeReason = "route_not_established"
+			if input.Route != nil {
+				routeReason = input.Route.Reason
+				bound := false
+				for _, binding := range definition.Routes {
+					if binding.RouteID == input.Route.RouteID && binding.Downstream == input.Route.Downstream {
+						bound = true
+					}
+				}
+				if !bound && routeReason == "" {
+					routeReason = "route_unavailable"
+				}
+				if routeReason == "" {
+					definition.Downstream = input.Route.Downstream
+					definition.Routes = nil
+				}
+			}
+		}
 		input.Definition = definition
 		normalized[id] = input
 		decision.Aspect = definition.FallbackAspect
 		switch {
-		case len(definition.Routes) > 0:
-			decision.Reason = "route_not_established"
-		case definition.Downstream.Kind == model.SignalDownstreamSignal && inputs[definition.Downstream.SignalID].Definition.ID == "":
 		case !input.Available:
 			decision.Reason = "station_or_endpoint_unavailable"
 		case input.State.Error != nil:
 			decision.Reason = "command_failed"
+		case routeReason != "":
+			decision.Reason = routeReason
+		case definition.Downstream.Kind == model.SignalDownstreamSignal && inputs[definition.Downstream.SignalID].Definition.ID == "":
 		case input.Occupancy == model.OccupancyOccupied:
 			decision.Reason = "protected_block_occupied"
 			decision.Synchronized = true

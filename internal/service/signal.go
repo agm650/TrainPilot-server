@@ -31,6 +31,8 @@ type signalRuntime struct {
 	retryAt       time.Time
 	retryDelay    time.Duration
 	lastSent      time.Time
+	opening       signalOpeningFilter
+	selectedRoute string
 }
 
 // SignalService owns runtime state. No aspect or observation is persisted.
@@ -58,11 +60,15 @@ type SignalService struct {
 	lastCalculationInputs map[string]BALSignalInput
 	refreshInterval       time.Duration
 	queue                 *signalCommandQueue
+	openingDelay          time.Duration
+	routingReadMu         sync.Mutex
+	routing               store.SignalRoutingSnapshot
+	routingUnavailable    bool
 	emergencyStop         bool
 }
 
 func NewSignalService(db *store.Store, st station.CommandStation, bus *events.Bus, occupancy *OccupancyService) *SignalService {
-	return &SignalService{store: db, station: st, events: bus, occupancy: occupancy, entries: map[string]*signalRuntime{}, wake: make(chan struct{}, 1), gate: newPriorityCommandGate()}
+	return &SignalService{openingDelay: DefaultSignalOpeningDelay, store: db, station: st, events: bus, occupancy: occupancy, entries: map[string]*signalRuntime{}, wake: make(chan struct{}, 1), gate: newPriorityCommandGate()}
 }
 
 func (s *SignalService) Start(ctx context.Context) error {
@@ -83,7 +89,7 @@ func (s *SignalService) Start(ctx context.Context) error {
 		s.mu.Unlock()
 		return err
 	}
-	ch, overflow, unsubscribe := s.events.SubscribeTypesWithOverflow(64, "layout.imported", "block.occupancy.changed")
+	ch, overflow, unsubscribe := s.events.SubscribeTypesWithOverflow(64, "layout.imported", "block.occupancy.changed", "route.reserved", "route.activated", "route.released", "turnout.state.changed")
 	s.wg.Add(1)
 	go s.runCommands(s.ctx, s.queue)
 	s.wg.Add(1)
@@ -376,6 +382,7 @@ func (s *SignalService) invalidateLocked(r *signalRuntime, reason string) {
 	r.stopRequired = true
 	r.retryAt = time.Time{}
 	r.retryDelay = 0
+	r.opening = signalOpeningFilter{}
 }
 
 func (s *SignalService) setReasonLocked(r *signalRuntime) {
@@ -392,6 +399,10 @@ func (s *SignalService) setReasonLocked(r *signalRuntime) {
 }
 
 func (s *SignalService) reconcile() {
+	if err := s.refreshSignalRouting(s.ctx); err != nil {
+		s.Invalidate("route_unavailable")
+		return
+	}
 	if s.occupancy != nil {
 		if err := s.refreshSignalOccupancy(s.ctx); err != nil {
 			s.Invalidate("occupancy_unavailable")
@@ -488,6 +499,9 @@ func (s *SignalService) dispatch(ctx context.Context, id string, r *signalRuntim
 		// Queries run outside the write gate. A superseded target must not
 		// cancel shared SQLite reads; generation is checked after acquisition.
 		err = s.refreshSignalOccupancy(s.ctx)
+	}
+	if err == nil && !restrictive {
+		err = s.refreshSignalRouting(s.ctx)
 	}
 	var release func()
 	if err == nil {

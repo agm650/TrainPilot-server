@@ -7,7 +7,7 @@ Le client macOS reste reporté.
 | Ticket | Livraison |
 | --- | --- |
 | AUTO-001 | Modèle, références, persistance et contrats livrés |
-| AUTO-002 | À réaliser |
+| AUTO-002 | Calcul BAL par itinéraire et filtre de stabilité livrés |
 | AUTO-003 | À réaliser |
 | AUTO-004 | À réaliser |
 | AUTO-005 | À réaliser |
@@ -52,3 +52,41 @@ et leurs délais utilisent le temps réel.
 
 Les essais logiciels ne valent pas recette physique. La chaîne z21/R-BUS/ATtiny85
 reste à vérifier sur le banc de l'ancien SIG-019.
+
+## AUTO-002 — Calcul automatique
+
+Ordre des règles : configuration valide, disponibilité centrale/voie,
+absence d'erreur de commande, autorisation d'itinéraire, occupation protégée,
+puis état de l'aval. La raison est exposée par `inhibitedReason`.
+
+| Situation | Cible calculée |
+| --- | --- |
+| Centrale/voie indisponible ou erreur | STOP |
+| Aucun itinéraire actif, plusieurs actifs, conflit ou aiguillage non confirmé | STOP |
+| Canton protégé occupé ou UNKNOWN | STOP |
+| Canton protégé libre, limite terminale | WARNING |
+| Canton protégé libre, suivant occupé, UNKNOWN ou restrictif | WARNING |
+| Deux cantons libres, aval synchronisé et commandé WARNING/CLEAR | CLEAR |
+
+Un itinéraire réservé ne suffit pas. Les positions des aiguillages doivent
+être connues, conformes aux positions requises, sans commande en cours ou en
+erreur. Une qualité `assumed` ou `station` garde sa signification ; elle ne
+prouve pas la position physique. Les conflits déclarés dans les deux sens et
+les ressources partagées avec un itinéraire réservé/actif sont vérifiés.
+
+```json
+{
+  "signalling": {
+    "openingDelay": "500ms"
+  }
+}
+```
+
+`openingDelay` accepte une durée Go positive ou nulle. `0s` désactive le filtre.
+La valeur par défaut est `500ms`. Le délai utilise le temps réel. Le changement
+vers une cible moins restrictive doit rester stable pendant cette durée ; un
+changement d'itinéraire recommence ce délai après une commande STOP. Toute
+restriction s'applique immédiatement, sans attendre les 500 ms. La réconciliation
+périodique ajoute au plus son pas nominal de 100 ms, hors charge/transport.
+`computedAspect` donne la cible brute ; `desiredAspect` peut encore être retenu
+avec la raison `opening_stability_wait`.

@@ -300,3 +300,21 @@ func writeConfig(t *testing.T, content string) string {
 	}
 	return path
 }
+
+func TestSignallingOpeningDelay(t *testing.T) {
+	if Default().Signalling.OpeningDelay != 500*time.Millisecond {
+		t.Fatal("wrong default")
+	}
+	for _, value := range []string{"0s", "100ms", "2s"} {
+		cfg, err := Load(writeConfig(t, `{"signalling":{"openingDelay":"`+value+`"}}`))
+		want, _ := time.ParseDuration(value)
+		if err != nil || cfg.Signalling.OpeningDelay != want {
+			t.Fatal(cfg.Signalling, err)
+		}
+	}
+	for _, value := range []string{"-1ms", "invalid"} {
+		if _, err := Load(writeConfig(t, `{"signalling":{"openingDelay":"`+value+`"}}`)); err == nil {
+			t.Fatal("invalid opening delay accepted", value)
+		}
+	}
+}

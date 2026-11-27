@@ -18,6 +18,12 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- `trainpilot_tickets/Lot_D/AUTO-002`: automatic BAL selects the unique active
+  signal route and rejects route conflicts or unconfirmed turnout positions.
+  Configurable real-time `signalling.openingDelay` defaults to 500 ms; less
+  restrictive aspects wait for stability, restrictions are immediate. Protected
+  UNKNOWN stays STOP; only the following block UNKNOWN retains WARNING.
+
 - `trainpilot_tickets/Lot_D/AUTO-001`: multiple explicit route bindings per
   signal, each with a next signal or terminal limit. Dependencies follow oriented
   track and route turnout positions; invalid references and dangling deletions

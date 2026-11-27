@@ -933,4 +933,6 @@ decimal JSON value `432` represents octal mode `0660`.
 5. Add hardware tests that run only on a dedicated test bench.
 6. Build Swift and Linux clients against the simulator and published contracts.
 
-See [signalling automation](docs/SIGNALLING_LOT_D.md) for route-dependent signals and the lot D delivery status.
+See [signalling automation](docs/SIGNALLING_LOT_D.md) for route-dependent signals,
+`signalling.openingDelay` (default `500ms`, real time; `0s` disables the filter),
+and the lot D delivery status.
