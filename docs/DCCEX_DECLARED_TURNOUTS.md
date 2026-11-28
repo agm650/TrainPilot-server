@@ -418,3 +418,13 @@ prepares missing objects. Existing matching inventory is insufficient ownership.
 Inspect conflicts, then initialize explicitly; neither a recreated default state
 nor an EEPROM-restored state establishes usable position. TrainPilot issues no
 implicit movement, power enable, global deletion, `<E>` save or `<e>` erase.
+
+
+## Software qualification (009)
+
+The [scenario matrix](DCCEX_DECLARED_TURNOUT_SCENARIOS.md) maps every required
+recovery case to executable tests. The complete server scenario reopens a real
+SQLite file and checks native TCP recovery, REST, connected/reconnected WebSocket
+clients, route/signal decisions and explicit initialization. Interrupted native
+creation cannot establish ownership; an interrupted output command is not replayed.
+Tests use loopback fixtures only. Physical qualification remains DEX-TURN-010.

@@ -22,6 +22,16 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- DEX-TURN-009: complete declared DCC-EX server lifecycle scenarios with a
+  persistent SQLite database and loopback TCP central, covering explicit safety
+  initialization, route/signal decisions, connected/reconnected clients, server
+  restart and targeted recreation of missing objects. Interrupted creation never
+  acquires ownership; interrupted output commands are not replayed. Power-off
+  priority over silent reads and the required regression matrix are verified
+  independently. Full race and CGO-disabled suites pass 1,478 tests; vet and
+  Linux ARM64 compilation of all four binaries pass. Hardware qualification
+  remains pending.
+
 - DEX-TURN-008: read-only declared turnout diagnostics through GET
   `/turnouts/diagnostics`, the Go client and `dccctl turnouts --diagnostics`.
   Cached preparation stages, local associations and stable reason codes explain

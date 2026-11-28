@@ -70,3 +70,10 @@ valider les quatre binaires et le contenu des archives.
 Les tests Go vérifient structurellement les profils, rapports, dashboards JSON
 et règles YAML. Ils ne prouvent pas un import Grafana, une validation
 `promtool`, un soak réel de 6 ou 24 heures, ni un résultat matériel.
+
+
+La consolidation DEX-TURN-009 est décrite dans la
+[matrice DCC-EX déclarée](DCCEX_DECLARED_TURNOUT_SCENARIOS.md). Elle inclut
+le cycle complet du serveur avec base SQLite rouverte, les ruptures TCP,
+les objets absents/conservés, l’initialisation explicite et les vues clients.
+Les tests logiciels ne clôturent pas la recette matérielle DEX-TURN-010.

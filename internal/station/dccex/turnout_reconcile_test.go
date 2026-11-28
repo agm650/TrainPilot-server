@@ -16,11 +16,12 @@ import (
 )
 
 type turnoutBank struct {
-	mu             sync.Mutex
-	objects        map[int]TurnoutObject
-	refuseCreation bool
-	refuseControl  bool
-	refuseObject   int
+	mu                      sync.Mutex
+	objects                 map[int]TurnoutObject
+	refuseCreation          bool
+	refuseControl           bool
+	refuseObject            int
+	disconnectAfterCreation bool
 }
 
 func installTurnoutBank(s *fakeTCPServer, objects map[int]TurnoutObject) *turnoutBank {
@@ -100,6 +101,10 @@ func (b *turnoutBank) respond(c net.Conn, command string) {
 		}
 		address, _ := strconv.Atoi(fields[3])
 		b.objects[id] = TurnoutObject{ID: id, Kind: "DCC", LinearAddress: address}
+		if b.disconnectAfterCreation {
+			_ = c.Close()
+			return
+		}
 		write("<O>")
 		return
 	}
@@ -149,14 +154,18 @@ func TestDeclaredReconciliationCreatesAndPreservesConformingObjects(t *testing.T
 }
 
 func TestDeclaredReconciliationRefusesForeignOrIncompatibleObjects(t *testing.T) {
-	for _, kind := range []string{"DCC", "VPIN"} {
-		t.Run(kind, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind                    string
+		actualAddress, createdAddress int
+	}{
+		{"foreign matching DCC", "DCC", 10, 0},
+		{"owned incompatible type", "VPIN", 10, 10},
+		{"owned unexpected address", "DCC", 11, 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			d, s := newDeclaredQueryDriver(t)
-			bank := installTurnoutBank(s, map[int]TurnoutObject{4: {ID: 4, Kind: kind, LinearAddress: 10}})
-			b := model.DCCEXTurnoutBinding{StationIdentity: "bench", TurnoutID: "t", EndpointID: "A", ObjectID: 4, LinearAddress: 10, Revision: 1, Active: true}
-			if kind == "VPIN" {
-				b.CreatedAddress = 10
-			}
+			bank := installTurnoutBank(s, map[int]TurnoutObject{4: {ID: 4, Kind: tc.kind, LinearAddress: tc.actualAddress}})
+			b := model.DCCEXTurnoutBinding{StationIdentity: "bench", TurnoutID: "t", EndpointID: "A", ObjectID: 4, LinearAddress: 10, CreatedAddress: tc.createdAddress, Revision: 1, Active: true}
 			if err := d.SetTurnoutBindings([]model.DCCEXTurnoutBinding{b}); err != nil {
 				t.Fatal(err)
 			}
@@ -166,7 +175,7 @@ func TestDeclaredReconciliationRefusesForeignOrIncompatibleObjects(t *testing.T)
 			bank.mu.Lock()
 			actual := bank.objects[4]
 			bank.mu.Unlock()
-			if actual.Kind != kind || actual.LinearAddress != 10 {
+			if actual.Kind != tc.kind || actual.LinearAddress != tc.actualAddress {
 				t.Fatal(actual)
 			}
 			if len(s.Commands()) != 2 {
