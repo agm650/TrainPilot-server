@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: DCC Control Server API
-  version: 1.25.0
+  version: 1.26.0
   description: >-
     Contract for native DCC clients. User administration is deliberately absent
     from this public API and is available only over the local administration socket.
@@ -835,6 +835,30 @@ paths:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/Turnout' }
+  /api/v1/turnouts/{id}/initialize:
+    post:
+      operationId: initializeTurnout
+      description: Explicit dispatcher initialization. Requires prepared DCC-EX outputs, powered track, known free turnout blocks, idle routes and restrictive signals. No automatic replay.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [position]
+              properties:
+                position: { type: string, minLength: 1 }
+      responses:
+        '204': { description: Target confirmed as logical station state, never mechanical confirmation. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/v1/turnouts/{turnoutId}:
     parameters:
       - name: turnoutId
@@ -1616,6 +1640,16 @@ components:
       type: object
       required: [id, name, kind, endpoints, positions, desiredPosition, reportedPosition, pending, reportedStatus, commandStatus]
       properties:
+        initializationSequence:
+          type: array
+          maxItems: 128
+          items:
+            type: object
+            required: [endpointId, position]
+            properties:
+              endpointId: { type: string, minLength: 1 }
+              position: { type: string, enum: [position1, position2] }
+              waitAfterMs: { type: integer, minimum: 0, maximum: 60000, default: 0 }
         id: { type: string }
         name: { type: string }
         kind:

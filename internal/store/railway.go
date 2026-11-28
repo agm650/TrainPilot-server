@@ -273,7 +273,17 @@ func (s *Store) loadTurnoutDefinitions(ctx context.Context, turnouts []model.Tur
 		rows.Close()
 		return err
 	}
-	return rows.Close()
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for i := range turnouts {
+		steps, err := readTurnoutInitialization(ctx, s.DB, turnouts[i].ID)
+		if err != nil {
+			return err
+		}
+		turnouts[i].InitializationSequence = steps
+	}
+	return nil
 }
 
 func (s *Store) GetTurnout(ctx context.Context, id string) (x model.Turnout, err error) {
@@ -586,6 +596,11 @@ func (s *Store) loadTurnoutDefinition(ctx context.Context, turnout *model.Turnou
 		}
 		vectorRows.Close()
 	}
+	steps, err := readTurnoutInitialization(ctx, s.DB, turnout.ID)
+	if err != nil {
+		return err
+	}
+	turnout.InitializationSequence = steps
 	return nil
 }
 

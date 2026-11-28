@@ -742,8 +742,8 @@ confirme l'état logique. Une sortie préparée doit être initialisée explicit
 avant une commande ordinaire. Une continuité incertaine ou une coupure DCC
 invalide cette initialisation. Les retours sont de qualité `station`, jamais
 `physical`. Les broadcasts `H id state` des sorties initialisées sont traités.
-L'action publique d'initialisation reste prévue au ticket 007 ; elle n'est pas
-encore disponible à l'étape 005. Voir [le guide DCC-EX](DCCEX_DECLARED_TURNOUTS.md)
+L'action explicite `POST /turnouts/{id}/initialize` est disponible depuis
+DEX-TURN-007, avec contrôles des cantons, itinéraires et signaux. Voir [le guide DCC-EX](DCCEX_DECLARED_TURNOUTS.md)
 pour configuration, limitations de firmware et état de livraison.
 
 ## 24. Matrice de capacités et conformité commune

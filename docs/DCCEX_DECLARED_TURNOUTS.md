@@ -7,7 +7,7 @@ association persistence. DEX-TURN-003 adds driver-level inventory and native
 readback. DEX-TURN-004 wires metadata reconciliation into startup/reconnection
 and network changes. DEX-TURN-005 adds native commands and guarded driver-level
 initialization. Declared control requires verified metadata and initialized
-state; its public initialization action remains a separate step (007). It never
+state; its explicit initialization action is available since DEX-TURN-007. It never
 falls back to raw packets. No hardware qualification is claimed.
 
 `station.dccexTurnoutMode` accepts `raw` (default) or `declared`. This is a
@@ -311,3 +311,42 @@ on a new query of a surviving or recreated object.
 commands. 006: route recovery. 007: explicit reinitialization. 008: diagnostics.
 009: software scenarios. 010: physical qualification. No macOS client work,
 sensor provisioning, signal aspect feedback or CV programming is included.
+
+## Explicit initialization (007)
+
+Use `POST /api/v1/turnouts/{id}/initialize` with `{"position":"straight"}`,
+or `dccctl turnout ID straight --initialize`. Dispatcher permission is required.
+The operation requires declared prepared outputs, MAIN power ON, no emergency,
+known free blocks explicitly containing the turnout, and no reserved/active route
+using it. A pending command blocks new route reservations. Related signals must
+have completed their restrictive fallback dispatch before any output is moved.
+The ordinary signal gate lets emergency/STOP preempt each native operation.
+Occupancy and power are checked before steps and during configured waits.
+An ongoing turnout command is rejected as busy. No failed action is replayed.
+
+Compound turnouts with unknown initial position require `initializationSequence`.
+Steps contain `endpointId`, logical `position` (`position1` or `position2`) and
+optional `waitAfterMs` (default 0; 0..60000 ms). At most 128 steps are allowed.
+For a three-way turnout, a safe reset example is:
+
+```json
+"initializationSequence": [
+  {"endpointId":"A","position":"position1","waitAfterMs":100},
+  {"endpointId":"B","position":"position1","waitAfterMs":100}
+]
+```
+
+Validation proves every post-step possible vector is declared, without assuming
+unknown outputs have a default position. Every output must be assigned. The final
+vector is the reset anchor; a validated ordinary path then reaches the requested
+target. Endpoint inversion is applied once at dispatch. An absent sequence is
+rejected for an unknown compound turnout; a simple turnout can initialize directly.
+A matching target is deliberately reissued. This validates logical combinations,
+not mechanical travel or timing: actual waits must be qualified on the bench.
+
+The sequence is layout configuration, never command-station ownership. Omitted
+sequences in legacy imports preserve existing settings; explicit empty arrays
+clear them. Layout 12 exports sequences explicitly. Old formats remain readable.
+Current versions: HTTP 1.26.0, Events 1.20.0, layout 12. Failed/canceled actions
+retain unknown initialization and a failed command status. Track power is never
+enabled implicitly. Physical qualification remains pending.

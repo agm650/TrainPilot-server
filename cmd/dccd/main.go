@@ -137,6 +137,7 @@ func serve(args []string) error {
 		return err
 	}
 	control.SetSignalService(signals)
+	railway.SetSignalService(signals)
 	routes := service.NewRouteService(db, railway, bus)
 	railway.SetMetrics(metrics)
 	control.SetMetrics(metrics)

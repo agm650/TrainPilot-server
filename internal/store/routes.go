@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -104,7 +105,7 @@ func (s *Store) ReserveRoute(ctx context.Context, id, sessionID string) (err err
 	defer unlockRouting()
 	started := time.Now()
 	defer func() { s.observe("reserve_route", started, err) }()
-	res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='reserved',reserved_by_session=? WHERE id=? AND state='idle' AND NOT `+routeConflictPredicate, sessionID, id)
+	res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='reserved',reserved_by_session=? WHERE id=? AND state='idle' AND NOT EXISTS(SELECT 1 FROM route_turnouts rt JOIN turnouts t ON t.id=rt.turnout_id WHERE rt.route_id=routes.id AND t.pending=1) AND NOT `+routeConflictPredicate, sessionID, id)
 	if err != nil {
 		return err
 	}
@@ -120,7 +121,7 @@ func (s *Store) ActivateRoute(ctx context.Context, id, sessionID string) (err er
 	defer unlockRouting()
 	started := time.Now()
 	defer func() { s.observe("activate_route", started, err) }()
-	res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='active' WHERE id=? AND state='reserved' AND reserved_by_session=? AND NOT `+routeConflictPredicate, id, sessionID)
+	res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='active' WHERE id=? AND state='reserved' AND reserved_by_session=? AND NOT EXISTS(SELECT 1 FROM route_turnouts rt JOIN turnouts t ON t.id=rt.turnout_id WHERE rt.route_id=routes.id AND t.pending=1) AND NOT `+routeConflictPredicate, id, sessionID)
 	if err != nil {
 		return err
 	}
@@ -295,6 +296,10 @@ func (s *Store) importLayout(ctx context.Context, layout model.LayoutDefinition,
 	}
 
 	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
+		if err := preserveTurnoutInitializations(ctx, tx, normalizedTurnouts); err != nil {
+			return err
+		}
+
 		currentResources, err := layoutPresentationResources(ctx, tx)
 		if err != nil {
 			return err
@@ -618,6 +623,14 @@ func upsertTurnout(ctx context.Context, tx *sqlite.Tx, turnout model.Turnout) er
 			}
 		}
 	}
+	data, err := json.Marshal(turnout.InitializationSequence)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO turnout_initialization(turnout_id,steps_json) VALUES(?,?) ON CONFLICT(turnout_id) DO UPDATE SET steps_json=excluded.steps_json`, turnout.ID, string(data)); err != nil {
+		return err
+	}
+
 	return nil
 }
 

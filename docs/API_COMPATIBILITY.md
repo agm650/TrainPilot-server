@@ -182,3 +182,11 @@ HTTP **1.25.0** ajoute le code de conflit HTTP 409
 déclarée non initialisée. Les commandes brutes restent compatibles. L'action
 d'initialisation publique est une étape distincte (007), encore indisponible.
 Les contrats Events **1.19.0** et archives layout **11** ne changent pas.
+
+## DEX-TURN-007
+
+HTTP **1.26.0** ajoute POST `/turnouts/{id}/initialize`. Events **1.20.0** et
+archives layout **12** portent `initializationSequence`, optionnelle. Les formats
+antérieurs restent lisibles ; une séquence omise conserve le réglage local, un
+tableau vide le retire. L’action est explicite et ne modifie pas la commande PUT
+ordinaire. Les versions minimales des clients sont conservées.

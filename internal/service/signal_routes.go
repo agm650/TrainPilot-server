@@ -100,6 +100,9 @@ func (s *SignalService) refreshSignalRouting(ctx context.Context) error {
 }
 
 func (s *SignalService) routeSelectionLocked(r *signalRuntime) *SignalRouteSelection {
+	if s.initializingBlocks[r.definition.ProtectedBlockID] > 0 {
+		return &SignalRouteSelection{Reason: "turnout_initialization"}
+	}
 	if len(r.definition.Routes) == 0 {
 		for _, id := range sortedSignalKeys(s.routing.Definitions) {
 			d := s.routing.Definitions[id]

@@ -42,6 +42,7 @@ type signalRuntime struct {
 // SignalService owns runtime state. No aspect or observation is persisted.
 // Status is fed by ControlService; it never competes for its status channel.
 type SignalService struct {
+	initializingBlocks          map[string]int
 	metrics                     *observability.Metrics
 	store                       *store.Store
 	station                     station.CommandStation

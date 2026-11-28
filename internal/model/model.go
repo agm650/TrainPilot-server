@@ -206,17 +206,18 @@ func (s TurnoutCommandStatus) Valid() bool {
 }
 
 type Turnout struct {
-	ID               string                         `json:"id"`
-	Name             string                         `json:"name"`
-	Kind             TurnoutKind                    `json:"kind"`
-	Endpoints        []AccessoryEndpoint            `json:"endpoints"`
-	Positions        []TurnoutPositionDefinition    `json:"positions"`
-	DesiredPosition  string                         `json:"desiredPosition"`
-	ReportedPosition string                         `json:"reportedPosition"`
-	Pending          bool                           `json:"pending"`
-	ReportedStatus   station.AccessoryReportState   `json:"reportedStatus"`
-	Quality          station.AccessoryReportQuality `json:"reportQuality,omitempty"`
-	CommandStatus    TurnoutCommandStatus           `json:"commandStatus"`
+	InitializationSequence []TurnoutInitializationStep    `json:"initializationSequence,omitempty"`
+	ID                     string                         `json:"id"`
+	Name                   string                         `json:"name"`
+	Kind                   TurnoutKind                    `json:"kind"`
+	Endpoints              []AccessoryEndpoint            `json:"endpoints"`
+	Positions              []TurnoutPositionDefinition    `json:"positions"`
+	DesiredPosition        string                         `json:"desiredPosition"`
+	ReportedPosition       string                         `json:"reportedPosition"`
+	Pending                bool                           `json:"pending"`
+	ReportedStatus         station.AccessoryReportState   `json:"reportedStatus"`
+	Quality                station.AccessoryReportQuality `json:"reportQuality,omitempty"`
+	CommandStatus          TurnoutCommandStatus           `json:"commandStatus"`
 
 	// Deprecated compatibility fields. They remain populated for simple
 	// turnouts while version 1 archives and existing clients migrate.
@@ -381,7 +382,7 @@ func ValidateTurnout(t Turnout) error {
 	if t.CommandStatus != "" && !t.CommandStatus.Valid() {
 		return invalid("turnout_state_invalid", "turnout %q has invalid command status %q", t.ID, t.CommandStatus)
 	}
-	return nil
+	return ValidateTurnoutInitialization(t)
 }
 
 func ResolveTurnoutPosition(t Turnout, endpointStates map[string]AccessoryPosition) (string, bool) {

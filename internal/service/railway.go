@@ -17,6 +17,7 @@ import (
 )
 
 type RailwayService struct {
+	turnoutSignals      *SignalService
 	store               *store.Store
 	station             station.CommandStation
 	events              *events.Bus

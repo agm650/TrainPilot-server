@@ -18,6 +18,15 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- DEX-TURN-007: explicit guarded turnout initialization through POST
+  `/turnouts/{id}/initialize`, the Go client and `dccctl turnout ID POSITION
+  --initialize`. Configurable endpoint sequences are universally checked against
+  valid vectors and persisted/exported; optional per-step waits use milliseconds.
+  Initialization requires current power, known free turnout blocks, idle routes,
+  prepared outputs and a completed restrictive signal barrier. It is cancelable,
+  never automatic, reissues matching targets and invalidates uncertain partial
+  results. HTTP 1.26.0, Events 1.20.0 and layout format 12 preserve legacy reads.
+
 - DEX-TURN-006: route turnout query caches now retain per-output connection,
   power, binding and observation tokens. Complete compound rounds and final
   opening checks reject changed or uninitialized outputs while independent

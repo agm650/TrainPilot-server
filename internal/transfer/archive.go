@@ -22,7 +22,7 @@ import (
 const (
 	FormatID            = "org.dcc-control.package"
 	FormatVersion       = 7 // rolling-stock archives
-	LayoutFormatVersion = 11
+	LayoutFormatVersion = 12
 	OldestVersion       = 1
 	MaxArchiveSize      = 25 << 20
 	MaxEntrySize        = 10 << 20
@@ -45,11 +45,12 @@ type LayoutDocument struct {
 }
 
 type layoutTurnoutDefinition struct {
-	ID        string                            `json:"id"`
-	Name      string                            `json:"name"`
-	Kind      model.TurnoutKind                 `json:"kind"`
-	Endpoints []model.AccessoryEndpoint         `json:"endpoints"`
-	Positions []model.TurnoutPositionDefinition `json:"positions"`
+	InitializationSequence []model.TurnoutInitializationStep `json:"initializationSequence"`
+	ID                     string                            `json:"id"`
+	Name                   string                            `json:"name"`
+	Kind                   model.TurnoutKind                 `json:"kind"`
+	Endpoints              []model.AccessoryEndpoint         `json:"endpoints"`
+	Positions              []model.TurnoutPositionDefinition `json:"positions"`
 }
 
 type layoutArchiveBlockDefinition struct {
@@ -105,7 +106,7 @@ func (d LayoutDocument) MarshalJSON() ([]byte, error) {
 	for _, turnout := range d.Layout.Turnouts {
 		turnouts = append(turnouts, layoutTurnoutDefinition{
 			ID: turnout.ID, Name: turnout.Name, Kind: turnout.Kind,
-			Endpoints: turnout.Endpoints, Positions: turnout.Positions,
+			Endpoints: turnout.Endpoints, Positions: turnout.Positions, InitializationSequence: append([]model.TurnoutInitializationStep{}, turnout.InitializationSequence...),
 		})
 	}
 	providers := make([]occupancyArchiveProvider, 0, len(d.Layout.OccupancyProviders))
@@ -350,6 +351,13 @@ func readArchive(data []byte, packageType, documentName string, target any) erro
 	}
 	if err := decodeZipJSON(docFile, target); err != nil {
 		return err
+	}
+	if doc, ok := target.(*LayoutDocument); ok && manifest.Version >= 12 {
+		for i := range doc.Layout.Turnouts {
+			if doc.Layout.Turnouts[i].InitializationSequence == nil {
+				doc.Layout.Turnouts[i].InitializationSequence = []model.TurnoutInitializationStep{}
+			}
+		}
 	}
 	if doc, ok := target.(*LayoutDocument); ok && manifest.Version < 9 {
 		if len(doc.Layout.Signals) > 0 || len(doc.Layout.SignalProfiles) > 0 || (doc.Layout.Presentation != nil && len(doc.Layout.Presentation.Signals) > 0) {

@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: DCC Control Server Events
-  version: 1.19.0
+  version: 1.20.0
   description: >-
     WebSocket event contract for native clients, including complete sequenced
     snapshots and explicit resynchronization requests. After a snapshot, clients
@@ -259,6 +259,16 @@ components:
       type: object
       required: [id, name, kind, endpoints, positions, desiredPosition, reportedPosition, pending, reportedStatus, commandStatus]
       properties:
+        initializationSequence:
+          type: array
+          maxItems: 128
+          items:
+            type: object
+            required: [endpointId, position]
+            properties:
+              endpointId: { type: string, minLength: 1 }
+              position: { type: string, enum: [position1, position2] }
+              waitAfterMs: { type: integer, minimum: 0, maximum: 60000, default: 0 }
         id: { type: string }
         name: { type: string }
         kind: { type: string, enum: [simple, three_way, double_slip, single_slip, custom] }

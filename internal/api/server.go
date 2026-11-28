@@ -39,7 +39,10 @@ type Server struct {
 	signals           atomic.Pointer[service.SignalService]
 }
 
-func (s *Server) SetSignalService(signals *service.SignalService) { s.signals.Store(signals) }
+func (s *Server) SetSignalService(signals *service.SignalService) {
+	s.signals.Store(signals)
+	s.railway.SetSignalService(signals)
+}
 
 func New(auth *service.AuthService, control *service.ControlService, railway *service.RailwayService, routes *service.RouteService, transferSvc *transfer.Service, s *store.Store, b *events.Bus, st station.CommandStation, sim *simulator.Simulator, testAPI bool, metrics ...*observability.Metrics) *Server {
 	x := &Server{
@@ -106,6 +109,7 @@ func (s *Server) register(testAPI bool) {
 	s.mux.Handle("PUT /api/v1/signals/{id}/aspect", s.requireAuth(http.HandlerFunc(s.setSignalAspect)))
 	s.mux.Handle("PUT /api/v1/signals/{id}/mode", s.requireAuth(http.HandlerFunc(s.setSignalMode)))
 	s.registerSignalConfigurationRoutes()
+	s.mux.Handle("POST /api/v1/turnouts/{id}/initialize", s.requireAuth(http.HandlerFunc(s.initializeTurnout)))
 	s.mux.Handle("PUT /api/v1/turnouts/{id}", s.requireAuth(http.HandlerFunc(s.setTurnout)))
 	s.mux.Handle("GET /api/v1/exports/rolling-stock", s.requireAuth(http.HandlerFunc(s.exportRollingStock)))
 	s.mux.Handle("POST /api/v1/imports/rolling-stock", s.requireAuth(http.HandlerFunc(s.importRollingStock)))

@@ -374,3 +374,8 @@ func importMode(replace bool) string {
 	}
 	return "merge"
 }
+
+func (c *Client) InitializeTurnout(ctx context.Context, id, position string) error {
+	_, err := c.Do(ctx, http.MethodPost, "/api/v1/turnouts/"+url.PathEscape(id)+"/initialize", map[string]any{"position": position}, nil)
+	return err
+}

@@ -31,6 +31,7 @@ func newTurnoutsCommand(a *commandContext) *cobra.Command {
 
 func newTurnoutCommand(a *commandContext) *cobra.Command {
 	var showPositions bool
+	var initialize bool
 	cmd := &cobra.Command{
 		Use:   "turnout <turnout-id> [position]",
 		Short: "Show valid positions or command a turnout",
@@ -55,13 +56,18 @@ func newTurnoutCommand(a *commandContext) *cobra.Command {
 			if _, ok := turnout.Position(args[1]); !ok {
 				return fmt.Errorf("invalid position %q for turnout %q; valid positions: %s", args[1], turnout.ID, validTurnoutPositions(turnout))
 			}
-			if err := a.client.SetTurnout(cmd.Context(), turnout.ID, args[1]); err != nil {
+			send := a.client.SetTurnout
+			if initialize {
+				send = a.client.InitializeTurnout
+			}
+			if err := send(cmd.Context(), turnout.ID, args[1]); err != nil {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\n", turnout.ID, args[1])
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&initialize, "initialize", false, "explicitly initialize under occupancy and route safety checks")
 	cmd.Flags().BoolVar(&showPositions, "positions", false, "list valid logical positions")
 	return cmd
 }

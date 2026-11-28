@@ -21,7 +21,7 @@ func validateDCCEXIdentity(identity string) error {
 
 // TurnoutCommandDefinitionEqual excludes runtime observations and targets.
 func TurnoutCommandDefinitionEqual(a, b model.Turnout) bool {
-	return a.ID == b.ID && a.Kind == b.Kind && reflect.DeepEqual(a.Endpoints, b.Endpoints) && reflect.DeepEqual(a.Positions, b.Positions)
+	return a.ID == b.ID && a.Kind == b.Kind && reflect.DeepEqual(a.Endpoints, b.Endpoints) && reflect.DeepEqual(a.Positions, b.Positions) && reflect.DeepEqual(a.InitializationSequence, b.InitializationSequence)
 }
 
 // PrepareDCCEXTurnoutCommand closes the get-definition/import race before a

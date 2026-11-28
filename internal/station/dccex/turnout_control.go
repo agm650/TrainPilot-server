@@ -134,6 +134,19 @@ func (d *Driver) BasicAccessorySynchronization(address int) station.AccessorySyn
 	return state
 }
 
+func (d *Driver) InvalidateBasicAccessory(address int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	b, ok := d.turnoutBindings[address]
+	if !ok {
+		return
+	}
+	b.initialized = false
+	b.observationGeneration++
+	d.turnoutBindings[address] = b
+	d.publishAccessoryState(station.AccessoryStateEvent{Address: address, State: station.AccessoryReportUnknown, Quality: station.AccessoryReportStation, ObservedAt: time.Now(), Generation: d.feedbackGeneration, PowerGeneration: d.feedbackPowerGeneration, BindingGeneration: d.turnoutBindingGeneration})
+}
+
 func (d *Driver) publishTurnoutInvalidationLocked() {
 	if d.turnoutMode != station.AccessoryControlDeclared || len(d.turnoutBindings) == 0 {
 		return

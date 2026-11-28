@@ -100,3 +100,21 @@ func (s *Server) testBlockOccupancy(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+func (s *Server) initializeTurnout(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Position string `json:"position"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	if input.Position == "" {
+		writeProblem(w, http.StatusBadRequest, "invalid_turnout_position", "position is required")
+		return
+	}
+	if err := s.railway.InitializeTurnout(r.Context(), userFrom(r), r.PathValue("id"), input.Position); err != nil {
+		writeTurnoutProblem(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
