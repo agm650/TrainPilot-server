@@ -2,6 +2,7 @@
 /dist/
 /.vscode/
 /task/
+/ticket/
 *.db
 *.db-shm
 *.db-wal
