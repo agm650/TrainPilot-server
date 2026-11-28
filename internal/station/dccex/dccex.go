@@ -24,6 +24,7 @@ type dialFunc func(context.Context, string) (net.Conn, error)
 
 type Driver struct {
 	address                 string
+	turnoutMode             station.AccessoryControlMode
 	mu                      sync.Mutex
 	writeMu                 sync.Mutex
 	conn                    net.Conn
@@ -52,10 +53,22 @@ var _ station.AccessoryStateEventProvider = (*Driver)(nil)
 var _ station.CommandStation = (*Driver)(nil)
 
 func NewTCP(address string, offlineAfter time.Duration) *Driver {
+	d, _ := NewTCPWithTurnoutMode(address, offlineAfter, station.AccessoryControlRaw)
+	return d
+}
+
+// NewTCPWithTurnoutMode validates the mode before allocating resources. The
+// declared mode fails closed until its objects have been prepared; it never
+// silently falls back to raw commands.
+func NewTCPWithTurnoutMode(address string, offlineAfter time.Duration, mode station.AccessoryControlMode) (*Driver, error) {
+	if !mode.Valid() {
+		return nil, fmt.Errorf("DCC-EX turnout mode must be raw or declared: %q", mode)
+	}
 	runCtx, cancel := context.WithCancel(context.Background())
 	dialer := &net.Dialer{Timeout: defaultDialTimeout}
 	return &Driver{
 		address:            address,
+		turnoutMode:        mode,
 		feedbackGeneration: 1,
 		dial: func(ctx context.Context, address string) (net.Conn, error) {
 			return dialer.DialContext(ctx, "tcp", address)
@@ -67,7 +80,7 @@ func NewTCP(address string, offlineAfter time.Duration) *Driver {
 		health:            station.NewHealthTracker(offlineAfter),
 		runCtx:            runCtx,
 		cancel:            cancel,
-	}
+	}, nil
 }
 func (d *Driver) Connect(ctx context.Context) error {
 	d.mu.Lock()
@@ -131,7 +144,7 @@ func (d *Driver) Capabilities() station.Capabilities {
 	d.mu.Lock()
 	supported := d.firmware == verifiedExtendedFirmware
 	d.mu.Unlock()
-	caps := station.Capabilities{Driver: "dccex", TrackPower: true, LocomotiveControl: true, Functions: 69, MaxFunctionNumber: 68, AccessoryControl: true, Feedback: true, ExtendedAccessoryControl: supported}
+	caps := station.Capabilities{Driver: "dccex", TrackPower: true, LocomotiveControl: true, Functions: 69, MaxFunctionNumber: 68, AccessoryControl: d.turnoutMode == station.AccessoryControlRaw, Feedback: true, ExtendedAccessoryControl: supported}
 	if supported {
 		limits := station.PortableExtendedAccessoryLimits()
 		limits.MaxAspect = 31
@@ -240,6 +253,9 @@ func (d *Driver) SetLocoFunction(ctx context.Context, address, fn int, on bool) 
 func (d *Driver) SetBasicAccessory(ctx context.Context, command station.AccessoryCommand) error {
 	if err := command.Validate(); err != nil {
 		return err
+	}
+	if d.turnoutMode == station.AccessoryControlDeclared {
+		return fmt.Errorf("%w: DCC-EX declared turnouts are not prepared", station.ErrUnsupported)
 	}
 	activate := 0
 	if command.Position == station.AccessoryPosition2 {

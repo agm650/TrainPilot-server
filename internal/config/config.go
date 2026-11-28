@@ -7,6 +7,8 @@ import (
 	"net"
 	"os"
 	"time"
+
+	"github.com/agm650/TrainPilot-server/internal/station"
 )
 
 type Config struct {
@@ -31,14 +33,15 @@ type Config struct {
 		JournalMode string `json:"journalMode"`
 	} `json:"database"`
 	Station struct {
-		Driver             string        `json:"driver"`
-		Address            string        `json:"address"`
-		Port               int           `json:"port"`
-		Transport          string        `json:"transport"`
-		OfflineAfter       time.Duration `json:"-"`
-		OfflineAfterText   string        `json:"offlineAfter"`
-		AccessoryPulse     time.Duration `json:"-"`
-		AccessoryPulseText string        `json:"accessoryPulse"`
+		Driver             string                       `json:"driver"`
+		Address            string                       `json:"address"`
+		Port               int                          `json:"port"`
+		Transport          string                       `json:"transport"`
+		OfflineAfter       time.Duration                `json:"-"`
+		OfflineAfterText   string                       `json:"offlineAfter"`
+		AccessoryPulse     time.Duration                `json:"-"`
+		AccessoryPulseText string                       `json:"accessoryPulse"`
+		DCCEXTurnoutMode   station.AccessoryControlMode `json:"dccexTurnoutMode"`
 	} `json:"station"`
 	Security struct {
 		AccessTokenTTL      time.Duration `json:"-"`
@@ -82,6 +85,7 @@ func Default() Config {
 	c.Database.Path = "./dcc-control.db"
 	c.Database.JournalMode = "wal"
 	c.Station.Driver = "simulator"
+	c.Station.DCCEXTurnoutMode = station.AccessoryControlRaw
 	c.Station.OfflineAfter = 10 * time.Second
 	c.Station.AccessoryPulse = 100 * time.Millisecond
 	c.Security.AccessTokenTTL = 15 * time.Minute
@@ -107,6 +111,12 @@ func Load(path string) (Config, error) {
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
 		return c, err
+	}
+	if !c.Station.DCCEXTurnoutMode.Valid() {
+		return c, errors.New("station.dccexTurnoutMode must be raw or declared")
+	}
+	if c.Station.DCCEXTurnoutMode == station.AccessoryControlDeclared && c.Station.Driver != "dccex" {
+		return c, errors.New("station.dccexTurnoutMode declared requires station.driver dccex")
 	}
 	parse := func(text string, target *time.Duration) error {
 		if text == "" {

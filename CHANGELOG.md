@@ -18,6 +18,14 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- DEX-TURN-001: opt-in `station.dccexTurnoutMode` (`raw` by default, or
+  `declared`), with configuration validation and fail-closed driver wiring.
+  Declared binary control remains unavailable until object preparation is
+  implemented; it never falls back to raw commands. The protocol review and
+  layer contract document strict initialization after uncertain state continuity,
+  object ownership, firmware 5.6.6 limits and the absence of implicit movement
+  or EEPROM save/erase commands. No hardware qualification is claimed.
+
 - `trainpilot_tickets/Lot_D/AUTO-005`: bounded per-signal causal journals via
   `GET /signals/{id}/journal`, with occupancy, route, wire aspect, synchronization
   generations and computed/desired/commanded/reported state. Context-only

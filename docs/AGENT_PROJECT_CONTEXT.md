@@ -103,15 +103,21 @@ and automatic reconnection.
 
 Protocol coverage and physical-hardware validation may still be incomplete.
 
-DCC-EX accessories are commanded using:
+DCC-EX accessories default to raw mode, commanded using:
 
     <a linear 0|1>
 
 After a successful write, TrainPilot publishes only an `assumed` feedback state.
 
-The server must not:
+`station.dccexTurnoutMode` can explicitly select `declared` for staged object
+management. Only owned DCC objects may be provisioned after definition checks.
+Geometry stays in TrainPilot. Never flush inventory, adopt foreign objects or
+save/erase EEPROM automatically. Uncertain continuity requires explicit
+initialization. See `docs/DCCEX_DECLARED_TURNOUTS.md` for the protocol, contract
+and implementation status. The default raw mode creates no `<T>` definitions.
 
-- create `<T>` definitions;
+The server must never:
+
 - invent external state changes;
 - invent physical feedback.
 

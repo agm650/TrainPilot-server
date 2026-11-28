@@ -854,7 +854,8 @@ position1 -> <a LINEAR_ADDRESS 0>
 position2 -> <a LINEAR_ADDRESS 1>
 ```
 
-TrainPilot uses the portable range `1..2040`. The driver never creates a
+TrainPilot uses the portable range `1..2040`. In the default
+`station.dccexTurnoutMode: "raw"`, the driver never creates a
 persistent `<T>` definition in the command station: IDs and compound turnout
 definitions remain owned by TrainPilot. After a successful TCP write, it
 publishes an `assumed` report. DCC-EX does not retain raw `<a>` command state, so
@@ -862,6 +863,10 @@ this report confirms neither decoder reception nor blade movement. No external
 change is inferred without a reliable feedback source. Other systems may show
 the same output as a decoder/subaddress group of four; the diagnostic procedure
 is documented in `docs/TURNOUTS.md`.
+
+The opt-in `declared` mode is being implemented in separate steps. Its
+configuration, strict initialization policy and current availability are described
+in [DCC-EX declared turnouts](docs/DCCEX_DECLARED_TURNOUTS.md).
 
 ### z21/Z21 over UDP
 

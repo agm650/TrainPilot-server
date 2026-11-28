@@ -12,6 +12,19 @@ var ErrOffline = errors.New("command station is offline")
 var ErrInvalidAccessoryAddress = errors.New("invalid basic accessory address")
 var ErrInvalidAccessoryPosition = errors.New("invalid basic accessory position")
 
+// AccessoryControlMode selects raw packets or command-station objects. It
+// carries no turnout geometry and is currently configurable only for DCC-EX.
+type AccessoryControlMode string
+
+const (
+	AccessoryControlRaw      AccessoryControlMode = "raw"
+	AccessoryControlDeclared AccessoryControlMode = "declared"
+)
+
+func (m AccessoryControlMode) Valid() bool {
+	return m == AccessoryControlRaw || m == AccessoryControlDeclared
+}
+
 const (
 	// MinBasicAccessoryAddress and MaxBasicAccessoryAddress delimit the
 	// portable TrainPilot range for DCC basic accessory linear addresses.

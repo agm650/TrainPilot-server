@@ -215,6 +215,9 @@ func feedbackProviderID(driver string) string {
 	}
 }
 func buildStation(cfg config.Config) (station.CommandStation, *simulator.Simulator, error) {
+	if cfg.Station.DCCEXTurnoutMode == station.AccessoryControlDeclared && cfg.Station.Driver != "dccex" {
+		return nil, nil, errors.New("station.dccexTurnoutMode declared requires station.driver dccex")
+	}
 	switch cfg.Station.Driver {
 	case "simulator":
 		s := simulator.New()
@@ -224,7 +227,8 @@ func buildStation(cfg config.Config) (station.CommandStation, *simulator.Simulat
 		if cfg.Station.Port > 0 {
 			addr = fmt.Sprintf("%s:%d", addr, cfg.Station.Port)
 		}
-		return dccex.NewTCP(addr, cfg.Station.OfflineAfter), nil, nil
+		driver, err := dccex.NewTCPWithTurnoutMode(addr, cfg.Station.OfflineAfter, cfg.Station.DCCEXTurnoutMode)
+		return driver, nil, err
 	case "z21":
 		addr := cfg.Station.Address
 		port := cfg.Station.Port

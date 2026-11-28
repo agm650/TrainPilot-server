@@ -301,6 +301,36 @@ func writeConfig(t *testing.T, content string) string {
 	return path
 }
 
+func TestDCCEXTurnoutMode(t *testing.T) {
+	for _, tc := range []struct {
+		body  string
+		mode  string
+		valid bool
+	}{
+		{`{}`, "raw", true},
+		{`{"station":{"driver":"dccex"}}`, "raw", true},
+		{`{"station":{"driver":"dccex","dccexTurnoutMode":"raw"}}`, "raw", true},
+		{`{"station":{"driver":"dccex","dccexTurnoutMode":"declared"}}`, "declared", true},
+		{`{"station":{"dccexTurnoutMode":"declared"}}`, "", false},
+		{`{"station":{"driver":"z21","dccexTurnoutMode":"declared"}}`, "", false},
+		{`{"station":{"driver":"dccex","dccexTurnoutMode":""}}`, "", false},
+		{`{"station":{"driver":"dccex","dccexTurnoutMode":"auto"}}`, "", false},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			cfg, err := Load(writeConfig(t, tc.body))
+			if !tc.valid {
+				if err == nil || !strings.Contains(err.Error(), "station.dccexTurnoutMode") {
+					t.Fatalf("invalid mode: %v", err)
+				}
+				return
+			}
+			if err != nil || string(cfg.Station.DCCEXTurnoutMode) != tc.mode {
+				t.Fatalf("mode=%s err=%v", cfg.Station.DCCEXTurnoutMode, err)
+			}
+		})
+	}
+}
+
 func TestSignallingOpeningDelay(t *testing.T) {
 	if Default().Signalling.OpeningDelay != 500*time.Millisecond {
 		t.Fatal("wrong default")

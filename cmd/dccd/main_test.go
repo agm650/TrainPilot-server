@@ -111,3 +111,26 @@ func TestBuildStationPassesOfflineAfterToDCCEX(t *testing.T) {
 		t.Fatalf("connectivity=%s want offline with configured 50ms threshold", got)
 	}
 }
+
+func TestBuildStationDCCEXTurnoutMode(t *testing.T) {
+	cfg := config.Default()
+	cfg.Station.Driver = "dccex"
+	cfg.Station.DCCEXTurnoutMode = station.AccessoryControlDeclared
+	driver, _, err := buildStation(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = driver.Close() })
+	if driver.Capabilities().AccessoryControl {
+		t.Fatal("unprepared declared mode was not passed to the driver")
+	}
+	cfg.Station.DCCEXTurnoutMode = "invalid"
+	if _, _, err := buildStation(cfg); err == nil {
+		t.Fatal("invalid driver mode accepted")
+	}
+	cfg.Station.DCCEXTurnoutMode = station.AccessoryControlDeclared
+	cfg.Station.Driver = "z21"
+	if _, _, err := buildStation(cfg); err == nil {
+		t.Fatal("declared mode accepted for another driver")
+	}
+}
