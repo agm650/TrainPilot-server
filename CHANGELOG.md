@@ -8,6 +8,10 @@ Planned server release: 2.0.0.
 
 ### Fixed
 
+- Refresh deterministic benchmark layout archives for format 12 and explicit
+  turnout initialization sequences, restoring generator consistency checks
+  after DEX-TURN-007.
+
 - Accept fresh z21 system status without waiting for a secondary X reply,
   preventing repeated two-second disconnects and R-BUS rescans after recovery.
   An X-only response retains the transport with track power unknown; missing

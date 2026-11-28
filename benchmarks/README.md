@@ -17,6 +17,8 @@ hardware is outside this benchmark matrix.
 IDs and archive timestamps are stable. Each fixture directory contains
 `rolling-stock.dcclib`, `layout.dcclayout`, and `fixture.json`. Regenerate all
 three files with `trainpilot-bench generate-fixture <preset> --output <dir>`.
+The committed layout archives use format 12, including explicit empty turnout
+initialization sequences. Keep their contents aligned with the archive builder.
 Import both archives before a run. Data preparation is not part of the measured
 phase. The runner checks the exact resource counts before starting.
 
