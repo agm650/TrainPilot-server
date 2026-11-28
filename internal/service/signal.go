@@ -42,44 +42,45 @@ type signalRuntime struct {
 // SignalService owns runtime state. No aspect or observation is persisted.
 // Status is fed by ControlService; it never competes for its status channel.
 type SignalService struct {
-	metrics               *observability.Metrics
-	store                 *store.Store
-	station               station.CommandStation
-	events                *events.Bus
-	occupancy             *OccupancyService
-	mu                    sync.RWMutex
-	entries               map[string]*signalRuntime
-	status                station.Status
-	ctx                   context.Context
-	cancel                context.CancelFunc
-	wake                  chan struct{}
-	wg                    sync.WaitGroup
-	gate                  *priorityCommandGate
-	lifecycle             sync.Mutex
-	reloadMu              sync.Mutex
-	configurationValid    bool
-	lastLayoutSequence    uint64
-	feedbackEpoch         station.FeedbackState
-	feedbackEpochKnown    bool
-	calculationRevision   uint64
-	lastCalculationInputs map[string]BALSignalInput
-	refreshInterval       time.Duration
-	queue                 *signalCommandQueue
-	openingDelay          time.Duration
-	routingReadMu         sync.Mutex
-	routing               store.SignalRoutingSnapshot
-	routingUnavailable    bool
-	turnoutDefinitions    map[string]model.Turnout
-	turnoutEpoch          uint64
-	freshTurnouts         map[string]string
-	turnoutRetryAt        map[string]time.Time
-	turnoutProbeRunning   bool
-	turnoutProbeCancel    context.CancelFunc
-	routeWasAvailable     bool
-	resyncInterval        time.Duration
-	lastResyncWrite       time.Time
-	routeDirections       map[string]map[model.SignalPlacement]bool
-	emergencyStop         bool
+	metrics                     *observability.Metrics
+	store                       *store.Store
+	station                     station.CommandStation
+	events                      *events.Bus
+	occupancy                   *OccupancyService
+	mu                          sync.RWMutex
+	entries                     map[string]*signalRuntime
+	status                      station.Status
+	ctx                         context.Context
+	cancel                      context.CancelFunc
+	wake                        chan struct{}
+	wg                          sync.WaitGroup
+	gate                        *priorityCommandGate
+	lifecycle                   sync.Mutex
+	reloadMu                    sync.Mutex
+	configurationValid          bool
+	lastLayoutSequence          uint64
+	feedbackEpoch               station.FeedbackState
+	feedbackEpochKnown          bool
+	calculationRevision         uint64
+	lastCalculationInputs       map[string]BALSignalInput
+	refreshInterval             time.Duration
+	queue                       *signalCommandQueue
+	openingDelay                time.Duration
+	routingReadMu               sync.Mutex
+	routing                     store.SignalRoutingSnapshot
+	routingUnavailable          bool
+	turnoutDefinitions          map[string]model.Turnout
+	turnoutEpoch                uint64
+	freshTurnouts               map[string]string
+	freshTurnoutSynchronization map[string]map[int]station.AccessorySynchronization
+	turnoutRetryAt              map[string]time.Time
+	turnoutProbeRunning         bool
+	turnoutProbeCancel          context.CancelFunc
+	routeWasAvailable           bool
+	resyncInterval              time.Duration
+	lastResyncWrite             time.Time
+	routeDirections             map[string]map[model.SignalPlacement]bool
+	emergencyStop               bool
 }
 
 func NewSignalService(db *store.Store, st station.CommandStation, bus *events.Bus, occupancy *OccupancyService) *SignalService {

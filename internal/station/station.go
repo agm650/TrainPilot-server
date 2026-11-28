@@ -141,14 +141,35 @@ func (s AccessoryReportState) Valid() bool {
 // AccessoryStateEvent reports the last observed binary state of one basic
 // accessory endpoint.
 type AccessoryStateEvent struct {
-	Address           int                    `json:"address"`
-	Position          AccessoryPosition      `json:"position,omitempty"`
-	State             AccessoryReportState   `json:"state,omitempty"`
-	Quality           AccessoryReportQuality `json:"quality"`
-	ObservedAt        time.Time              `json:"observedAt"`
-	Generation        uint64                 `json:"-"`
-	PowerGeneration   uint64                 `json:"-"`
-	BindingGeneration uint64                 `json:"-"`
+	Address               int                    `json:"address"`
+	Position              AccessoryPosition      `json:"position,omitempty"`
+	State                 AccessoryReportState   `json:"state,omitempty"`
+	Quality               AccessoryReportQuality `json:"quality"`
+	ObservedAt            time.Time              `json:"observedAt"`
+	Generation            uint64                 `json:"-"`
+	PowerGeneration       uint64                 `json:"-"`
+	BindingGeneration     uint64                 `json:"-"`
+	ObservationGeneration uint64                 `json:"-"`
+	InvalidateAll         bool                   `json:"-"`
+}
+
+// AccessorySynchronization fences cached route observations without I/O.
+// Position is logical station state and is exposed only when Ready.
+type AccessorySynchronization struct {
+	TurnoutID             string
+	EndpointID            string
+	Managed               bool
+	Prepared              bool
+	Ready                 bool
+	Generation            uint64
+	PowerGeneration       uint64
+	BindingGeneration     uint64
+	ObservationGeneration uint64
+	Position              AccessoryPosition
+}
+
+type AccessorySynchronizationProvider interface {
+	BasicAccessorySynchronization(int) AccessorySynchronization
 }
 
 // BasicAccessoryInitializer must only be called after explicit operator intent

@@ -259,6 +259,54 @@ are not public event fields. A power interruption invalidates initialization eve
 if power returns before the next command. Raw, z21 and simulator reports keep
 their existing meanings. Public HTTP is 1.25.0; event/archive formats are unchanged.
 
+### Route and client recovery (006)
+
+The optional `AccessorySynchronizationProvider` exposes an internal, read-only
+token per output. It includes connection, power, binding and observation epochs,
+preparation, readiness and the last usable logical position. No new public event
+fields or API version are introduced. State tokens are not physical feedback.
+
+Signal recovery captures tokens before and after each fresh query and checks
+them again for the whole compound turnout. A cached complete round can authorize
+an opening only while every output keeps exactly its current ready token. Final
+dispatch repeats that check. An unknown/uninitialized output is not polled into
+readiness. Independent routes retain their own valid observations. Existing
+occupancy rules, opening delay, resynchronization pacing and STOP priority remain.
+
+Native output attempts invalidate readiness while in progress. Confirmed commands
+and changed external reports advance the output observation token. Network loss,
+power loss, configuration changes and an additional identity frame invalidate the
+relevant initialization. The additional identity can indicate a central reset
+behind a persistent TCP bridge; an unchanged firmware string is not trusted.
+This identity handling concerns turnout continuity, not a new sensor protocol.
+
+A connected-stream `<Q>` refresh does not repeat `<s>` discovery. A renewed power
+stream still performs discovery. Existing sensor snapshot and power/network
+generations remain authoritative for occupancy; this feature never substitutes
+turnout data for detector observations.
+
+An internal invalidation boundary has priority over old reports in a full driver
+queue. The railway service clears runtime observations and wakes interrupted
+commands. Superseded known reports are rejected before persistence. REST,
+topology reads, snapshots and outgoing turnout state events additionally project
+the live declared state, so a stored position cannot become known after a lost
+epoch. Compound projections use a stable complete token set. This protects client
+views while queued persistence work catches up; it does not mutate layout exports.
+
+Binding identity includes the logical turnout and endpoint IDs. An old output at
+the same address cannot supply a new owner's observation. Declared command
+preparation compares the current definition atomically before marking it pending,
+then holds a preemptible configuration lease through native dispatch. Runtime
+feedback does not cancel that lease; an actual layout import does. Dry-run layout
+validation does not change the configuration lease. This also avoids a command's
+own confirmation canceling its metadata operation. Safety routing leases retain
+their existing independent behavior.
+
+After an uncertain connection, conforming object definitions can be reused without
+movement, but their route state remains unknown until explicit initialization.
+The current strict policy intentionally prevents automatic reopening based only
+on a new query of a surviving or recreated object.
+
 002: persistence/contracts. 003: native reads. 004: reconciliation. 005: native
 commands. 006: route recovery. 007: explicit reinitialization. 008: diagnostics.
 009: software scenarios. 010: physical qualification. No macOS client work,

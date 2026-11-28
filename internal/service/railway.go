@@ -232,7 +232,13 @@ func (r *RailwayService) Blocks(ctx context.Context) ([]model.Block, error) {
 	return blocks, nil
 }
 func (r *RailwayService) Turnouts(ctx context.Context) ([]model.Turnout, error) {
-	return r.store.ListTurnouts(ctx)
+	items, err := r.store.ListTurnouts(ctx)
+	if err == nil {
+		for i := range items {
+			r.overlayDeclaredTurnoutState(&items[i])
+		}
+	}
+	return items, err
 }
 func (r *RailwayService) SetTurnout(ctx context.Context, user model.User, id, position string) (err error) {
 	started := time.Now()
@@ -265,6 +271,7 @@ func (r *RailwayService) SetTurnout(ctx context.Context, user model.User, id, po
 	if err != nil {
 		return err
 	}
+	r.overlayDeclaredTurnoutState(&t)
 	_, exists := t.Position(position)
 	if !exists {
 		valid := make([]string, 0, len(t.Positions))
@@ -273,9 +280,16 @@ func (r *RailwayService) SetTurnout(ctx context.Context, user model.User, id, po
 		}
 		return fmt.Errorf("%w: %q is not declared; valid positions: %s", ErrInvalidTurnoutPosition, position, strings.Join(valid, ", "))
 	}
+	if err := r.validateDeclaredTurnoutBindings(t, true); err != nil {
+		return err
+	}
 	r.seedAccessoryState(t)
 	generation := r.beginTurnoutCommand(id)
-	if err := r.store.SetTurnoutDesiredPosition(ctx, id, position, true); err != nil {
+	prepare := func() error { return r.store.SetTurnoutDesiredPosition(ctx, id, position, true) }
+	if manager, ok := r.station.(declaredTurnoutManager); ok && manager.ManagesDeclaredTurnouts() {
+		prepare = func() error { return r.store.PrepareDCCEXTurnoutCommand(ctx, t, position) }
+	}
+	if err := prepare(); err != nil {
 		return err
 	}
 	r.events.Publish("turnout.commanded", map[string]any{
@@ -319,7 +333,9 @@ func (r *RailwayService) SetTurnout(ctx context.Context, user model.User, id, po
 				Position: model.PhysicalAccessoryPosition(endpoint, required),
 			}
 			advancePhase("station")
-			if err := r.observeStationCommand("accessory", func() error { return r.station.SetBasicAccessory(ctx, command) }); err != nil {
+			if err := r.observeStationCommand("accessory", func() error {
+				return r.withDeclaredTurnoutDefinition(ctx, t, func(writeCtx context.Context) error { return r.station.SetBasicAccessory(writeCtx, command) })
+			}); err != nil {
 				advancePhase("finalize")
 				return r.failTurnoutCommand(ctx, t, position, "driver_error", errors.Join(ErrTurnoutTransitionFailed, err))
 			}
@@ -457,6 +473,22 @@ func (r *RailwayService) handleAccessoryStateEvent(ctx context.Context, event st
 	if validator, ok := r.station.(station.AccessoryStateValidator); ok && !validator.AccessoryStateEventCurrent(event) {
 		return
 	}
+	if event.InvalidateAll {
+		manager, ok := r.station.(declaredTurnoutManager)
+		if !ok || !manager.ManagesDeclaredTurnouts() {
+			return
+		}
+		turnouts, err := r.store.ListTurnouts(ctx)
+		if err != nil {
+			return
+		}
+		bindings := make([]model.DCCEXTurnoutBinding, 0, len(turnouts))
+		for _, turnout := range turnouts {
+			bindings = append(bindings, model.DCCEXTurnoutBinding{TurnoutID: turnout.ID})
+		}
+		_ = r.invalidateDeclaredTurnoutBindings(ctx, bindings)
+		return
+	}
 	started := time.Now()
 	if !event.ObservedAt.IsZero() {
 		if delivery := started.Sub(event.ObservedAt); delivery >= 0 {
@@ -504,6 +536,9 @@ func (r *RailwayService) handleAccessoryStateEvent(ctx context.Context, event st
 			r.accessoryMu.Unlock()
 			if wrongFeedback {
 				r.metrics.ObserveTurnoutConfirmation("wrong_feedback")
+			}
+			if validator, ok := r.station.(station.AccessoryStateValidator); ok && !validator.AccessoryStateEventCurrent(event) {
+				return
 			}
 			_ = r.persistTurnoutObservation(ctx, turnout.ID, position, reportState, quality)
 			r.accessoryMu.Lock()
@@ -712,6 +747,15 @@ func (r *RailwayService) publishTurnoutState(ctx context.Context, turnoutID stri
 	turnout, err := r.store.GetTurnoutRuntimeState(ctx, turnoutID)
 	if err != nil {
 		return
+	}
+	if manager, ok := r.station.(declaredTurnoutManager); ok && manager.ManagesDeclaredTurnouts() {
+		definition, err := r.store.GetTurnout(ctx, turnoutID)
+		if err != nil {
+			return
+		}
+		r.overlayDeclaredTurnoutState(&definition)
+		turnout.ReportedPosition, turnout.ReportedStatus, turnout.Quality = definition.ReportedPosition, definition.ReportedStatus, definition.Quality
+		turnout.DesiredPosition, turnout.Pending, turnout.CommandStatus = definition.DesiredPosition, definition.Pending, definition.CommandStatus
 	}
 	payload := map[string]any{
 		"turnoutId":        turnout.ID,

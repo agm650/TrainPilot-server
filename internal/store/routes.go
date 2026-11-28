@@ -267,6 +267,10 @@ func (s *Store) ValidateLayoutImport(ctx context.Context, layout model.LayoutDef
 }
 
 func (s *Store) importLayout(ctx context.Context, layout model.LayoutDefinition, replace, dryRun bool) error {
+	if !dryRun {
+		unlockConfiguration := s.lockTurnoutConfigurationMutation()
+		defer unlockConfiguration()
+	}
 	unlockRouting := s.lockSignalRoutingMutation()
 	defer unlockRouting()
 	normalizedTurnouts := make([]model.Turnout, len(layout.Turnouts))

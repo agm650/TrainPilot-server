@@ -22,13 +22,13 @@ func (d *Driver) BeginFeedbackPowerSync() {
 		return
 	}
 	c := d.conn
-	d.invalidateTurnoutsLocked()
 	if d.turnoutMode == station.AccessoryControlDeclared {
 		d.firmware = ""
 	}
 	d.conn = nil
 	d.connectionID++ // Old TCP readers must not enter the new power stream.
 	d.feedbackPowerGeneration++
+	d.invalidateTurnoutsLocked()
 	d.mu.Unlock()
 	if c != nil {
 		_ = c.Close()
@@ -82,7 +82,7 @@ func (d *Driver) RefreshFeedback(ctx context.Context) error {
 	// Official DCC-EX query: current status of all defined sensors. It never
 	// replays a locomotive or accessory command.
 	err := d.send(ctx, "<Q>\n")
-	if err == nil && d.turnoutMode == station.AccessoryControlDeclared {
+	if err == nil && !connected && d.turnoutMode == station.AccessoryControlDeclared {
 		d.mu.Lock()
 		c, id := d.conn, d.connectionID
 		d.mu.Unlock()

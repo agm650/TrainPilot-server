@@ -27,6 +27,7 @@ func newDeclaredQueryDriver(t *testing.T) (*Driver, *fakeTCPServer) {
 		t.Fatal(err)
 	}
 	eventually(t, time.Second, "connection", func() bool { return s.ActiveConnections() == 1 })
+	eventually(t, time.Second, "initial discovery", func() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.discoveryRequests == 1 })
 	s.SendFrame("<iDCC-EX V-5.6.6 / MEGA / STANDARD>")
 	eventually(t, time.Second, "identity", func() bool { d.mu.Lock(); defer d.mu.Unlock(); return d.firmware == verifiedTurnoutFirmware })
 	return d, s

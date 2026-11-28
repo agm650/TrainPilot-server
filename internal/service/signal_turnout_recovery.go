@@ -16,13 +16,14 @@ func (s *SignalService) resetRouteObservationsLocked() {
 	}
 	s.turnoutProbeRunning = false
 	s.freshTurnouts = map[string]string{}
+	s.freshTurnoutSynchronization = map[string]map[int]station.AccessorySynchronization{}
 	s.turnoutRetryAt = map[string]time.Time{}
 }
 
 func (s *SignalService) routeFreshReasonLocked(routeID string) string {
 	route := s.routing.Definitions[routeID]
 	for id, position := range route.TurnoutStates {
-		if s.freshTurnouts[id] != position {
+		if s.freshTurnouts[id] != position || !s.turnoutObservationCurrentLocked(id) {
 			if !station.CanQueryBasicAccessories(s.station) {
 				return "route_turnout_refresh_unsupported"
 			}
@@ -47,7 +48,7 @@ func (s *SignalService) startTurnoutProbeLocked() {
 		}
 		for _, id := range sortedSignalKeys(route.TurnoutStates) {
 			observed := s.routing.Turnouts[id]
-			if s.freshTurnouts[id] != "" && s.freshTurnouts[id] == observed.ReportedPosition {
+			if s.freshTurnouts[id] != "" && s.freshTurnouts[id] == observed.ReportedPosition && s.turnoutObservationCurrentLocked(id) {
 				continue
 			}
 			if time.Now().Before(s.turnoutRetryAt[id]) {
@@ -66,20 +67,45 @@ func (s *SignalService) startTurnoutProbeLocked() {
 				defer s.wg.Done()
 				defer cancel()
 				positions := map[string]model.AccessoryPosition{}
+				synchronization := map[int]station.AccessorySynchronization{}
+				provider, hasEpochs := s.station.(station.AccessorySynchronizationProvider)
 				for _, endpoint := range definition.Endpoints {
+					before := station.AccessorySynchronization{}
+					if hasEpochs {
+						before = provider.BasicAccessorySynchronization(endpoint.LinearAddress)
+						if before.Managed && (!before.Ready || before.TurnoutID != definition.ID || before.EndpointID != endpoint.ID) {
+							break
+						}
+					}
 					event, err := query.QueryBasicAccessory(ctx, endpoint.LinearAddress)
 					if err != nil || ctx.Err() != nil || event.Address != endpoint.LinearAddress || !event.HasKnownPosition() || !event.Quality.Valid() || event.ObservedAt.IsZero() {
 						break
 					}
+					if hasEpochs && before.Managed {
+						after := provider.BasicAccessorySynchronization(endpoint.LinearAddress)
+						if after != before || !after.Ready {
+							break
+						}
+						synchronization[endpoint.LinearAddress] = after
+					}
 					positions[endpoint.ID] = event.Position
 				}
 				position, known := model.ResolveTurnoutPosition(definition, positions)
+				for address, observed := range synchronization {
+					if provider.BasicAccessorySynchronization(address) != observed {
+						known = false
+					}
+				}
 				s.mu.Lock()
 				if epoch == s.turnoutEpoch {
 					s.turnoutProbeRunning = false
 					s.turnoutProbeCancel = nil
 					if known && ctx.Err() == nil && s.usableLocked() {
 						s.freshTurnouts[id] = position
+						if s.freshTurnoutSynchronization == nil {
+							s.freshTurnoutSynchronization = map[string]map[int]station.AccessorySynchronization{}
+						}
+						s.freshTurnoutSynchronization[id] = synchronization
 					}
 					s.turnoutRetryAt[id] = time.Now().Add(500 * time.Millisecond)
 				}
@@ -89,4 +115,24 @@ func (s *SignalService) startTurnoutProbeLocked() {
 			return
 		}
 	}
+}
+
+// Cached query rounds are valid only while every queried output keeps its
+// initialization and observation token. This check also runs on final dispatch.
+func (s *SignalService) turnoutObservationCurrentLocked(id string) bool {
+	provider, ok := s.station.(station.AccessorySynchronizationProvider)
+	if !ok {
+		return true
+	}
+	definition, exists := s.turnoutDefinitions[id]
+	if !exists {
+		return false
+	}
+	for _, endpoint := range definition.Endpoints {
+		current := provider.BasicAccessorySynchronization(endpoint.LinearAddress)
+		if current.Managed && (!current.Ready || current.TurnoutID != id || current.EndpointID != endpoint.ID || s.freshTurnoutSynchronization[id][endpoint.LinearAddress] != current) {
+			return false
+		}
+	}
+	return true
 }

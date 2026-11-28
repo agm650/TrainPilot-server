@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
@@ -16,6 +17,38 @@ func validateDCCEXIdentity(identity string) error {
 		return fmt.Errorf("%w: invalid DCC-EX installation identity", ErrConflict)
 	}
 	return nil
+}
+
+// TurnoutCommandDefinitionEqual excludes runtime observations and targets.
+func TurnoutCommandDefinitionEqual(a, b model.Turnout) bool {
+	return a.ID == b.ID && a.Kind == b.Kind && reflect.DeepEqual(a.Endpoints, b.Endpoints) && reflect.DeepEqual(a.Positions, b.Positions)
+}
+
+// PrepareDCCEXTurnoutCommand closes the get-definition/import race before a
+// declared command becomes pending. Subsequent imports cannot remap a pending
+// turnout. The routing lock is acquired once, without a recursive store call.
+func (s *Store) PrepareDCCEXTurnoutCommand(ctx context.Context, expected model.Turnout, position string) error {
+	unlock := s.lockSignalRoutingMutation()
+	defer unlock()
+	current, err := s.GetTurnout(ctx, expected.ID)
+	if err != nil {
+		return err
+	}
+	if !TurnoutCommandDefinitionEqual(current, expected) {
+		return fmt.Errorf("%w: turnout definition changed before command preparation", ErrConflict)
+	}
+	if _, ok := current.Position(position); !ok {
+		return fmt.Errorf("%w: turnout position is no longer declared", ErrConflict)
+	}
+	legacy := position
+	if legacy != "straight" && legacy != "diverging" {
+		legacy = "unknown"
+	}
+	result, err := s.DB.ExecContext(ctx, `UPDATE turnouts SET desired_position=?,pending=1,command_status='pending',desired_state=? WHERE id=?`, position, legacy, expected.ID)
+	if err != nil {
+		return err
+	}
+	return requireAffected(result)
 }
 
 // SyncDCCEXTurnoutBindings reserves stable IDs from one atomic layout snapshot.
@@ -153,7 +186,7 @@ func (s *Store) ConfirmDCCEXTurnoutDeclaration(ctx context.Context, b model.DCCE
 // Import/remapping cancels native I/O before its mutation commits. No SQLite
 // transaction is held while use performs transport operations.
 func (s *Store) WithCurrentDCCEXTurnoutBinding(ctx context.Context, b model.DCCEXTurnoutBinding, use func(context.Context) error) error {
-	return s.WithSignalRoutingSnapshot(ctx, func(lease context.Context, _ SignalRoutingSnapshot) error {
+	return s.WithTurnoutConfiguration(ctx, func(lease context.Context) error {
 		var count int
 		err := s.DB.QueryRowContext(lease, `SELECT COUNT(*) FROM dccex_turnout_bindings b JOIN turnout_endpoints e ON e.turnout_id=b.turnout_id AND e.endpoint_id=b.endpoint_id WHERE b.station_identity=? AND b.turnout_id=? AND b.endpoint_id=? AND b.object_id=? AND b.linear_address=? AND b.revision=? AND b.active=1 AND e.linear_address=b.linear_address`, b.StationIdentity, b.TurnoutID, b.EndpointID, b.ObjectID, b.LinearAddress, b.Revision).Scan(&count)
 		if err != nil {

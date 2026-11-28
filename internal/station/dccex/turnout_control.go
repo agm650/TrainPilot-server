@@ -58,6 +58,7 @@ func (d *Driver) setDeclaredAccessory(ctx context.Context, command station.Acces
 			return fmt.Errorf("%w: DCC-EX MAIN track power must be on", station.ErrOffline)
 		}
 		current.initialized = false
+		current.observationGeneration++
 		d.turnoutBindings[command.Address] = current
 		attempted = true
 		return nil
@@ -76,6 +77,8 @@ func (d *Driver) setDeclaredAccessory(ctx context.Context, command station.Acces
 		return ErrTurnoutBindingStale
 	}
 	current.initialized = true
+	current.position = reply.object.Position
+	current.observationGeneration++
 	d.turnoutBindings[command.Address] = current
 	d.publishDeclaredTurnoutChangeLocked(b.definition.ObjectID, reply.object.Position)
 	return nil
@@ -87,7 +90,12 @@ func (d *Driver) publishDeclaredTurnoutChangeLocked(objectID int, position stati
 	}
 	for address, b := range d.turnoutBindings {
 		if b.definition.ObjectID == objectID && b.verified && b.initialized {
-			d.publishAccessoryState(station.AccessoryStateEvent{Address: address, Position: position, State: station.AccessoryReportKnown, Quality: station.AccessoryReportStation, ObservedAt: time.Now(), Generation: d.feedbackGeneration, PowerGeneration: d.feedbackPowerGeneration, BindingGeneration: d.turnoutBindingGeneration})
+			if b.position != position {
+				b.position = position
+				b.observationGeneration++
+				d.turnoutBindings[address] = b
+			}
+			d.publishAccessoryState(station.AccessoryStateEvent{Address: address, Position: position, State: station.AccessoryReportKnown, Quality: station.AccessoryReportStation, ObservedAt: time.Now(), Generation: d.feedbackGeneration, PowerGeneration: d.feedbackPowerGeneration, BindingGeneration: d.turnoutBindingGeneration, ObservationGeneration: b.observationGeneration})
 			return
 		}
 	}
@@ -99,10 +107,36 @@ func (d *Driver) AccessoryStateEventCurrent(event station.AccessoryStateEvent) b
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if event.InvalidateAll {
+		return !d.closed && event.Generation == d.feedbackGeneration && event.PowerGeneration == d.feedbackPowerGeneration && event.BindingGeneration == d.turnoutBindingGeneration
+	}
 	b, ok := d.turnoutBindings[event.Address]
 	current := ok && !d.closed && event.Generation == d.feedbackGeneration && event.PowerGeneration == d.feedbackPowerGeneration && event.BindingGeneration == d.turnoutBindingGeneration
 	if event.State == station.AccessoryReportUnknown {
 		return current
 	}
-	return current && d.conn != nil && d.firmware == verifiedTurnoutFirmware && d.trackPower == "on" && b.verified && b.initialized
+	return current && d.conn != nil && d.firmware == verifiedTurnoutFirmware && d.trackPower == "on" && b.verified && b.initialized && event.ObservationGeneration == b.observationGeneration
+}
+
+func (d *Driver) BasicAccessorySynchronization(address int) station.AccessorySynchronization {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.turnoutMode != station.AccessoryControlDeclared {
+		return station.AccessorySynchronization{}
+	}
+	b, exists := d.turnoutBindings[address]
+	state := station.AccessorySynchronization{Managed: true, Prepared: exists && b.verified, Generation: d.feedbackGeneration, PowerGeneration: d.feedbackPowerGeneration, BindingGeneration: d.turnoutBindingGeneration, ObservationGeneration: b.observationGeneration}
+	state.TurnoutID, state.EndpointID = b.definition.TurnoutID, b.definition.EndpointID
+	state.Ready = state.Prepared && b.initialized && b.position.Valid() && !d.closed && d.conn != nil && d.health.Health().Connectivity == station.Online && d.firmware == verifiedTurnoutFirmware && d.trackPower == "on"
+	if state.Ready {
+		state.Position = b.position
+	}
+	return state
+}
+
+func (d *Driver) publishTurnoutInvalidationLocked() {
+	if d.turnoutMode != station.AccessoryControlDeclared || len(d.turnoutBindings) == 0 {
+		return
+	}
+	d.publishAccessoryState(station.AccessoryStateEvent{InvalidateAll: true, State: station.AccessoryReportUnknown, Quality: station.AccessoryReportStation, ObservedAt: time.Now(), Generation: d.feedbackGeneration, PowerGeneration: d.feedbackPowerGeneration, BindingGeneration: d.turnoutBindingGeneration})
 }

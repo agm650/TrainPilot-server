@@ -7,6 +7,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,18 +19,26 @@ import (
 // A fixed two-output bank: no physical transport, provisioning or implicit
 // server initialization. Native initialization here is test fixture setup only.
 func newAPIDeclaredDCCEX(t *testing.T) station.CommandStation {
+	driver, _ := newAPIDeclaredDCCEXPeer(t)
+	return driver
+}
+
+func newAPIDeclaredDCCEXPeer(t *testing.T) (*dccex.Driver, func(string)) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
+	accepted := make(chan net.Conn, 1)
+	var writes sync.Mutex
 	go func() {
 		connection, err := listener.Accept()
 		if err != nil {
 			return
 		}
 		defer connection.Close()
+		accepted <- connection
 		positions := map[int]int{20: 0, 21: 0}
 		scanner := bufio.NewScanner(connection)
 		for scanner.Scan() {
@@ -61,7 +70,10 @@ func newAPIDeclaredDCCEX(t *testing.T) station.CommandStation {
 				}
 			}
 			if response != "" {
-				if _, err := connection.Write([]byte(response)); err != nil {
+				writes.Lock()
+				_, err := connection.Write([]byte(response))
+				writes.Unlock()
+				if err != nil {
 					return
 				}
 			}
@@ -99,5 +111,13 @@ func newAPIDeclaredDCCEX(t *testing.T) station.CommandStation {
 			t.Fatal(err)
 		}
 	}
-	return driver
+	connection := <-accepted
+	return driver, func(frame string) {
+		t.Helper()
+		writes.Lock()
+		defer writes.Unlock()
+		if _, err := connection.Write([]byte(frame)); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

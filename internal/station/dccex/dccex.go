@@ -353,11 +353,11 @@ func (d *Driver) connectionLost(c net.Conn, connectionID uint64) {
 		return
 	}
 	d.conn = nil
-	d.invalidateTurnoutsLocked()
 	d.firmware = ""
 	d.trackPower = "unknown"
 	d.health.CommunicationError()
 	d.feedbackGeneration++
+	d.invalidateTurnoutsLocked()
 	startReconnect := !d.closed && !d.reconnecting
 	if startReconnect {
 		d.reconnecting = true
@@ -452,6 +452,16 @@ func (d *Driver) publishAccessoryState(event station.AccessoryStateEvent) {
 	select {
 	case d.accessoryEvents <- event:
 	default:
+		if event.InvalidateAll {
+			select {
+			case <-d.accessoryEvents:
+			default:
+			}
+			select {
+			case d.accessoryEvents <- event:
+			default:
+			}
+		}
 	}
 }
 func splitFrames(data []byte, atEOF bool) (advance int, token []byte, err error) {

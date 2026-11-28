@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/station"
 )
 
 func TestDCCEXBindingsPersistAndRemainLocal(t *testing.T) {
@@ -93,6 +94,94 @@ func TestDCCEXBindingLeaseIsPreemptedByLayoutMutation(t *testing.T) {
 	}
 	if err := s.ConfirmDCCEXTurnoutDeclaration(ctx, bindings[0]); !errors.Is(err, ErrConflict) {
 		t.Fatal("retired definition acquired provenance", err)
+	}
+}
+
+func TestDCCEXConfigurationLeaseSurvivesRuntimeObservation(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.ImportLayout(ctx, model.LayoutDefinition{Turnouts: []model.Turnout{model.NewSimpleTurnout("a", "A", 10, "straight", "")}}, true); err != nil {
+		t.Fatal(err)
+	}
+	bindings, err := s.SyncDCCEXTurnoutBindings(ctx, "bench", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admitted := make(chan context.Context, 1)
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- s.WithCurrentDCCEXTurnoutBinding(ctx, bindings[0], func(lease context.Context) error {
+			admitted <- lease
+			select {
+			case <-release:
+				return nil
+			case <-lease.Done():
+				return lease.Err()
+			}
+		})
+	}()
+	var active context.Context
+	select {
+	case active = <-admitted:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if err := s.SetTurnoutObservation(ctx, "a", "straight", station.AccessoryReportKnown, station.AccessoryReportStation); err != nil {
+		t.Error(err)
+	}
+	if err := active.Err(); err != nil {
+		t.Error("runtime feedback canceled metadata/configuration I/O", err)
+	}
+	if err := s.ValidateLayoutImport(ctx, model.LayoutDefinition{Turnouts: []model.Turnout{model.NewSimpleTurnout("a", "A", 10, "straight", "")}}, true); err != nil {
+		t.Error(err)
+	}
+	if err := active.Err(); err != nil {
+		t.Error("dry-run validation canceled hardware configuration I/O", err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+}
+
+func TestDCCEXConfigurationLeaseWaitHonorsCancellation(t *testing.T) {
+	var s Store
+	release := s.lockTurnoutConfigurationMutation()
+	defer release()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := s.WithTurnoutConfiguration(ctx, func(context.Context) error { t.Fatal("canceled lease was admitted"); return nil }); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
+func TestDCCEXCommandPreparationRejectsDefinitionReplacedAfterRead(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	expected := model.NewSimpleTurnout("a", "A", 10, "straight", "")
+	if err := s.ImportLayout(ctx, model.LayoutDefinition{Turnouts: []model.Turnout{expected}}, true); err != nil {
+		t.Fatal(err)
+	}
+	replacement := model.NewSimpleTurnout("a", "A", 12, "straight", "")
+	if err := s.ImportLayout(ctx, model.LayoutDefinition{Turnouts: []model.Turnout{replacement}}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PrepareDCCEXTurnoutCommand(ctx, expected, "diverging"); !errors.Is(err, ErrConflict) {
+		t.Fatal(err)
+	}
+	current, err := s.GetTurnout(ctx, "a")
+	if err != nil || current.Pending || current.DesiredPosition != "straight" {
+		t.Fatal("obsolete command mutated new definition", current, err)
 	}
 }
 

@@ -83,6 +83,12 @@ func (r *RailwayService) runDeclaredTurnouts(ctx context.Context) {
 				completed = map[int]bool{}
 			}
 			for _, binding := range bindings {
+				if synchronization, ok := r.station.(station.AccessorySynchronizationProvider); ok {
+					state := synchronization.BasicAccessorySynchronization(binding.LinearAddress)
+					if state.Managed && !state.Prepared {
+						delete(completed, binding.ObjectID)
+					}
+				}
 				if completed[binding.ObjectID] {
 					continue
 				}

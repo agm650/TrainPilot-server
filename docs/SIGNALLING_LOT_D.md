@@ -138,7 +138,7 @@ Les lectures ne commandent aucun mouvement d'aiguillage.
 
 Le pilote z21 utilise sa requête d'état basic existante, sans impulsion de
 commutation. Le simulateur fournit la même interface de lecture. Un pilote sans
-lecture d'aiguillage, notamment DCC-EX actuellement, garde les itinéraires avec
+lecture d'aiguillage, notamment DCC-EX en mode brut, garde les itinéraires avec
 aiguillages au STOP (`route_turnout_refresh_unsupported`). Les signaux sans ces
 dépendances gardent leur fonctionnement. La lecture indique l'état de sortie
 connu de la centrale ; elle ne confirme pas physiquement les lames.
@@ -211,3 +211,18 @@ les messages d'erreur ne deviennent jamais des labels Prometheus.
 La matrice et les commandes de répétition sont dans
 [SIGNALLING_SCENARIOS.md](SIGNALLING_SCENARIOS.md). La recette z21 réelle reste
 à répéter dans l'ancien SIG-019. DCC-EX matériel reste reporté à SIG-020.
+## Complément DEX-TURN-006 : reprise DCC-EX déclarée
+
+Le mode brut DCC-EX conserve l'absence de lecture fiable. En mode déclaré,
+chaque sortie doit être préparée et explicitement initialisée dans une continuité
+connue. Une reconnexion ne déplace aucune aiguille et ne lève pas cette exigence.
+Les lectures complètes portent des générations de connexion, d'alimentation,
+de configuration et d'observation ; leurs jetons sont revérifiés avant ouverture.
+Un changement de sortie invalide son itinéraire sans bloquer les itinéraires
+indépendants. Une coupure DCC brève reste invalidante même si le statut global
+est déjà revenu à ON lors du cycle suivant. Les politiques des cantons inconnus,
+la temporisation d'ouverture et la priorité STOP restent inchangées.
+
+La recette physique DCC-EX n'est pas acquise par ces tests logiciels. Voir
+[`DCCEX_DECLARED_TURNOUTS.md`](DCCEX_DECLARED_TURNOUTS.md) pour le périmètre livré
+et les étapes d'initialisation/qualification encore nécessaires.

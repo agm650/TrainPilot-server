@@ -13,13 +13,18 @@ import (
 )
 
 type Store struct {
-	DB             *sqlite.DB
-	metrics        *observability.Metrics
-	routingMu      sync.RWMutex
-	routingLeaseMu sync.Mutex
-	routingWriters int
-	routingLeaseID uint64
-	routingLeases  map[uint64]context.CancelFunc
+	DB                          *sqlite.DB
+	metrics                     *observability.Metrics
+	routingMu                   sync.RWMutex
+	routingLeaseMu              sync.Mutex
+	routingWriters              int
+	routingLeaseID              uint64
+	routingLeases               map[uint64]context.CancelFunc
+	turnoutConfigurationMu      sync.RWMutex
+	turnoutConfigurationLeaseMu sync.Mutex
+	turnoutConfigurationWriters int
+	turnoutConfigurationLeaseID uint64
+	turnoutConfigurationLeases  map[uint64]context.CancelFunc
 }
 
 func Open(path string) (*Store, error) {

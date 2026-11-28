@@ -10,7 +10,7 @@ import (
 )
 
 func (s *Server) getTopology(w http.ResponseWriter, r *http.Request) {
-	turnouts, err := s.store.ListTurnouts(r.Context())
+	turnouts, err := s.railway.Turnouts(r.Context())
 	if err != nil {
 		writeOperationProblem(w, err, "topology_read_failed")
 		return

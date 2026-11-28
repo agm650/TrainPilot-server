@@ -32,9 +32,11 @@ type TurnoutObject struct {
 }
 
 type turnoutBindingState struct {
-	definition  model.DCCEXTurnoutBinding
-	verified    bool
-	initialized bool
+	definition            model.DCCEXTurnoutBinding
+	verified              bool
+	initialized           bool
+	position              station.AccessoryPosition
+	observationGeneration uint64
 }
 
 type turnoutReply struct {
@@ -96,12 +98,14 @@ func (d *Driver) finishTurnoutRequestLocked(reply turnoutReply) {
 }
 
 func (d *Driver) invalidateTurnoutsLocked() {
+	d.turnoutBindingGeneration++
 	d.finishTurnoutRequestLocked(turnoutReply{err: station.ErrOffline})
 	for address, b := range d.turnoutBindings {
 		b.initialized = false
 		b.verified = false
 		d.turnoutBindings[address] = b
 	}
+	d.publishTurnoutInvalidationLocked()
 }
 
 // ListTurnoutObjectIDs reads visible IDs. Hidden objects require targeted reads
@@ -216,16 +220,28 @@ func (d *Driver) QueryBasicAccessory(ctx context.Context, address int) (station.
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	current, exists := d.turnoutBindings[address]
-	if !exists || current.definition != b.definition || d.connectionID != id || d.conn == nil || d.turnoutBindingGeneration != initializationGeneration {
+	if !exists || current.definition != b.definition || d.connectionID != id || d.conn == nil || d.turnoutBindingGeneration != initializationGeneration || current.observationGeneration != b.observationGeneration {
 		return station.AccessoryStateEvent{}, ErrTurnoutBindingStale
 	}
 	if object.Kind != "DCC" || object.LinearAddress != address {
+		current.verified = false
+		current.initialized = false
+		current.observationGeneration++
+		d.turnoutBindings[address] = current
+		d.publishAccessoryState(station.AccessoryStateEvent{Address: address, State: station.AccessoryReportUnknown, Quality: station.AccessoryReportStation, ObservedAt: time.Now(), Generation: d.feedbackGeneration, PowerGeneration: d.feedbackPowerGeneration, BindingGeneration: d.turnoutBindingGeneration, ObservationGeneration: current.observationGeneration})
 		return station.AccessoryStateEvent{}, ErrTurnoutBindingStale
 	}
 	event := station.AccessoryStateEvent{Address: address, State: station.AccessoryReportUnknown, Quality: station.AccessoryReportStation, ObservedAt: time.Now()}
 	event.Generation, event.PowerGeneration, event.BindingGeneration = d.feedbackGeneration, d.feedbackPowerGeneration, d.turnoutBindingGeneration
 	if current.verified && current.initialized {
+		if current.position != object.Position {
+			current.position = object.Position
+			current.observationGeneration++
+			d.turnoutBindings[address] = current
+		}
 		event.State, event.Position = station.AccessoryReportKnown, object.Position
+		event.ObservationGeneration = current.observationGeneration
+		d.publishDeclaredTurnoutChangeLocked(current.definition.ObjectID, object.Position)
 	}
 	return event, nil
 }

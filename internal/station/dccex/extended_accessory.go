@@ -107,6 +107,9 @@ func (d *Driver) handleControlFrame(frame string, connectionID uint64) bool {
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		if !d.closed && d.conn != nil && d.connectionID == connectionID {
+			if d.turnoutMode == station.AccessoryControlDeclared && d.firmware != "" {
+				d.invalidateTurnoutsLocked()
+			}
 			d.firmware = fields[0]
 		}
 		return true
@@ -150,6 +153,7 @@ func (d *Driver) handleControlFrame(frame string, connectionID uint64) bool {
 			binding.initialized = false
 			d.turnoutBindings[address] = binding
 		}
+		d.publishTurnoutInvalidationLocked()
 	}
 	d.trackPower = power
 	d.mu.Unlock()

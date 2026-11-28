@@ -18,6 +18,17 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- DEX-TURN-006: route turnout query caches now retain per-output connection,
+  power, binding and observation tokens. Complete compound rounds and final
+  opening checks reject changed or uninitialized outputs while independent
+  routes remain usable. Declared DCC-EX disconnects, power interruptions and
+  repeated identity frames invalidate readiness; full report queues retain the
+  invalidation boundary. REST, topology and WebSocket snapshots project current
+  usable station observations instead of reviving stored positions. Unknown
+  notifications invalidate runtime caches and pending commands. Sensor refresh
+  on an existing TCP stream no longer repeats discovery or resets initialization.
+  Existing occupancy policies, opening stability and safety priority are retained.
+
 - DEX-TURN-005: prepared DCC-EX turnout objects now use native `<T id state>`
   commands with targeted definition/state readback. A write, missing reply or
   refused same-target command never confirms state. Declared outputs require

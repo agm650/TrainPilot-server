@@ -18,15 +18,16 @@ import (
 const testReconnectInterval = 10 * time.Millisecond
 
 type fakeTCPServer struct {
-	t           *testing.T
-	mu          sync.Mutex
-	address     string
-	listener    net.Listener
-	connections map[net.Conn]struct{}
-	commands    []string
-	accepts     int
-	onCommand   func(net.Conn, string)
-	wg          sync.WaitGroup
+	t                 *testing.T
+	mu                sync.Mutex
+	address           string
+	listener          net.Listener
+	connections       map[net.Conn]struct{}
+	commands          []string
+	accepts           int
+	onCommand         func(net.Conn, string)
+	discoveryRequests int
+	wg                sync.WaitGroup
 }
 
 func newFakeTCPServer(t *testing.T) *fakeTCPServer {
@@ -120,6 +121,8 @@ func (s *fakeTCPServer) readCommands(connection net.Conn) {
 		s.mu.Lock()
 		if command != "<s>" {
 			s.commands = append(s.commands, command)
+		} else {
+			s.discoveryRequests++
 		}
 		handler := s.onCommand
 		s.mu.Unlock()
