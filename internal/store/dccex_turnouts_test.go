@@ -1,0 +1,144 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/agm650/TrainPilot-server/internal/model"
+)
+
+func TestDCCEXBindingsPersistAndRemainLocal(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "bindings.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SeedDemo(ctx); err != nil {
+		t.Fatal(err)
+	}
+	bindings, err := s.SyncDCCEXTurnoutBindings(ctx, "bench-a", []int{1, 2})
+	if err != nil || len(bindings) != 1 {
+		t.Fatal(bindings, err)
+	}
+	b := bindings[0]
+	if b.ObjectID != 3 || b.CreatedAddress != 0 || b.Revision != 1 || !b.Active {
+		t.Fatal(b)
+	}
+	if err := s.ConfirmDCCEXTurnoutDeclaration(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	b.CreatedAddress = b.LinearAddress
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	again, err := s.SyncDCCEXTurnoutBindings(ctx, "bench-a", []int{1, 2, 3})
+	if err != nil || !reflect.DeepEqual(again, []model.DCCEXTurnoutBinding{b}) {
+		t.Fatal(again, err)
+	}
+	other, err := s.SyncDCCEXTurnoutBindings(ctx, "bench-b", []int{1, 2, 3})
+	if err != nil || len(other) != 1 || other[0].ObjectID != 4 || other[0].CreatedAddress != 0 {
+		t.Fatal(other, err)
+	}
+	turnout, err := s.GetTurnout(ctx, b.TurnoutID)
+	if err != nil || turnout.ReportedPosition != "straight" {
+		t.Fatal(turnout, err)
+	}
+}
+
+func TestDCCEXBindingRevisionsRetirementAndStaleConfirmation(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	layout := model.LayoutDefinition{Turnouts: []model.Turnout{model.NewSimpleTurnout("a", "A", 10, "straight", ""), model.NewSimpleTurnout("b", "B", 11, "straight", "")}}
+	if err := s.ImportLayout(ctx, layout, true); err != nil {
+		t.Fatal(err)
+	}
+	first, err := s.SyncDCCEXTurnoutBindings(ctx, "bench", nil)
+	if err != nil || len(first) != 2 {
+		t.Fatal(first, err)
+	}
+	if err := s.ConfirmDCCEXTurnoutDeclaration(ctx, first[0]); err != nil {
+		t.Fatal(err)
+	}
+	// A layout replacement changes the desired binding, not local ownership.
+	layout.Turnouts[0] = model.NewSimpleTurnout("a", "A", 12, "straight", "")
+	layout.Turnouts = layout.Turnouts[:1]
+	if err := s.ImportLayout(ctx, layout, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ConfirmDCCEXTurnoutDeclaration(ctx, first[0]); !errors.Is(err, ErrConflict) {
+		t.Fatal("stale definition accepted", err)
+	}
+	second, err := s.SyncDCCEXTurnoutBindings(ctx, "bench", nil)
+	if err != nil || len(second) != 1 || second[0].ObjectID != first[0].ObjectID || second[0].Revision != 2 || second[0].CreatedAddress != 10 || second[0].LinearAddress != 12 {
+		t.Fatal(second, err)
+	}
+	if err := s.ConfirmDCCEXTurnoutDeclaration(ctx, first[0]); !errors.Is(err, ErrConflict) {
+		t.Fatal("stale revision accepted", err)
+	}
+	all, err := s.ListDCCEXTurnoutBindings(ctx, "bench")
+	if err != nil || len(all) != 2 || all[1].Active {
+		t.Fatal(all, err)
+	}
+	layout.Turnouts = append(layout.Turnouts, model.NewSimpleTurnout("c", "C", 13, "straight", ""))
+	if err := s.ImportLayout(ctx, layout, true); err != nil {
+		t.Fatal(err)
+	}
+	third, err := s.SyncDCCEXTurnoutBindings(ctx, "bench", nil)
+	if err != nil || len(third) != 2 || third[1].ObjectID <= first[1].ObjectID {
+		t.Fatal("retired ID reused", third, err)
+	}
+}
+
+func TestDCCEXBindingAllocationRollbackAndNoObservation(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.ImportLayout(ctx, model.LayoutDefinition{Turnouts: []model.Turnout{model.NewSimpleTurnout("a", "A", 1, "straight", ""), model.NewSimpleTurnout("b", "B", 2, "straight", "")}}, true); err != nil {
+		t.Fatal(err)
+	}
+	reserved := make([]int, 0, model.MaxDCCEXTurnoutObjectID-1)
+	for id := 2; id <= model.MaxDCCEXTurnoutObjectID; id++ {
+		reserved = append(reserved, id)
+	}
+	if _, err := s.SyncDCCEXTurnoutBindings(ctx, "bench", reserved); !errors.Is(err, ErrConflict) {
+		t.Fatal(err)
+	}
+	all, err := s.ListDCCEXTurnoutBindings(ctx, "bench")
+	if err != nil || len(all) != 0 {
+		t.Fatal("partial allocation committed", all, err)
+	}
+	for _, identity := range []string{"", " bad"} {
+		if _, err := s.SyncDCCEXTurnoutBindings(ctx, identity, nil); !errors.Is(err, ErrConflict) {
+			t.Fatal(identity, err)
+		}
+	}
+	bindings, err := s.SyncDCCEXTurnoutBindings(ctx, "bench", nil)
+	if err != nil || len(bindings) != 2 {
+		t.Fatal(bindings, err)
+	}
+	for _, b := range bindings {
+		turnout, err := s.GetTurnout(ctx, b.TurnoutID)
+		if err != nil || turnout.ReportedPosition != "" || b.CreatedAddress != 0 {
+			t.Fatal("allocation fabricated state/ownership", turnout, b, err)
+		}
+	}
+}

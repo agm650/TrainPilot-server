@@ -166,3 +166,11 @@ jamais exportées dans le layout. `sequence` est locale au journal du signal ;
 `eventSequence` référence l'événement public associé lorsqu'il existe.
 Le contrat Events reste **1.19.0** ; aucun type d'événement public n'est ajouté.
 Le format des archives layout reste **11**, avec import des formats **1..10**.
+
+## DEX-TURN-002: local DCC-EX associations
+
+The declared-turnout associations are deployment-local SQLite metadata, not
+part of the public turnout definition or layout archive. Layout import/export
+does not transfer object ownership. Existing HTTP, event and archive versions
+are unchanged by 002. Old clients cannot erase these associations by omitting
+fields. New installations must allocate/check their own central bindings.

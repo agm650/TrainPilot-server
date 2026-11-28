@@ -18,6 +18,15 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- DEX-TURN-002: deployment-local SQLite associations between turnout endpoints
+  and DCC-EX objects, with stable IDs, inventory-aware reservations, revisions,
+  retained retired IDs and explicit creation provenance. Declared mode requires
+  `station.dccexTurnoutIdentity`; changing central installations requires a new
+  identity. Layout archives preserve local associations on reimport but never
+  export ownership to another installation. Existing public schemas and archive
+  versions remain unchanged. Allocation performs no hardware I/O and establishes
+  neither a fresh observation nor initialized state.
+
 - DEX-TURN-001: opt-in `station.dccexTurnoutMode` (`raw` by default, or
   `declared`), with configuration validation and fail-closed driver wiring.
   Declared binary control remains unavailable until object preparation is

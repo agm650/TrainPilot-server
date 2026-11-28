@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/station"
@@ -33,15 +34,16 @@ type Config struct {
 		JournalMode string `json:"journalMode"`
 	} `json:"database"`
 	Station struct {
-		Driver             string                       `json:"driver"`
-		Address            string                       `json:"address"`
-		Port               int                          `json:"port"`
-		Transport          string                       `json:"transport"`
-		OfflineAfter       time.Duration                `json:"-"`
-		OfflineAfterText   string                       `json:"offlineAfter"`
-		AccessoryPulse     time.Duration                `json:"-"`
-		AccessoryPulseText string                       `json:"accessoryPulse"`
-		DCCEXTurnoutMode   station.AccessoryControlMode `json:"dccexTurnoutMode"`
+		Driver               string                       `json:"driver"`
+		Address              string                       `json:"address"`
+		Port                 int                          `json:"port"`
+		Transport            string                       `json:"transport"`
+		OfflineAfter         time.Duration                `json:"-"`
+		OfflineAfterText     string                       `json:"offlineAfter"`
+		AccessoryPulse       time.Duration                `json:"-"`
+		AccessoryPulseText   string                       `json:"accessoryPulse"`
+		DCCEXTurnoutMode     station.AccessoryControlMode `json:"dccexTurnoutMode"`
+		DCCEXTurnoutIdentity string                       `json:"dccexTurnoutIdentity"`
 	} `json:"station"`
 	Security struct {
 		AccessTokenTTL      time.Duration `json:"-"`
@@ -117,6 +119,10 @@ func Load(path string) (Config, error) {
 	}
 	if c.Station.DCCEXTurnoutMode == station.AccessoryControlDeclared && c.Station.Driver != "dccex" {
 		return c, errors.New("station.dccexTurnoutMode declared requires station.driver dccex")
+	}
+	identity := c.Station.DCCEXTurnoutIdentity
+	if identity != strings.TrimSpace(identity) || len(identity) > 128 || strings.ContainsAny(identity, "\r\n\x00") || (c.Station.DCCEXTurnoutMode == station.AccessoryControlDeclared && identity == "") {
+		return c, errors.New("station.dccexTurnoutIdentity must be a non-empty stable installation identifier of at most 128 bytes in declared mode, without surrounding whitespace or control separators")
 	}
 	parse := func(text string, target *time.Duration) error {
 		if text == "" {

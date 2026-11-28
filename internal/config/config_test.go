@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -310,7 +311,7 @@ func TestDCCEXTurnoutMode(t *testing.T) {
 		{`{}`, "raw", true},
 		{`{"station":{"driver":"dccex"}}`, "raw", true},
 		{`{"station":{"driver":"dccex","dccexTurnoutMode":"raw"}}`, "raw", true},
-		{`{"station":{"driver":"dccex","dccexTurnoutMode":"declared"}}`, "declared", true},
+		{`{"station":{"driver":"dccex","dccexTurnoutMode":"declared","dccexTurnoutIdentity":"bench-1"}}`, "declared", true},
 		{`{"station":{"dccexTurnoutMode":"declared"}}`, "", false},
 		{`{"station":{"driver":"z21","dccexTurnoutMode":"declared"}}`, "", false},
 		{`{"station":{"driver":"dccex","dccexTurnoutMode":""}}`, "", false},
@@ -328,6 +329,18 @@ func TestDCCEXTurnoutMode(t *testing.T) {
 				t.Fatalf("mode=%s err=%v", cfg.Station.DCCEXTurnoutMode, err)
 			}
 		})
+	}
+}
+
+func TestDCCEXTurnoutIdentityRequiredAndValidated(t *testing.T) {
+	for _, identity := range []string{"", " bench", "bench ", strings.Repeat("a", 129), "bench\nother"} {
+		body, err := json.Marshal(map[string]any{"station": map[string]string{"driver": "dccex", "dccexTurnoutMode": "declared", "dccexTurnoutIdentity": identity}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(writeConfig(t, string(body))); err == nil || !strings.Contains(err.Error(), "dccexTurnoutIdentity") {
+			t.Fatalf("identity %q accepted: %v", identity, err)
+		}
 	}
 }
 

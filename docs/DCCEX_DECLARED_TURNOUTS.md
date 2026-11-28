@@ -2,8 +2,9 @@
 
 ## Status and configuration
 
-DEX-TURN-001 adds configuration and architecture. Object persistence, native
-readback, provisioning and commands are separate implementation steps. Declared
+DEX-TURN-001 adds configuration and architecture; DEX-TURN-002 adds local
+association persistence. Native readback, provisioning and commands remain
+separate implementation steps. Declared
 mode currently rejects basic accessory commands and does not advertise binary
 control. It never falls back to raw packets. No hardware qualification is claimed.
 
@@ -18,6 +19,7 @@ mode at startup, not during an active operation. Example station fragment:
     "driver": "dccex",
     "address": "127.0.0.1",
     "port": 2560,
+    "dccexTurnoutIdentity": "bench-main-2026",
     "dccexTurnoutMode": "declared"
   }
 }
@@ -86,6 +88,36 @@ Readiness is per output; an interface's presence does not establish that its
 current mode can query that output. Raw-mode querying must return unsupported.
 
 ## Preparation lifecycle
+
+### Deployment-local associations (002)
+
+`station.dccexTurnoutIdentity` is required in declared mode. It is an operator
+chosen installation identifier, up to 128 bytes, with no surrounding whitespace,
+NUL or line breaks. It has no unit or automatic default. It does not identify the
+physical hardware cryptographically. Keep it stable across server restarts;
+choose a new value when replacing the central. Do not copy another installation's
+SQLite database or identity to transfer ownership. Firmware cannot identify a
+replacement at the same network address; strict initialization remains required.
+
+The `dccex_turnout_bindings` table stores this namespace, logical turnout ID,
+endpoint ID, central object ID, desired linear address, revision, locally created
+address and active flag. It stores no observed position or initialized flag.
+Allocation skips inventory IDs and all local reservations, including retired
+objects. It reserves positive IDs deterministically, without hardware I/O.
+
+Replacing/importing a layout preserves local associations for stable endpoint
+IDs. Remapping increments the binding revision and preserves the old created
+address for later ownership checks. Removed endpoints retain retired records;
+their IDs are not recycled. Cleanup is a separate targeted operation. Confirmation
+checks that the endpoint still has the expected address and revision.
+
+Associations and creation provenance are intentionally excluded from network
+archives and public turnout schemas. A network archive remains portable and
+never authorizes overwriting foreign central objects. An import into a new
+installation starts with no ownership. Existing clients and archive versions
+therefore need no migration or new API fields for 002. Runtime diagnostics are
+reserved for 008. Inventory/definition checks before hardware writes belong to
+003/004, not to the persistence layer.
 
 | Internal state | Meaning |
 | --- | --- |

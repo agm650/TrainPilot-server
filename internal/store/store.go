@@ -173,6 +173,21 @@ func (s *Store) Migrate(ctx context.Context) error {
 			UNIQUE(turnout_id, ordinal)
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_turnout_endpoints_address ON turnout_endpoints(linear_address, turnout_id)`,
+		// No foreign key to endpoints: retired associations must reserve their IDs
+		// and retain provenance when a layout is replaced or an endpoint removed.
+		`CREATE TABLE IF NOT EXISTS dccex_turnout_bindings (
+			station_identity TEXT NOT NULL,
+			turnout_id TEXT NOT NULL,
+			endpoint_id TEXT NOT NULL,
+			object_id INTEGER NOT NULL CHECK(object_id BETWEEN 1 AND 32767),
+			linear_address INTEGER NOT NULL CHECK(linear_address BETWEEN 1 AND 2040),
+			revision INTEGER NOT NULL CHECK(revision >= 1),
+			created_address INTEGER NOT NULL DEFAULT 0 CHECK(created_address BETWEEN 0 AND 2040),
+			active INTEGER NOT NULL CHECK(active IN (0,1)),
+			PRIMARY KEY(station_identity, turnout_id, endpoint_id),
+			UNIQUE(station_identity, object_id)
+		)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_dccex_active_address ON dccex_turnout_bindings(station_identity,linear_address) WHERE active=1`,
 		`CREATE TABLE IF NOT EXISTS turnout_positions (
 			turnout_id TEXT NOT NULL REFERENCES turnouts(id) ON DELETE CASCADE,
 			position_id TEXT NOT NULL,
