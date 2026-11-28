@@ -174,3 +174,11 @@ part of the public turnout definition or layout archive. Layout import/export
 does not transfer object ownership. Existing HTTP, event and archive versions
 are unchanged by 002. Old clients cannot erase these associations by omitting
 fields. New installations must allocate/check their own central bindings.
+
+## DEX-TURN-005
+
+HTTP **1.25.0** ajoute le code de conflit HTTP 409
+`turnout_initialization_required` pour une commande ordinaire d'aiguille DCC-EX
+déclarée non initialisée. Les commandes brutes restent compatibles. L'action
+d'initialisation publique est une étape distincte (007), encore indisponible.
+Les contrats Events **1.19.0** et archives layout **11** ne changent pas.

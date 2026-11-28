@@ -51,6 +51,7 @@ type turnoutRequest struct {
 	refused           bool
 	requireAcceptance bool
 	accepted          bool
+	rejectRefusal     bool
 }
 
 var _ station.BasicAccessoryStateQuerier = (*Driver)(nil)
@@ -83,6 +84,7 @@ func (d *Driver) SetTurnoutBindings(bindings []model.DCCEXTurnoutBinding) error 
 	defer d.mu.Unlock()
 	d.finishTurnoutRequestLocked(turnoutReply{err: ErrTurnoutBindingStale})
 	d.turnoutBindings = states
+	d.turnoutBindingGeneration++
 	return nil
 }
 
@@ -121,6 +123,10 @@ func (d *Driver) ReadTurnoutObject(ctx context.Context, id int) (TurnoutObject, 
 }
 
 func (d *Driver) queryTurnout(parent context.Context, id int, command string) turnoutReply {
+	return d.queryTurnoutWithCheck(parent, id, command, nil)
+}
+
+func (d *Driver) queryTurnoutWithCheck(parent context.Context, id int, command string, check func() error) turnoutReply {
 	ctx, cancel := context.WithTimeout(parent, defaultDialTimeout)
 	defer cancel()
 	select {
@@ -130,6 +136,11 @@ func (d *Driver) queryTurnout(parent context.Context, id int, command string) tu
 		return turnoutReply{err: ctx.Err()}
 	case <-d.runCtx.Done():
 		return turnoutReply{err: station.ErrOffline}
+	}
+	if check != nil {
+		if err := check(); err != nil {
+			return turnoutReply{err: err}
+		}
 	}
 	d.mu.Lock()
 	if d.turnoutMode != station.AccessoryControlDeclared || d.firmware != verifiedTurnoutFirmware {
@@ -141,7 +152,9 @@ func (d *Driver) queryTurnout(parent context.Context, id int, command string) tu
 		d.mu.Unlock()
 		return turnoutReply{err: station.ErrOffline}
 	}
-	pending := &turnoutRequest{id: id, connectionID: connectionID, done: make(chan turnoutReply, 1), requireAcceptance: strings.Contains(command, " DCC ")}
+	first := strings.Fields(strings.Trim(strings.SplitN(command, "\n", 2)[0], "<>"))
+	mutating := len(first) >= 3 && first[0] == "T" && first[2] != "X"
+	pending := &turnoutRequest{id: id, connectionID: connectionID, done: make(chan turnoutReply, 1), requireAcceptance: strings.Contains(command, " DCC "), rejectRefusal: mutating}
 	d.turnoutRequest = pending
 	d.mu.Unlock()
 	if err := d.sendOnConnection(ctx, command, c, connectionID); err != nil {
@@ -155,14 +168,14 @@ func (d *Driver) queryTurnout(parent context.Context, id int, command string) tu
 			return turnoutReply{err: ctx.Err()}
 		}
 		d.mu.Lock()
-		current := d.conn == c && d.connectionID == connectionID && !d.closed
+		current := d.conn == c && d.connectionID == connectionID && !d.closed && d.firmware == verifiedTurnoutFirmware
 		d.mu.Unlock()
 		if !current {
 			return turnoutReply{err: station.ErrOffline}
 		}
-		// Any unsuccessful/ambiguous round retires the stream, so late frames
-		// cannot satisfy another round. Confirmed absence is a complete round.
-		if reply.err != nil && !errors.Is(reply.err, ErrTurnoutObjectMissing) {
+		// Retire undrained or obsolete rounds so late frames cannot satisfy
+		// another round. Targeted absence/refusal has a complete terminal fence.
+		if reply.err != nil && !errors.Is(reply.err, ErrTurnoutObjectMissing) && !(id >= 0 && errors.Is(reply.err, ErrTurnoutQueryRefused)) {
 			d.connectionLost(c, connectionID)
 		}
 		return reply
@@ -191,6 +204,7 @@ func (d *Driver) QueryBasicAccessory(ctx context.Context, address int) (station.
 	d.mu.Lock()
 	b, ok := d.turnoutBindings[address]
 	id := d.connectionID
+	initializationGeneration := d.turnoutBindingGeneration
 	d.mu.Unlock()
 	if !ok {
 		return station.AccessoryStateEvent{}, fmt.Errorf("%w: address has no declared binding", station.ErrUnsupported)
@@ -202,13 +216,14 @@ func (d *Driver) QueryBasicAccessory(ctx context.Context, address int) (station.
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	current, exists := d.turnoutBindings[address]
-	if !exists || current.definition != b.definition || d.connectionID != id || d.conn == nil {
+	if !exists || current.definition != b.definition || d.connectionID != id || d.conn == nil || d.turnoutBindingGeneration != initializationGeneration {
 		return station.AccessoryStateEvent{}, ErrTurnoutBindingStale
 	}
 	if object.Kind != "DCC" || object.LinearAddress != address {
 		return station.AccessoryStateEvent{}, ErrTurnoutBindingStale
 	}
 	event := station.AccessoryStateEvent{Address: address, State: station.AccessoryReportUnknown, Quality: station.AccessoryReportStation, ObservedAt: time.Now()}
+	event.Generation, event.PowerGeneration, event.BindingGeneration = d.feedbackGeneration, d.feedbackPowerGeneration, d.turnoutBindingGeneration
 	if current.verified && current.initialized {
 		event.State, event.Position = station.AccessoryReportKnown, object.Position
 	}
@@ -262,6 +277,13 @@ func (d *Driver) handleTurnoutFrame(frame string, connectionID uint64) bool {
 		return true
 	}
 	pending := d.turnoutRequest
+	if id, position, ok := parseTurnoutChange(frame); ok {
+		d.publishDeclaredTurnoutChangeLocked(id, position)
+		if pending != nil && pending.connectionID == connectionID && pending.object != nil && id == pending.id {
+			pending.object.Position = position
+		}
+		return true
+	}
 	if pending == nil || pending.connectionID != connectionID {
 		return true
 	}
@@ -278,12 +300,6 @@ func (d *Driver) handleTurnoutFrame(frame string, connectionID uint64) bool {
 		return true
 	}
 	if strings.HasPrefix(frame, "<H") {
-		if id, position, ok := parseTurnoutChange(frame); ok {
-			if pending.object != nil && id == pending.id {
-				pending.object.Position = position
-			}
-			return true
-		}
 		if object, ok := parseTurnoutDefinition(frame); ok && object.ID == pending.id {
 			if pending.object != nil && (pending.object.Kind != object.Kind || pending.object.LinearAddress != object.LinearAddress) {
 				d.finishTurnoutRequestLocked(turnoutReply{err: ErrTurnoutProtocol})
@@ -318,6 +334,10 @@ func (d *Driver) handleTurnoutFrame(frame string, connectionID uint64) bool {
 	}
 	if fields[1] != "X" && fields[1] != "C" && fields[1] != "T" {
 		d.finishTurnoutRequestLocked(turnoutReply{err: ErrTurnoutProtocol})
+		return true
+	}
+	if pending.rejectRefusal && pending.refused {
+		d.finishTurnoutRequestLocked(turnoutReply{err: ErrTurnoutQueryRefused})
 		return true
 	}
 	if pending.object == nil {

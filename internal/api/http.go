@@ -128,6 +128,9 @@ func writeTurnoutProblem(w http.ResponseWriter, err error) {
 	code := "turnout_transition_failed"
 	detail := err.Error()
 	switch {
+	case errors.Is(err, station.ErrAccessoryInitializationRequired):
+		code = "turnout_initialization_required"
+		detail = "turnout requires explicit initialization before normal control"
 	case errors.Is(err, store.ErrNotFound):
 		code = "turnout_not_found"
 		detail = "turnout not found"
@@ -227,6 +230,8 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 }
 func statusFor(err error) int {
 	switch {
+	case errors.Is(err, station.ErrAccessoryInitializationRequired):
+		return http.StatusConflict
 	case errors.Is(err, service.ErrSignalUnavailable):
 		return http.StatusServiceUnavailable
 	case errors.Is(err, service.ErrSignalUnsafe), errors.Is(err, service.ErrSignalBusy), errors.Is(err, service.ErrSignalMode), errors.Is(err, service.ErrSignalAutomaticUnavailable):

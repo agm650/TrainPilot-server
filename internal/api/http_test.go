@@ -105,6 +105,7 @@ func TestTurnoutProblemsUseStableCodes(t *testing.T) {
 		{service.ErrTurnoutConfirmationTimeout, http.StatusConflict, "turnout_confirmation_timeout"},
 		{station.ErrOffline, http.StatusServiceUnavailable, "station_offline"},
 		{station.ErrUnsupported, http.StatusConflict, "station_unsupported"},
+		{station.ErrAccessoryInitializationRequired, http.StatusConflict, "turnout_initialization_required"},
 	} {
 		recorder := httptest.NewRecorder()
 		writeTurnoutProblem(recorder, tc.err)

@@ -23,31 +23,32 @@ const (
 type dialFunc func(context.Context, string) (net.Conn, error)
 
 type Driver struct {
-	address                 string
-	turnoutMode             station.AccessoryControlMode
-	turnoutQueryGate        chan struct{}
-	turnoutRequest          *turnoutRequest
-	turnoutBindings         map[int]turnoutBindingState
-	mu                      sync.Mutex
-	writeMu                 sync.Mutex
-	conn                    net.Conn
-	connectionID            uint64
-	feedbackGeneration      uint64
-	feedbackPowerGeneration uint64
-	firmware                string
-	trackPower              string
-	reconnecting            bool
-	closed                  bool
-	dial                    dialFunc
-	reconnectInterval       time.Duration
-	feedback                chan station.FeedbackEvent
-	accessoryEvents         chan station.AccessoryStateEvent
-	statusEvents            chan station.Status
-	health                  station.HealthTracker
-	runCtx                  context.Context
-	cancel                  context.CancelFunc
-	closeOnce               sync.Once
-	wg                      sync.WaitGroup
+	address                  string
+	turnoutMode              station.AccessoryControlMode
+	turnoutQueryGate         chan struct{}
+	turnoutRequest           *turnoutRequest
+	turnoutBindings          map[int]turnoutBindingState
+	turnoutBindingGeneration uint64
+	mu                       sync.Mutex
+	writeMu                  sync.Mutex
+	conn                     net.Conn
+	connectionID             uint64
+	feedbackGeneration       uint64
+	feedbackPowerGeneration  uint64
+	firmware                 string
+	trackPower               string
+	reconnecting             bool
+	closed                   bool
+	dial                     dialFunc
+	reconnectInterval        time.Duration
+	feedback                 chan station.FeedbackEvent
+	accessoryEvents          chan station.AccessoryStateEvent
+	statusEvents             chan station.Status
+	health                   station.HealthTracker
+	runCtx                   context.Context
+	cancel                   context.CancelFunc
+	closeOnce                sync.Once
+	wg                       sync.WaitGroup
 }
 
 var _ station.HealthProvider = (*Driver)(nil)
@@ -149,8 +150,9 @@ func (d *Driver) Health() station.Health { return d.health.Health() }
 func (d *Driver) Capabilities() station.Capabilities {
 	d.mu.Lock()
 	supported := d.firmware == verifiedExtendedFirmware
+	binarySupported := d.turnoutMode == station.AccessoryControlRaw || d.firmware == verifiedTurnoutFirmware
 	d.mu.Unlock()
-	caps := station.Capabilities{Driver: "dccex", TrackPower: true, LocomotiveControl: true, Functions: 69, MaxFunctionNumber: 68, AccessoryControl: d.turnoutMode == station.AccessoryControlRaw, Feedback: true, ExtendedAccessoryControl: supported}
+	caps := station.Capabilities{Driver: "dccex", TrackPower: true, LocomotiveControl: true, Functions: 69, MaxFunctionNumber: 68, AccessoryControl: binarySupported, Feedback: true, ExtendedAccessoryControl: supported}
 	if supported {
 		limits := station.PortableExtendedAccessoryLimits()
 		limits.MaxAspect = 31
@@ -261,7 +263,7 @@ func (d *Driver) SetBasicAccessory(ctx context.Context, command station.Accessor
 		return err
 	}
 	if d.turnoutMode == station.AccessoryControlDeclared {
-		return fmt.Errorf("%w: DCC-EX declared turnouts are not prepared", station.ErrUnsupported)
+		return d.setDeclaredAccessory(ctx, command, false)
 	}
 	activate := 0
 	if command.Position == station.AccessoryPosition2 {

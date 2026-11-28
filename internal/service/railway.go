@@ -454,6 +454,9 @@ func (r *RailwayService) observeStationCommand(operation string, command func() 
 }
 
 func (r *RailwayService) handleAccessoryStateEvent(ctx context.Context, event station.AccessoryStateEvent) {
+	if validator, ok := r.station.(station.AccessoryStateValidator); ok && !validator.AccessoryStateEventCurrent(event) {
+		return
+	}
 	started := time.Now()
 	if !event.ObservedAt.IsZero() {
 		if delivery := started.Sub(event.ObservedAt); delivery >= 0 {
@@ -468,6 +471,9 @@ func (r *RailwayService) handleAccessoryStateEvent(ctx context.Context, event st
 		return
 	}
 	for _, turnout := range turnouts {
+		if validator, ok := r.station.(station.AccessoryStateValidator); ok && !validator.AccessoryStateEventCurrent(event) {
+			return
+		}
 		for _, endpoint := range turnout.Endpoints {
 			if endpoint.LinearAddress != event.Address {
 				continue

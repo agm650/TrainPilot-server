@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: DCC Control Server API
-  version: 1.24.0
+  version: 1.25.0
   description: >-
     Contract for native DCC clients. User administration is deliberately absent
     from this public API and is available only over the local administration socket.
@@ -878,9 +878,11 @@ paths:
               schema: { $ref: '#/components/schemas/Problem' }
         '409':
           description: >-
-            Turnout busy, transition or confirmation failure, or unsupported
+            Turnout requires explicit initialization, is busy, has a transition
+            or confirmation failure, or uses an unsupported
             station (`turnout_busy`, `turnout_transition_failed`,
-            `turnout_confirmation_timeout`, `station_unsupported`).
+            `turnout_confirmation_timeout`, `station_unsupported`,
+            `turnout_initialization_required`).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }

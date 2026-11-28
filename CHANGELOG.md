@@ -18,6 +18,16 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- DEX-TURN-005: prepared DCC-EX turnout objects now use native `<T id state>`
+  commands with targeted definition/state readback. A write, missing reply or
+  refused same-target command never confirms state. Declared outputs require
+  explicit initialization and current MAIN power; native initialization is a
+  separate driver operation pending its guarded public action in 007. Initialized
+  external state changes have `station` quality and carry internal epoch fences.
+  Power loss invalidates initialization. REST/WebSocket compound-turnout tests
+  cover declared mode alongside raw DCC-EX and z21. HTTP advances to 1.25.0 with
+  the `turnout_initialization_required` conflict; event/archive versions remain unchanged.
+
 - DEX-TURN-004: declared-mode startup/reconnect/layout reconciliation now runs
   independently of safety command dispatch. It reserves stable object IDs,
   preserves conforming owned objects, creates missing DCC definitions and only

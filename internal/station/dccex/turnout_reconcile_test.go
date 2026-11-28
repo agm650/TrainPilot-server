@@ -12,12 +12,15 @@ import (
 	"testing"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/station"
 )
 
 type turnoutBank struct {
 	mu             sync.Mutex
 	objects        map[int]TurnoutObject
 	refuseCreation bool
+	refuseControl  bool
+	refuseObject   int
 }
 
 func installTurnoutBank(s *fakeTCPServer, objects map[int]TurnoutObject) *turnoutBank {
@@ -62,11 +65,32 @@ func (b *turnoutBank) respond(c net.Conn, command string) {
 		if !exists {
 			write(fmt.Sprintf("<jT %d X>", id))
 		} else {
-			write(fmt.Sprintf("<jT %d T \"bank\">", id))
+			state := "T"
+			if object.Position == "position1" {
+				state = "C"
+			}
+			write(fmt.Sprintf("<jT %d %s \"bank\">", id, state))
 		}
 		return
 	}
 	if fields[0] != "T" {
+		return
+	}
+	if len(fields) == 3 && (fields[2] == "0" || fields[2] == "1") {
+		if (b.refuseControl && (b.refuseObject == 0 || b.refuseObject == id)) || !exists {
+			write("<X>")
+			return
+		}
+		position := station.AccessoryPosition1
+		if fields[2] == "1" {
+			position = station.AccessoryPosition2
+		}
+		changed := object.Position != position
+		object.Position = position
+		b.objects[id] = object
+		if changed {
+			write(fmt.Sprintf("<H %d %s>", id, fields[2]))
+		}
 		return
 	}
 	if len(fields) == 4 && fields[2] == "DCC" {
@@ -88,7 +112,11 @@ func (b *turnoutBank) respond(c net.Conn, command string) {
 			write(fmt.Sprintf("<H %d VPIN 100 0>", id))
 			return
 		}
-		write(fmt.Sprintf("<H %d DCC %d %d 1>", id, (object.LinearAddress-1)/4+1, (object.LinearAddress-1)%4))
+		state := 1
+		if object.Position == station.AccessoryPosition1 {
+			state = 0
+		}
+		write(fmt.Sprintf("<H %d DCC %d %d %d>", id, (object.LinearAddress-1)/4+1, (object.LinearAddress-1)%4, state))
 	}
 }
 

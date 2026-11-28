@@ -5,9 +5,10 @@
 DEX-TURN-001 adds configuration and architecture; DEX-TURN-002 adds local
 association persistence. DEX-TURN-003 adds driver-level inventory and native
 readback. DEX-TURN-004 wires metadata reconciliation into startup/reconnection
-and network changes. Native commands remain a separate step. Declared
-mode currently rejects basic accessory commands and does not advertise binary
-control. It never falls back to raw packets. No hardware qualification is claimed.
+and network changes. DEX-TURN-005 adds native commands and guarded driver-level
+initialization. Declared control requires verified metadata and initialized
+state; its public initialization action remains a separate step (007). It never
+falls back to raw packets. No hardware qualification is claimed.
 
 `station.dccexTurnoutMode` accepts `raw` (default) or `declared`. This is a
 dimensionless string; empty and unknown values are rejected. Declared mode
@@ -228,8 +229,35 @@ its recorded created address, and only then delete that owned ID using the
 central's maintenance interface. If ownership/type/address does not match, leave
 the object intact. Do not erase EEPROM or use deletion as a reconnect strategy.
 
-Position commands and initialization are still disabled after 004. Preparing a
-definition does not restore its runtime position or authorize any route.
+Preparing a definition does not restore its runtime position or authorize a route.
+
+### Native position commands (005)
+
+In declared mode, ordinary commands require a prepared, initialized binding,
+current firmware and MAIN power ON. Otherwise they fail explicitly. The driver
+advertises binary support only on verified firmware; each output still has its
+own preparation and initialization gates. Default raw control is unchanged.
+
+Commands send `<T id state>`, then targeted definition/readback in the serialized
+query round. Preflight rechecks binding and connection after waiting for that
+gate. Any native refusal fails the round, even if old readback matches the target.
+Success requires matching DCC definition, address, position and current epochs.
+Same-target commands do not wait for an optional change broadcast.
+
+`BasicAccessoryInitializer` is an optional low-level operation that deliberately
+reissues the chosen state, including an unchanged state. It must be called only
+after explicit intent and business safety checks. It is not an automatic recovery
+operation and no public initialization endpoint is provided in 005. Ordinary
+commands cannot initialize an output accidentally; they return the HTTP 409 code
+`turnout_initialization_required` until the separate initialization action exists.
+
+On confirmed readback the driver publishes a `station` report through the existing
+service. Initialized native `H id state` broadcasts also update observed state,
+without changing desired position. Failed attempts invalidate their observation;
+no physical confirmation is inferred. Internal connection/power/binding fences
+are not public event fields. A power interruption invalidates initialization even
+if power returns before the next command. Raw, z21 and simulator reports keep
+their existing meanings. Public HTTP is 1.25.0; event/archive formats are unchanged.
 
 002: persistence/contracts. 003: native reads. 004: reconciliation. 005: native
 commands. 006: route recovery. 007: explicit reinitialization. 008: diagnostics.

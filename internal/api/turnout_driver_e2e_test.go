@@ -27,9 +27,10 @@ import (
 
 func TestCompoundTurnoutHTTPToDriverAndWebSocket(t *testing.T) {
 	tests := []struct {
-		name    string
-		quality station.AccessoryReportQuality
-		station func(*testing.T) station.CommandStation
+		name      string
+		quality   station.AccessoryReportQuality
+		connected bool
+		station   func(*testing.T) station.CommandStation
 	}{
 		{
 			name: "z21", quality: station.AccessoryReportStation,
@@ -50,6 +51,7 @@ func TestCompoundTurnoutHTTPToDriverAndWebSocket(t *testing.T) {
 				return dccex.NewTCP(listener.Addr().String(), station.DefaultOfflineAfter)
 			},
 		},
+		{name: "dccex-declared", quality: station.AccessoryReportStation, connected: true, station: newAPIDeclaredDCCEX},
 	}
 
 	for _, test := range tests {
@@ -57,8 +59,10 @@ func TestCompoundTurnoutHTTPToDriverAndWebSocket(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
 			driver := test.station(t)
-			if err := driver.Connect(ctx); err != nil {
-				t.Fatal(err)
+			if !test.connected {
+				if err := driver.Connect(ctx); err != nil {
+					t.Fatal(err)
+				}
 			}
 			t.Cleanup(func() { _ = driver.Close() })
 			httpServer, apiClient, token := newTurnoutDriverHTTPFixture(t, ctx, driver)

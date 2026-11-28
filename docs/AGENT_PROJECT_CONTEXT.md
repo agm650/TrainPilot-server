@@ -107,7 +107,9 @@ DCC-EX accessories default to raw mode, commanded using:
 
     <a linear 0|1>
 
-After a successful write, TrainPilot publishes only an `assumed` feedback state.
+In raw mode, a successful write publishes only an `assumed` feedback state.
+Declared mode requires verified metadata and explicit initialization; native
+readback and initialized state broadcasts establish at most `station` quality.
 
 `station.dccexTurnoutMode` can explicitly select `declared` for staged object
 management. Only owned DCC objects may be provisioned after definition checks.

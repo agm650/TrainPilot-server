@@ -144,6 +144,13 @@ func (d *Driver) handleControlFrame(frame string, connectionID uint64) bool {
 		return true
 	}
 	changed := d.trackPower != power
+	if changed && power != "on" && d.turnoutMode == station.AccessoryControlDeclared {
+		d.turnoutBindingGeneration++
+		for address, binding := range d.turnoutBindings {
+			binding.initialized = false
+			d.turnoutBindings[address] = binding
+		}
+	}
 	d.trackPower = power
 	d.mu.Unlock()
 	if changed {

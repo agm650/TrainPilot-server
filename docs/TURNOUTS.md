@@ -697,7 +697,8 @@ constructeur ou la position mécanique comme confirmés.
 
 ## 23. Protocole accessoire DCC-EX
 
-Le pilote utilise uniquement la commande brute à adresse linéaire :
+Par défaut (`station.dccexTurnoutMode: "raw"`), le pilote utilise la commande
+brute à adresse linéaire :
 
 ```text
 position1 -> <a LINEAR_ADDRESS 0>
@@ -723,18 +724,27 @@ sortie dans un groupe de quatre. Par exemple, DCC-EX documente l'adresse
 linéaire 44 comme l'adresse 11, sous-adresse 3. En cas de décalage, appliquer la
 procédure de diagnostic de la section 2 et conserver une seule conversion.
 
-TrainPilot ne crée ni ne modifie automatiquement de définition persistante
-`<T>`. Cette décision évite les collisions d'IDs, un état EEPROM divergent et
-la duplication du modèle des triples ou TJD dans la centrale. Le driver reçoit
-seulement des commandes indépendantes pour leurs endpoints.
+Le mode brut ne crée ni ne modifie de définition `<T>`. Le mode optionnel
+`declared` réconcilie des objets DCC par sortie avec des associations locales
+persistantes. La géométrie des triples et TJD reste dans TrainPilot. Aucun
+effacement global ni sauvegarde EEPROM n'est automatique.
 
 La documentation DCC-EX précise que `<a>` envoie un paquet DCC sans conserver
 l'état courant de l'accessoire. Une écriture TCP réussie publie donc un
 `AccessoryStateEvent` de qualité `assumed`. Ce niveau permet au service de
 fonctionner sans capteur, mais ne prouve pas que le décodeur a reçu le paquet
-ou que les lames ont bougé. Aucun parser de changement externe n'est ajouté :
+ou que les lames ont bougé. En mode brut, aucun changement externe n'est déduit :
 la commande brute ne possède pas de réponse ou broadcast d'état standard
 documenté. Une future confirmation physique devra venir d'un capteur adapté.
+
+En mode déclaré, les commandes utilisent `<T id 0|1>` et une lecture ciblée
+confirme l'état logique. Une sortie préparée doit être initialisée explicitement
+avant une commande ordinaire. Une continuité incertaine ou une coupure DCC
+invalide cette initialisation. Les retours sont de qualité `station`, jamais
+`physical`. Les broadcasts `H id state` des sorties initialisées sont traités.
+L'action publique d'initialisation reste prévue au ticket 007 ; elle n'est pas
+encore disponible à l'étape 005. Voir [le guide DCC-EX](DCCEX_DECLARED_TURNOUTS.md)
+pour configuration, limitations de firmware et état de livraison.
 
 ## 24. Matrice de capacités et conformité commune
 
@@ -747,9 +757,9 @@ du nom du driver. La qualité du retour porte cette information.
 | commande binaire `position1` / `position2` | oui | oui | oui |
 | plage portable `1..2040` | oui | oui | oui |
 | retour `physical` | oui, par défaut ou injection | non | non |
-| retour `station` | injectable | oui, interrogation ou broadcast | non |
-| retour `assumed` | injectable | non | oui, après écriture réussie |
-| changement externe observable | oui | oui, broadcast z21 | non avec `<a>` |
+| retour `station` | injectable | oui, interrogation ou broadcast | mode déclaré préparé et initialisé |
+| retour `assumed` | injectable | non | mode brut, après écriture réussie |
+| changement externe observable | oui | oui, broadcast z21 | mode déclaré initialisé ; non avec `<a>` |
 | refus hors ligne | oui | oui | oui dès que le socket manque |
 | reprise de disponibilité | connectivité injectable | première réponse valide | reconnexion TCP automatique |
 | rejeu d'une commande refusée | jamais | jamais | jamais |
@@ -843,6 +853,7 @@ endpoints.
 | Simulator | confirmation ou injection | `physical` par défaut, qualité injectable | état déterministe choisi par le test |
 | z21 `TURNOUT_INFO` | position de fonction | `station` | état vu par la centrale, pas mouvement des lames |
 | DCC-EX `<a>` | écriture TCP réussie | `assumed` | commande envoyée, sans accusé physique |
+| DCC-EX `<T>` initialisé | lecture ciblée ou broadcast actuel | `station` | état logique central, pas position mécanique |
 | futur capteur de fin de course | position mécanique | `physical` | dépendra du capteur et de son mapping |
 
 Une écriture TCP, un écho de centrale et un capteur mécanique ne sont donc pas
@@ -858,7 +869,9 @@ cas. Aucun de ces états ne sélectionne une position valide par défaut.
 
 Après redémarrage, un turnout peut donc rester inconnu. TrainPilot n'envoie
 aucune commande pour fabriquer un état. La z21 peut être interrogée. DCC-EX
-reste `assumed` après une écriture réussie, ou `unknown` avant toute observation.
+brut reste `assumed` après une écriture réussie, ou `unknown` avant observation.
+Le mode déclaré reste inconnu jusqu'à une initialisation explicite si la
+continuité est incertaine ; une lecture de valeur initiale ne suffit pas.
 Une action explicite de l'utilisateur est nécessaire pour changer la voie.
 
 ### Verrous de configuration et adresses partagées

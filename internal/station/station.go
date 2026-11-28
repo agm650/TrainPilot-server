@@ -11,6 +11,7 @@ var ErrUnsupported = errors.New("command not supported by station driver")
 var ErrOffline = errors.New("command station is offline")
 var ErrInvalidAccessoryAddress = errors.New("invalid basic accessory address")
 var ErrInvalidAccessoryPosition = errors.New("invalid basic accessory position")
+var ErrAccessoryInitializationRequired = errors.New("accessory requires explicit initialization")
 
 // AccessoryControlMode selects raw packets or command-station objects. It
 // carries no turnout geometry and is currently configurable only for DCC-EX.
@@ -140,11 +141,24 @@ func (s AccessoryReportState) Valid() bool {
 // AccessoryStateEvent reports the last observed binary state of one basic
 // accessory endpoint.
 type AccessoryStateEvent struct {
-	Address    int                    `json:"address"`
-	Position   AccessoryPosition      `json:"position,omitempty"`
-	State      AccessoryReportState   `json:"state,omitempty"`
-	Quality    AccessoryReportQuality `json:"quality"`
-	ObservedAt time.Time              `json:"observedAt"`
+	Address           int                    `json:"address"`
+	Position          AccessoryPosition      `json:"position,omitempty"`
+	State             AccessoryReportState   `json:"state,omitempty"`
+	Quality           AccessoryReportQuality `json:"quality"`
+	ObservedAt        time.Time              `json:"observedAt"`
+	Generation        uint64                 `json:"-"`
+	PowerGeneration   uint64                 `json:"-"`
+	BindingGeneration uint64                 `json:"-"`
+}
+
+// BasicAccessoryInitializer must only be called after explicit operator intent
+// and business safety checks. It never bypasses the driver preparation gate.
+type BasicAccessoryInitializer interface {
+	InitializeBasicAccessory(context.Context, AccessoryCommand) error
+}
+
+type AccessoryStateValidator interface {
+	AccessoryStateEventCurrent(AccessoryStateEvent) bool
 }
 
 func (e AccessoryStateEvent) HasKnownPosition() bool {
