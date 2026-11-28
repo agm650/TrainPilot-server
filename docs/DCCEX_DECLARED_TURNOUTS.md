@@ -428,3 +428,12 @@ SQLite file and checks native TCP recovery, REST, connected/reconnected WebSocke
 clients, route/signal decisions and explicit initialization. Interrupted native
 creation cannot establish ownership; an interrupted output command is not replayed.
 Tests use loopback fixtures only. Physical qualification remains DEX-TURN-010.
+
+## Physical acceptance (010)
+
+The [declared-mode bench procedure](hardware-tests/turnouts/dccex-declared-DEX-TURN-010.md)
+contains the eleven required tests, separate protocol/mechanical observations,
+recovery timing and a report template. Preparation is complete; every physical
+result remains `NOT_TESTED`. Actual firmware, decoder, addresses and occupancy
+availability must be recorded before execution. Without a trustworthy free
+turnout block, public initialization and route tests remain unavailable.

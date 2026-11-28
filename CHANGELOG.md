@@ -22,6 +22,12 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- DEX-TURN-010 preparation: declared-mode bench procedure and report template
+  covering recovery, missing/restored objects, conflicts, explicit initialization,
+  occupancy/route guards and safety priority. Protocol and mechanical observations
+  and recovery timing are recorded separately. Every physical result remains
+  NOT_TESTED; the hardware acceptance ticket stays open pending bench execution.
+
 - DEX-TURN-009: complete declared DCC-EX server lifecycle scenarios with a
   persistent SQLite database and loopback TCP central, covering explicit safety
   initialization, route/signal decisions, connected/reconnected clients, server

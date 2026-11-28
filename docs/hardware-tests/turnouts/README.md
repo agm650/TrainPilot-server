@@ -5,6 +5,11 @@ observations impossibles à prouver par un faux serveur : sortie réellement
 actionnée, convention d'adresse du constructeur, échauffement, mouvement
 mécanique et comportement d'un autre client.
 
+La recette du mode DCC-EX déclaré est décrite dans
+[DEX-TURN-010](dccex-declared-DEX-TURN-010.md), préparée mais entièrement
+`NOT_TESTED`. Le modèle DCC-EX historique de ce répertoire concerne le mode
+brut `<a>` et sa qualité `assumed`.
+
 Au 2 septembre 2026, aucune fiche datée n'est présente dans ce répertoire. Le
 support logiciel est testé sans matériel, mais la recette z21/DCC-EX décrite
 ici reste à exécuter. Ne pas transformer les modèles `*-TEMPLATE.md` en résultat

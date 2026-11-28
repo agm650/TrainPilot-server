@@ -77,6 +77,8 @@ restantes sont les validations physiques et la préparation de la signalisation.
 
 - [ ] Valider sur z21 réelle l'adressage des accessoires, la durée d'impulsion et la différence entre état de fonction rapporté et position physique.
 - [ ] Exécuter AIG-009 sur les bancs z21 et DCC-EX, ajouter les fiches datées et documenter les observations réelles.
+- [x] DEX-TURN-001 à 009 : mode DCC-EX déclaré, initialisation explicite et validation logicielle complète.
+- [ ] Exécuter [DEX-TURN-010](hardware-tests/turnouts/dccex-declared-DEX-TURN-010.md) : procédure préparée, essais matériels `NOT_TESTED`, détection et banc à confirmer.
 - [ ] Préparer les sorties nécessaires au pilotage futur des signaux.
 
 ## P2 — Localisation des trains
