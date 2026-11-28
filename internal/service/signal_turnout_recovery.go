@@ -23,7 +23,7 @@ func (s *SignalService) routeFreshReasonLocked(routeID string) string {
 	route := s.routing.Definitions[routeID]
 	for id, position := range route.TurnoutStates {
 		if s.freshTurnouts[id] != position {
-			if _, ok := s.station.(station.BasicAccessoryStateQuerier); !ok {
+			if !station.CanQueryBasicAccessories(s.station) {
 				return "route_turnout_refresh_unsupported"
 			}
 			return "route_turnout_resynchronizing"
@@ -37,7 +37,7 @@ func (s *SignalService) routeFreshReasonLocked(routeID string) string {
 // within the same recovery epoch before its route can reopen.
 func (s *SignalService) startTurnoutProbeLocked() {
 	query, ok := s.station.(station.BasicAccessoryStateQuerier)
-	if !ok || s.turnoutProbeRunning || !s.usableLocked() || s.ctx.Err() != nil {
+	if !ok || !station.CanQueryBasicAccessories(s.station) || s.turnoutProbeRunning || !s.usableLocked() || s.ctx.Err() != nil {
 		return
 	}
 	for _, rid := range sortedSignalKeys(s.routing.Definitions) {

@@ -3,8 +3,8 @@
 ## Status and configuration
 
 DEX-TURN-001 adds configuration and architecture; DEX-TURN-002 adds local
-association persistence. Native readback, provisioning and commands remain
-separate implementation steps. Declared
+association persistence. DEX-TURN-003 adds driver-level inventory and native
+readback. Provisioning and native commands remain separate steps. Declared
 mode currently rejects basic accessory commands and does not advertise binary
 control. It never falls back to raw packets. No hardware qualification is claimed.
 
@@ -88,6 +88,35 @@ Readiness is per output; an interface's presence does not establish that its
 current mode can query that output. Raw-mode querying must return unsupported.
 
 ## Preparation lifecycle
+
+### Native read rounds (003)
+
+The driver provides `ListTurnoutObjectIDs`, `ReadTurnoutObject` and the optional
+`BasicAccessoryStateQuerier`. Native reads require declared mode and current
+firmware identity 5.6.6. `BasicAccessoryQuerySupport` keeps raw mode explicitly
+unsupported in the existing signal recovery service; method presence alone no
+longer implies runtime support. There is no new public API in 003.
+
+Read-only rounds are serialized with a context-aware gate. The total wait,
+including queue time, is bounded to two seconds or the caller's earlier deadline.
+Safety writes do not acquire that gate. A targeted definition round sends
+`<T id X>` followed by `<JT id>` in one write; it collects definition replies
+until the identified terminal response. A generic `<X>` alone cannot prove an
+ID is absent. A hidden object can still return its definition. Foreign ID zero
+is readable, although TrainPilot does not allocate it.
+
+Timeout, cancellation, malformed or ambiguous replies retire the connection.
+Old readers and expectations cannot enter its replacement. Missing-object
+results require a completed targeted round. Connection and binding changes
+cancel pending reads; declared power-stream renewal clears firmware identity
+and requests discovery again. Native readback is never evidence of mechanical
+position. State broadcasts do not establish a definition or initialization.
+
+`SetTurnoutBindings` installs a desired snapshot without I/O, verified ownership
+or initialized state. `QueryBasicAccessory` returns unknown for uninitialized
+bindings even if the central reports a binary value. Connection/power loss clears
+both preparation and initialization. Runtime loading/provisioning is reserved for
+004 and initialization/command integration for 005/007.
 
 ### Deployment-local associations (002)
 

@@ -241,6 +241,22 @@ type BasicAccessoryStateQuerier interface {
 	QueryBasicAccessory(context.Context, int) (AccessoryStateEvent, error)
 }
 
+// BasicAccessoryQuerySupport refines optional query support when a driver's
+// runtime mode or firmware can disable it. It does not establish endpoint state.
+type BasicAccessoryQuerySupport interface {
+	BasicAccessoryQueriesSupported() bool
+}
+
+func CanQueryBasicAccessories(driver CommandStation) bool {
+	if _, ok := driver.(BasicAccessoryStateQuerier); !ok {
+		return false
+	}
+	if support, ok := driver.(BasicAccessoryQuerySupport); ok {
+		return support.BasicAccessoryQueriesSupported()
+	}
+	return true
+}
+
 type HealthProvider interface {
 	Health() Health
 }

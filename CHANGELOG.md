@@ -18,6 +18,15 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- DEX-TURN-003: bounded DCC-EX 5.6.6 turnout inventory and targeted definition/
+  state reads, including hidden objects, typed/legacy `H` replies and distinct
+  state broadcasts. Serialized rounds use a targeted `JT` terminal response;
+  expired or ambiguous streams are retired so late frames cannot satisfy new
+  requests. Binding, connection and power changes invalidate pending reads.
+  Binary queries retain unknown state until explicit initialization. Raw mode
+  remains unsupported for turnout queries and safety commands do not wait for
+  read replies. No provisioning or native turnout writes are enabled yet.
+
 - DEX-TURN-002: deployment-local SQLite associations between turnout endpoints
   and DCC-EX objects, with stable IDs, inventory-aware reservations, revisions,
   retained retired IDs and explicit creation provenance. Declared mode requires

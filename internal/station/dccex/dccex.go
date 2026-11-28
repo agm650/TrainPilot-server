@@ -25,6 +25,9 @@ type dialFunc func(context.Context, string) (net.Conn, error)
 type Driver struct {
 	address                 string
 	turnoutMode             station.AccessoryControlMode
+	turnoutQueryGate        chan struct{}
+	turnoutRequest          *turnoutRequest
+	turnoutBindings         map[int]turnoutBindingState
 	mu                      sync.Mutex
 	writeMu                 sync.Mutex
 	conn                    net.Conn
@@ -69,6 +72,8 @@ func NewTCPWithTurnoutMode(address string, offlineAfter time.Duration, mode stat
 	return &Driver{
 		address:            address,
 		turnoutMode:        mode,
+		turnoutQueryGate:   make(chan struct{}, 1),
+		turnoutBindings:    map[int]turnoutBindingState{},
 		feedbackGeneration: 1,
 		dial: func(ctx context.Context, address string) (net.Conn, error) {
 			return dialer.DialContext(ctx, "tcp", address)
@@ -126,6 +131,7 @@ func (d *Driver) Close() error {
 	d.closeOnce.Do(func() {
 		d.mu.Lock()
 		d.closed = true
+		d.invalidateTurnoutsLocked()
 		d.firmware = ""
 		d.trackPower = "unknown"
 		c := d.conn
@@ -296,6 +302,9 @@ func (d *Driver) readLoop(c net.Conn, connectionID uint64) {
 		if d.handleControlFrame(frame, connectionID) {
 			continue
 		}
+		if d.handleTurnoutFrame(frame, connectionID) {
+			continue
+		}
 		d.handleFeedbackFrame(frame, generation, powerGeneration)
 	}
 	d.connectionLost(c, connectionID)
@@ -342,6 +351,7 @@ func (d *Driver) connectionLost(c net.Conn, connectionID uint64) {
 		return
 	}
 	d.conn = nil
+	d.invalidateTurnoutsLocked()
 	d.firmware = ""
 	d.trackPower = "unknown"
 	d.health.CommunicationError()
