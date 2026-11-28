@@ -114,6 +114,11 @@ func serve(args []string) error {
 	}
 	defer st.Close()
 	railway := service.NewRailwayService(db, st, bus, cfg.Turnout.ConfirmationTimeout)
+	if cfg.Station.DCCEXTurnoutMode == station.AccessoryControlDeclared {
+		if err := railway.ConfigureDCCEXTurnouts(cfg.Station.DCCEXTurnoutIdentity); err != nil {
+			return err
+		}
+	}
 	if cfg.Diagnostics.LogFeedback {
 		railway.SetFeedbackLogger(slog.New(slog.NewTextHandler(os.Stdout, nil)))
 	}

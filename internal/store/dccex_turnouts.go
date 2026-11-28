@@ -148,3 +148,20 @@ func (s *Store) ConfirmDCCEXTurnoutDeclaration(ctx context.Context, b model.DCCE
 	}
 	return err
 }
+
+// WithCurrentDCCEXTurnoutBinding holds a preemptible configuration read lease.
+// Import/remapping cancels native I/O before its mutation commits. No SQLite
+// transaction is held while use performs transport operations.
+func (s *Store) WithCurrentDCCEXTurnoutBinding(ctx context.Context, b model.DCCEXTurnoutBinding, use func(context.Context) error) error {
+	return s.WithSignalRoutingSnapshot(ctx, func(lease context.Context, _ SignalRoutingSnapshot) error {
+		var count int
+		err := s.DB.QueryRowContext(lease, `SELECT COUNT(*) FROM dccex_turnout_bindings b JOIN turnout_endpoints e ON e.turnout_id=b.turnout_id AND e.endpoint_id=b.endpoint_id WHERE b.station_identity=? AND b.turnout_id=? AND b.endpoint_id=? AND b.object_id=? AND b.linear_address=? AND b.revision=? AND b.active=1 AND e.linear_address=b.linear_address`, b.StationIdentity, b.TurnoutID, b.EndpointID, b.ObjectID, b.LinearAddress, b.Revision).Scan(&count)
+		if err != nil {
+			return err
+		}
+		if count != 1 {
+			return fmt.Errorf("%w: obsolete DCC-EX turnout binding", ErrConflict)
+		}
+		return use(lease)
+	})
+}

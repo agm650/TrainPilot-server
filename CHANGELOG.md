@@ -18,6 +18,16 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- DEX-TURN-004: declared-mode startup/reconnect/layout reconciliation now runs
+  independently of safety command dispatch. It reserves stable object IDs,
+  preserves conforming owned objects, creates missing DCC definitions and only
+  corrects an address when the previous locally created definition still matches.
+  Foreign or incompatible objects remain intact. Configuration leases cancel
+  obsolete preparation; creation requires acceptance plus definition readback
+  before provenance is persisted. Prepared objects remain uninitialized and
+  runtime positions are invalidated. No position, global flush, deletion or
+  EEPROM save/erase command is issued; native turnout control remains disabled.
+
 - DEX-TURN-003: bounded DCC-EX 5.6.6 turnout inventory and targeted definition/
   state reads, including hidden objects, typed/legacy `H` replies and distinct
   state broadcasts. Serialized rounds use a targeted `JT` terminal response;

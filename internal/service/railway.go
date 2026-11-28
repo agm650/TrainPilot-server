@@ -39,6 +39,9 @@ type RailwayService struct {
 	feedbackLogGeneration      uint64
 	feedbackLogPowerGeneration uint64
 	rbusLogActive              map[int]bool // Accessed only by the feedback goroutine.
+	declaredTurnoutIdentity    string
+	declaredTurnoutMu          sync.Mutex
+	declaredTurnoutLastError   error
 }
 
 // SetFeedbackLogger configures optional feedback logging before StartFeedback.
@@ -377,6 +380,9 @@ func (r *RailwayService) SetBlockFeedback(ctx context.Context, id string, occupi
 }
 
 func (r *RailwayService) StartFeedback(ctx context.Context) {
+	if r.declaredTurnoutIdentity != "" {
+		go r.runDeclaredTurnouts(ctx)
+	}
 	go func() { _ = r.occupancy.Run(ctx, 250*time.Millisecond) }()
 	go func() {
 		for {

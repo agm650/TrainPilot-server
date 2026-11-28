@@ -25,6 +25,7 @@ type fakeTCPServer struct {
 	connections map[net.Conn]struct{}
 	commands    []string
 	accepts     int
+	onCommand   func(net.Conn, string)
 	wg          sync.WaitGroup
 }
 
@@ -113,12 +114,18 @@ func (s *fakeTCPServer) readCommands(connection net.Conn) {
 	scanner := bufio.NewScanner(connection)
 	for scanner.Scan() {
 		command := strings.TrimSpace(scanner.Text())
-		if command == "" || command == "<s>" {
+		if command == "" {
 			continue
 		}
 		s.mu.Lock()
-		s.commands = append(s.commands, command)
+		if command != "<s>" {
+			s.commands = append(s.commands, command)
+		}
+		handler := s.onCommand
 		s.mu.Unlock()
+		if handler != nil {
+			handler(connection, command)
+		}
 	}
 }
 

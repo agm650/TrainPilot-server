@@ -4,7 +4,8 @@
 
 DEX-TURN-001 adds configuration and architecture; DEX-TURN-002 adds local
 association persistence. DEX-TURN-003 adds driver-level inventory and native
-readback. Provisioning and native commands remain separate steps. Declared
+readback. DEX-TURN-004 wires metadata reconciliation into startup/reconnection
+and network changes. Native commands remain a separate step. Declared
 mode currently rejects basic accessory commands and does not advertise binary
 control. It never falls back to raw packets. No hardware qualification is claimed.
 
@@ -185,6 +186,50 @@ compound-transition protections. Commands plus fresh readback establish at most
 independently. STOP and power-off retain priority over all queries.
 
 ## Delivery boundaries
+
+### Metadata reconciliation (004)
+
+Declared mode configures an optional manager before feedback processing starts.
+A separate worker waits for current verified firmware, reads inventory and
+reserves local endpoint bindings. It checks configuration every 500 ms and
+retries unresolved objects; successful independent objects are retained. This
+fixed scheduling interval is internal, not a new configuration variable.
+
+Before preparation, affected runtime observations and command generations are
+invalidated. A preemptible configuration lease checks the endpoint, address and
+binding revision. Imports cancel the lease before committing their mutation;
+transport reads cannot hold a SQLite transaction open. Safety dispatch uses
+neither the worker nor its read gate.
+
+For each binding, targeted readback first establishes the current definition.
+An existing object is accepted only when its DCC type/address matches locally
+recorded provenance. A changed desired address can then correct that owned
+definition. A different type, unexpected address or missing provenance is a
+conflict, even if an unowned object matches the desired address.
+
+A missing object is created at the reserved ID. A completed native acceptance
+and definition round must verify its DCC type/address before local provenance
+is recorded. The object remains uninitialized. If connection/configuration is
+lost after an uncertain creation, do not claim a pre-existing object on retry:
+report the conflict for operator investigation. This favors preserving foreign
+definitions over automatic adoption after ambiguous writes.
+
+Only one configuration writer may provision these central IDs. The native
+protocol has no atomic compare-and-create against competing external writers.
+Hidden foreign objects are protected by targeted ID checks. Inventory alone
+cannot prove that a different hidden object does not use the same DCC address.
+Do not configure the same physical output through multiple central objects or
+controllers; inspect such assignments before enabling the installation.
+
+No deletion runs during reconciliation. Retired bindings keep their ID and
+creation provenance. Cleanup is an explicit maintenance procedure: stop affected
+operation, identify the retired record, verify the actual DCC definition against
+its recorded created address, and only then delete that owned ID using the
+central's maintenance interface. If ownership/type/address does not match, leave
+the object intact. Do not erase EEPROM or use deletion as a reconnect strategy.
+
+Position commands and initialization are still disabled after 004. Preparing a
+definition does not restore its runtime position or authorize any route.
 
 002: persistence/contracts. 003: native reads. 004: reconciliation. 005: native
 commands. 006: route recovery. 007: explicit reinitialization. 008: diagnostics.

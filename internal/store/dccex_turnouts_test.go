@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
 )
@@ -54,6 +55,44 @@ func TestDCCEXBindingsPersistAndRemainLocal(t *testing.T) {
 	turnout, err := s.GetTurnout(ctx, b.TurnoutID)
 	if err != nil || turnout.ReportedPosition != "straight" {
 		t.Fatal(turnout, err)
+	}
+}
+
+func TestDCCEXBindingLeaseIsPreemptedByLayoutMutation(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	layout := model.LayoutDefinition{Turnouts: []model.Turnout{model.NewSimpleTurnout("a", "A", 10, "straight", "")}}
+	if err := s.ImportLayout(ctx, layout, true); err != nil {
+		t.Fatal(err)
+	}
+	bindings, err := s.SyncDCCEXTurnoutBindings(ctx, "bench", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admitted := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- s.WithCurrentDCCEXTurnoutBinding(ctx, bindings[0], func(lease context.Context) error { close(admitted); <-lease.Done(); return lease.Err() })
+	}()
+	select {
+	case <-admitted:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	layout.Turnouts[0] = model.NewSimpleTurnout("a", "A", 12, "straight", "")
+	if err := s.ImportLayout(ctx, layout, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatal("in-flight metadata operation survived mutation", err)
+	}
+	if err := s.ConfirmDCCEXTurnoutDeclaration(ctx, bindings[0]); !errors.Is(err, ErrConflict) {
+		t.Fatal("retired definition acquired provenance", err)
 	}
 }
 

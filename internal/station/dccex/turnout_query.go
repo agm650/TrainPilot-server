@@ -44,11 +44,13 @@ type turnoutReply struct {
 }
 
 type turnoutRequest struct {
-	id           int // negative for inventory; foreign object ID zero is readable
-	connectionID uint64
-	done         chan turnoutReply
-	object       *TurnoutObject
-	refused      bool
+	id                int // negative for inventory; foreign object ID zero is readable
+	connectionID      uint64
+	done              chan turnoutReply
+	object            *TurnoutObject
+	refused           bool
+	requireAcceptance bool
+	accepted          bool
 }
 
 var _ station.BasicAccessoryStateQuerier = (*Driver)(nil)
@@ -139,7 +141,7 @@ func (d *Driver) queryTurnout(parent context.Context, id int, command string) tu
 		d.mu.Unlock()
 		return turnoutReply{err: station.ErrOffline}
 	}
-	pending := &turnoutRequest{id: id, connectionID: connectionID, done: make(chan turnoutReply, 1)}
+	pending := &turnoutRequest{id: id, connectionID: connectionID, done: make(chan turnoutReply, 1), requireAcceptance: strings.Contains(command, " DCC ")}
 	d.turnoutRequest = pending
 	d.mu.Unlock()
 	if err := d.sendOnConnection(ctx, command, c, connectionID); err != nil {
@@ -264,6 +266,7 @@ func (d *Driver) handleTurnoutFrame(frame string, connectionID uint64) bool {
 		return true
 	}
 	if frame == "<O>" {
+		pending.accepted = true
 		return true
 	}
 	if frame == "<X>" {
@@ -328,6 +331,10 @@ func (d *Driver) handleTurnoutFrame(frame string, connectionID uint64) bool {
 		return true
 	}
 	object := *pending.object
+	if pending.requireAcceptance && (!pending.accepted || pending.refused) {
+		d.finishTurnoutRequestLocked(turnoutReply{err: ErrTurnoutQueryRefused})
+		return true
+	}
 	if fields[1] == "C" {
 		object.Position = station.AccessoryPosition1
 	} else if fields[1] == "T" {
