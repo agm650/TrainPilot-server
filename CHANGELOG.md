@@ -18,6 +18,14 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- DEX-TURN-008: read-only declared turnout diagnostics through GET
+  `/turnouts/diagnostics`, the Go client and `dccctl turnouts --diagnostics`.
+  Cached preparation stages, local associations and stable reason codes explain
+  conflicts, refusals, timeouts and initialization requirements. Opt-in logs
+  deduplicate per-output failures/recovery; bounded metrics cover preparation.
+  Identical turnout readback no longer duplicates state events. Operation and
+  maintenance procedures are documented. HTTP 1.27.0; Events/layout unchanged.
+
 - DEX-TURN-007: explicit guarded turnout initialization through POST
   `/turnouts/{id}/initialize`, the Go client and `dccctl turnout ID POSITION
   --initialize`. Configurable endpoint sequences are universally checked against

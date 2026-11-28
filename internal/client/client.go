@@ -379,3 +379,9 @@ func (c *Client) InitializeTurnout(ctx context.Context, id, position string) err
 	_, err := c.Do(ctx, http.MethodPost, "/api/v1/turnouts/"+url.PathEscape(id)+"/initialize", map[string]any{"position": position}, nil)
 	return err
 }
+
+func (c *Client) TurnoutDiagnostics(ctx context.Context) (model.DCCEXTurnoutDiagnostics, error) {
+	var out model.DCCEXTurnoutDiagnostics
+	_, err := c.Do(ctx, http.MethodGet, "/api/v1/turnouts/diagnostics", nil, &out)
+	return out, err
+}

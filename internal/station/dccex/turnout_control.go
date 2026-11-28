@@ -153,3 +153,9 @@ func (d *Driver) publishTurnoutInvalidationLocked() {
 	}
 	d.publishAccessoryState(station.AccessoryStateEvent{InvalidateAll: true, State: station.AccessoryReportUnknown, Quality: station.AccessoryReportStation, ObservedAt: time.Now(), Generation: d.feedbackGeneration, PowerGeneration: d.feedbackPowerGeneration, BindingGeneration: d.turnoutBindingGeneration})
 }
+
+func (d *Driver) DeclaredTurnoutFirmware() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.firmware
+}

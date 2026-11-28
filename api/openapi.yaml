@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: DCC Control Server API
-  version: 1.26.0
+  version: 1.27.0
   description: >-
     Contract for native DCC clients. User administration is deliberately absent
     from this public API and is available only over the local administration socket.
@@ -835,6 +835,18 @@ paths:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/Turnout' }
+  /api/v1/turnouts/diagnostics:
+    get:
+      operationId: turnoutDiagnostics
+      description: Read-only deployment-local DCC-EX preparation and initialization diagnostics; no I/O to hardware.
+      responses:
+        '200':
+          description: Mode, firmware, local identity, per-output binding state and errors. No mechanical confirmation.
+          content:
+            application/json:
+              schema: { type: object, required: [mode, firmware, stationIdentity, bindings], properties: { mode: { type: string }, firmware: { type: string }, stationIdentity: { type: string }, bindings: { type: array, items: { $ref: "#/components/schemas/DCCEXTurnoutDiagnostic" } }, lastError: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/turnouts/{id}/initialize:
     post:
       operationId: initializeTurnout
@@ -1608,6 +1620,19 @@ components:
         turnoutIds:
           type: array
           items: { type: string, minLength: 1 }
+    DCCEXTurnoutDiagnostic:
+      type: object
+      required: [turnoutId, endpointId, objectId, linearAddress, createdAddress, revision, state]
+      properties:
+        turnoutId: { type: string }
+        endpointId: { type: string }
+        objectId: { type: integer, minimum: 1, maximum: 32767 }
+        linearAddress: { type: integer, minimum: 1, maximum: 2040 }
+        createdAddress: { type: integer, minimum: 0, maximum: 2040 }
+        revision: { type: integer, minimum: 1 }
+        state: { type: string, enum: [retired, firmware_unavailable, error, synchronizing, unprepared, querying, creating, ready, initialization_required] }
+        reason: { type: string }
+        reasonCode: { type: string, enum: [timeout, superseded, definition_conflict, object_missing, station_refused, invalid_response, offline, unsupported, preparation_failed] }
     AccessoryEndpoint:
       type: object
       required: [id, linearAddress]

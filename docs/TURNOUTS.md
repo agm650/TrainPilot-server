@@ -897,3 +897,9 @@ verrous et parfois sa propre occupation. Un traverser possède les mêmes besoin
 avec un déplacement linéaire. Ces équipements auront un modèle métier dédié ;
 ils ne doivent pas être simulés par une liste artificielle de positions de
 turnout.
+
+## 24. Diagnostics DCC-EX déclarés
+
+`dccctl turnouts --diagnostics` et GET `/api/v1/turnouts/diagnostics` exposent
+les associations locales, la préparation et les causes de blocage. Aucun I/O
+centrale n’est déclenché. Voir le [guide d’exploitation](DCCEX_DECLARED_TURNOUTS.md#diagnostics-and-operation-008).

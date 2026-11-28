@@ -101,6 +101,7 @@ func (s *Server) register(testAPI bool) {
 	s.mux.Handle("POST /api/v1/occupancy/snapshot", s.requireAuth(http.HandlerFunc(s.postOccupancySnapshot)))
 	s.mux.Handle("GET /api/v1/topology", s.requireAuth(http.HandlerFunc(s.getTopology)))
 	s.mux.Handle("GET /api/v1/layout/presentation", s.requireAuth(http.HandlerFunc(s.getLayoutPresentation)))
+	s.mux.Handle("GET /api/v1/turnouts/diagnostics", s.requireAuth(http.HandlerFunc(s.turnoutDiagnostics)))
 	s.mux.Handle("GET /api/v1/turnouts", s.requireAuth(http.HandlerFunc(s.listTurnouts)))
 	s.mux.Handle("GET /api/v1/signals", s.requireAuth(http.HandlerFunc(s.listSignals)))
 	s.mux.Handle("GET /api/v1/signals/{id}", s.requireAuth(http.HandlerFunc(s.getSignal)))

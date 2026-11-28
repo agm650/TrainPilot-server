@@ -32,6 +32,7 @@ type TurnoutObject struct {
 }
 
 type turnoutBindingState struct {
+	preparation           string
 	definition            model.DCCEXTurnoutBinding
 	verified              bool
 	initialized           bool

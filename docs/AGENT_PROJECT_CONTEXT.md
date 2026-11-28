@@ -371,3 +371,9 @@ It is not a functional submodule of TrainPilot-server.
 
 If a requested task mixes responsibilities from several repositories, identify
 the target repository before modifying code.
+
+### DEX-TURN-008 diagnostics
+
+HTTP 1.27.0 adds read-only declared-turnout diagnostics and CLI access.
+Current events are 1.20.0, layout format 12. Detailed feedback logging remains
+opt-in; preparation metrics have bounded labels. Hardware acceptance is pending.

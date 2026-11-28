@@ -118,3 +118,12 @@ func (s *Server) initializeTurnout(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+func (s *Server) turnoutDiagnostics(w http.ResponseWriter, r *http.Request) {
+	out, err := s.railway.DCCEXTurnoutDiagnostics(r.Context(), userFrom(r))
+	if err != nil {
+		writeOperationProblem(w, err, "turnout_diagnostics_failed")
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}

@@ -24,6 +24,8 @@ func sameDesiredBinding(a, b model.DCCEXTurnoutBinding) bool {
 // configuration lease for the whole operation and persist successful provenance.
 // This never sends a position, deletion, EEPROM, power or locomotive command.
 func (d *Driver) PrepareTurnoutBinding(ctx context.Context, b model.DCCEXTurnoutBinding) (bool, error) {
+	d.setTurnoutPreparation(b, "querying")
+	defer d.setTurnoutPreparation(b, "")
 	d.mu.Lock()
 	current, exists := d.turnoutBindings[b.LinearAddress]
 	id := d.connectionID
@@ -39,11 +41,12 @@ func (d *Driver) PrepareTurnoutBinding(ctx context.Context, b model.DCCEXTurnout
 	changed := missing
 	if !missing {
 		if b.CreatedAddress == 0 || object.Kind != "DCC" || object.LinearAddress != b.CreatedAddress {
-			return false, fmt.Errorf("%w: object %d must match its locally created DCC definition", ErrTurnoutObjectConflict, b.ObjectID)
+			return false, fmt.Errorf("%w: object %d actual type=%s address=%d, locally created address=%d, desired address=%d", ErrTurnoutObjectConflict, b.ObjectID, object.Kind, object.LinearAddress, b.CreatedAddress, b.LinearAddress)
 		}
 		changed = object.LinearAddress != b.LinearAddress
 	}
 	if changed {
+		d.setTurnoutPreparation(b, "creating")
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
@@ -83,4 +86,43 @@ func (d *Driver) PrepareTurnoutBinding(ctx context.Context, b model.DCCEXTurnout
 	current.definition.CreatedAddress = b.LinearAddress
 	d.turnoutBindings[b.LinearAddress] = current
 	return changed, nil
+}
+
+func (d *Driver) setTurnoutPreparation(b model.DCCEXTurnoutBinding, stage string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if current, ok := d.turnoutBindings[b.LinearAddress]; ok && sameDesiredBinding(current.definition, b) {
+		current.preparation = stage
+		d.turnoutBindings[b.LinearAddress] = current
+	}
+}
+
+// DeclaredTurnoutPreparation reads cached progress; it never starts an I/O round.
+func (d *Driver) DeclaredTurnoutPreparation(address int) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.turnoutBindings[address].preparation
+}
+
+func (*Driver) DeclaredTurnoutErrorCode(err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, context.Canceled), errors.Is(err, ErrTurnoutBindingStale):
+		return "superseded"
+	case errors.Is(err, ErrTurnoutObjectConflict):
+		return "definition_conflict"
+	case errors.Is(err, ErrTurnoutObjectMissing):
+		return "object_missing"
+	case errors.Is(err, ErrTurnoutQueryRefused):
+		return "station_refused"
+	case errors.Is(err, ErrTurnoutProtocol):
+		return "invalid_response"
+	case errors.Is(err, station.ErrOffline):
+		return "offline"
+	case errors.Is(err, station.ErrUnsupported):
+		return "unsupported"
+	default:
+		return "preparation_failed"
+	}
 }

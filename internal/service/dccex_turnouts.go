@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"reflect"
 	"time"
 
@@ -79,6 +78,9 @@ func (r *RailwayService) runDeclaredTurnouts(ctx context.Context) {
 					r.recordDeclaredTurnoutError(err)
 					goto wait
 				}
+				r.declaredTurnoutMu.Lock()
+				r.declaredTurnoutErrors = map[int]error{}
+				r.declaredTurnoutMu.Unlock()
 				previous = desired
 				completed = map[int]bool{}
 			}
@@ -92,6 +94,7 @@ func (r *RailwayService) runDeclaredTurnouts(ctx context.Context) {
 				if completed[binding.ObjectID] {
 					continue
 				}
+				started := time.Now()
 				err := r.store.WithCurrentDCCEXTurnoutBinding(ctx, binding, func(lease context.Context) error {
 					changed, err := manager.PrepareTurnoutBinding(lease, binding)
 					if err != nil {
@@ -102,15 +105,18 @@ func (r *RailwayService) runDeclaredTurnouts(ctx context.Context) {
 					}
 					return nil
 				})
-				if err != nil {
-					r.recordDeclaredTurnoutError(fmt.Errorf("object %d: %w", binding.ObjectID, err))
-				} else {
+				r.metrics.ObserveStationCommand("declared_turnout_prepare", err, time.Since(started))
+				r.recordDeclaredBindingResult(binding, err)
+				if err == nil {
 					completed[binding.ObjectID] = true
 				}
 				state := provider.FeedbackState()
 				if ctx.Err() != nil || !state.Available || state.Generation != epoch.Generation || state.PowerGeneration != epoch.PowerGeneration {
 					break
 				}
+			}
+			if len(completed) == len(bindings) {
+				r.recordDeclaredTurnoutError(nil)
 			}
 		}
 	wait:
@@ -124,8 +130,12 @@ func (r *RailwayService) runDeclaredTurnouts(ctx context.Context) {
 
 func (r *RailwayService) recordDeclaredTurnoutError(err error) {
 	r.declaredTurnoutMu.Lock()
+	old := r.declaredTurnoutLastError
 	r.declaredTurnoutLastError = err
 	r.declaredTurnoutMu.Unlock()
+	if err != nil && r.feedbackLogger != nil && (old == nil || old.Error() != err.Error()) {
+		r.feedbackLogger.Info("station.turnout.reconciliation", "result", "error", "error", err)
+	}
 }
 
 func (r *RailwayService) invalidateDeclaredTurnoutBindings(ctx context.Context, bindings []model.DCCEXTurnoutBinding) error {
@@ -150,4 +160,32 @@ func (r *RailwayService) invalidateDeclaredTurnoutBindings(ctx context.Context, 
 		}
 	}
 	return nil
+}
+
+func (r *RailwayService) recordDeclaredBindingResult(binding model.DCCEXTurnoutBinding, err error) {
+	r.declaredTurnoutMu.Lock()
+	if r.declaredTurnoutErrors == nil {
+		r.declaredTurnoutErrors = map[int]error{}
+	}
+	old, seen := r.declaredTurnoutErrors[binding.ObjectID]
+	r.declaredTurnoutErrors[binding.ObjectID] = err
+	if err != nil {
+		r.declaredTurnoutLastError = err
+	}
+	r.declaredTurnoutMu.Unlock()
+	if r.feedbackLogger == nil || (seen && ((old == nil && err == nil) || (old != nil && err != nil && old.Error() == err.Error()))) {
+		return
+	}
+	result := "prepared"
+	level := "ready_for_initialization"
+	if err != nil {
+		result, level = "error", "preparation_failed"
+		if classifier, ok := r.station.(interface{ DeclaredTurnoutErrorCode(error) string }); ok {
+			level = classifier.DeclaredTurnoutErrorCode(err)
+		}
+	}
+	if level == "superseded" {
+		result = "discarded"
+	}
+	r.feedbackLogger.Info("station.turnout.reconciliation", "object_id", binding.ObjectID, "turnout_id", binding.TurnoutID, "endpoint_id", binding.EndpointID, "address", binding.LinearAddress, "result", result, "reason_code", level, "error", err)
 }

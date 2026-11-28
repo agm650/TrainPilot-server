@@ -252,3 +252,11 @@ Les appels réels au transport sont aussi comptés comme opération
 Aucun identifiant de signal/itinéraire ni message de transport ne sert de label.
 Voir [le lot D](SIGNALLING_LOT_D.md) et [les scénarios](SIGNALLING_SCENARIOS.md)
 pour les limites de rétention et la validation.
+
+## DCC-EX declared turnout preparation
+
+`declared_turnout_prepare` is a bounded station-command operation, with the
+existing outcome counters and latency histogram. IDs and addresses are never
+labels. Optional feedback logs record changed per-output preparation failures
+and recovery. `dccctl turnouts --diagnostics` reads cached progress and stable
+reason codes without hardware queries; see [the guide](DCCEX_DECLARED_TURNOUTS.md#diagnostics-and-operation-008).

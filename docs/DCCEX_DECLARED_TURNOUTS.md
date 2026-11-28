@@ -347,6 +347,74 @@ not mechanical travel or timing: actual waits must be qualified on the bench.
 The sequence is layout configuration, never command-station ownership. Omitted
 sequences in legacy imports preserve existing settings; explicit empty arrays
 clear them. Layout 12 exports sequences explicitly. Old formats remain readable.
-Current versions: HTTP 1.26.0, Events 1.20.0, layout 12. Failed/canceled actions
+Current versions: HTTP 1.27.0, Events 1.20.0, layout 12. Failed/canceled actions
 retain unknown initialization and a failed command status. Track power is never
 enabled implicitly. Physical qualification remains pending.
+
+## Diagnostics and operation (008)
+
+Read `GET /api/v1/turnouts/diagnostics`, or run `dccctl turnouts --diagnostics`
+with the usual server/authentication options. Viewer permission suffices.
+The JSON contains the active mode, cached firmware identity, installation
+namespace, all local associations (including retired ones), and last error.
+This read performs no central I/O. It creates neither objects nor observations.
+The endpoint is available in HTTP 1.27.0. Events stay 1.20.0 and layout stays 12.
+
+Each binding exposes IDs, desired/created addresses, revision and a state:
+
+| State | Meaning and next action |
+| --- | --- |
+| `querying` | Targeted definition round is waiting for a reply |
+| `creating` | A missing object is being created, or an owned address corrected; acceptance/readback is pending |
+| `synchronizing` / `unprepared` | Binding/metadata is not currently usable; wait for reconciliation |
+| `firmware_unavailable` | No verified supported firmware identity; check connectivity and exact 5.6.6 firmware |
+| `error` | Inspect `reasonCode` and human-readable `reason` |
+| `initialization_required` | Metadata is prepared; perform explicit guarded initialization |
+| `ready` | Current logical station observation is usable; no mechanical proof |
+| `retired` | Endpoint removed; object ID remains reserved locally |
+
+Stable `reasonCode` values are `timeout`, `superseded`, `definition_conflict`,
+`object_missing`, `station_refused`, `invalid_response`, `offline`, `unsupported`
+and `preparation_failed`. A conflict explains actual type/address, locally
+created address and desired address; a created address of zero means no established
+local ownership. A missing object normally progresses through `creating`, not
+an indefinite error. Reasons describe the last completed failure; retries may
+show current progress instead. `lastError` is historical until the entire current
+preparation succeeds. A superseded round is expected during configuration/loss,
+not proof of a defective decoder. No diagnostic lifts initialization requirements.
+
+HTTP authorization uses the existing 401/403 errors. Ordinary commands still
+return 409 `turnout_initialization_required` when applicable. Initialization
+uses the documented turnout safety errors; diagnostic reason codes are read-only
+facts, not new HTTP failure categories. Existing snapshots/events retain their
+schemas. Repeated identical reported position/status/quality values do not publish
+another turnout transition; command result changes still publish normally.
+
+Detailed `station.turnout.reconciliation` logs use the existing opt-in feedback
+logger (`--log-feedback` / `diagnostics.logFeedback`). Changed per-object failures
+and recovery are logged once; alternating failures on different objects do not
+repeat unchanged entries. IDs/addresses appear only as fields. The existing
+station-command counter and duration include bounded operation
+`declared_turnout_prepare`; object IDs/addresses never become metric labels.
+
+Activation: stop operations, back up the local database, configure the example
+above, restart, inspect diagnostics, then initialize explicitly with known free
+turnout blocks and restrictive signals. Returning to raw mode requires stopping
+operations, changing `dccexTurnoutMode` to `raw` and restarting. Local reservations
+remain; raw commands regain only `assumed` quality and cannot supply fresh route
+queries. Mode changes do not delete central objects.
+
+Conflict resolution is explicit maintenance. Suspend affected routes, compare
+the diagnostic with the actual central definition, and preserve foreign objects.
+Change the layout mapping or resolve the foreign definition through the central's
+maintenance interface only after verifying ownership. Never edit creation
+provenance to adopt an unowned object. An ambiguous create can require maintenance
+because acceptance was not established. A retired owned object can be removed
+with the targeted procedure above; never flush the whole inventory.
+
+For a replacement central, stop TrainPilot and select a new installation identity.
+Reconciliation allocates a new namespace, preserves foreign definitions and
+prepares missing objects. Existing matching inventory is insufficient ownership.
+Inspect conflicts, then initialize explicitly; neither a recreated default state
+nor an EEPROM-restored state establishes usable position. TrainPilot issues no
+implicit movement, power enable, global deletion, `<E>` save or `<e>` erase.

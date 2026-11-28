@@ -17,11 +17,13 @@ import (
 )
 
 type RailwayService struct {
-	turnoutSignals      *SignalService
-	store               *store.Store
-	station             station.CommandStation
-	events              *events.Bus
-	confirmationTimeout time.Duration
+	declaredTurnoutErrors map[int]error
+	turnoutObservationMu  sync.Mutex
+	turnoutSignals        *SignalService
+	store                 *store.Store
+	station               station.CommandStation
+	events                *events.Bus
+	confirmationTimeout   time.Duration
 
 	turnoutLocksMu sync.Mutex
 	turnoutLocks   map[string]*turnoutCommandLock
@@ -551,8 +553,17 @@ func (r *RailwayService) handleAccessoryStateEvent(ctx context.Context, event st
 }
 
 func (r *RailwayService) persistTurnoutObservation(ctx context.Context, turnoutID, position string, reportState station.AccessoryReportState, quality station.AccessoryReportQuality) error {
+	r.turnoutObservationMu.Lock()
+	defer r.turnoutObservationMu.Unlock()
+	current, err := r.store.GetTurnoutRuntimeState(ctx, turnoutID)
+	if err != nil {
+		return err
+	}
+	if current.ReportedPosition == position && current.ReportedStatus == reportState && current.Quality == quality {
+		return nil
+	}
 	persistStarted := time.Now()
-	err := r.store.SetTurnoutObservation(ctx, turnoutID, position, reportState, quality)
+	err = r.store.SetTurnoutObservation(ctx, turnoutID, position, reportState, quality)
 	r.metrics.ObserveTurnoutConfirmationDetail("event_persist", time.Since(persistStarted))
 	if err != nil {
 		return err

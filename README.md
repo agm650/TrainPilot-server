@@ -868,6 +868,11 @@ The opt-in `declared` mode is being implemented in separate steps. Its
 configuration, strict initialization policy and current availability are described
 in [DCC-EX declared turnouts](docs/DCCEX_DECLARED_TURNOUTS.md).
 
+Declared-mode diagnostics are read-only: `dccctl turnouts --diagnostics` or
+`GET /api/v1/turnouts/diagnostics`. See the
+[operation guide](docs/DCCEX_DECLARED_TURNOUTS.md#diagnostics-and-operation-008)
+for states and maintenance.
+
 ### z21/Z21 over UDP
 
 ```json

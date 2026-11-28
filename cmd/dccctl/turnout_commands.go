@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -9,11 +10,19 @@ import (
 )
 
 func newTurnoutsCommand(a *commandContext) *cobra.Command {
-	return &cobra.Command{
+	var diagnostics bool
+	cmd := &cobra.Command{
 		Use:   "turnouts",
 		Short: "List turnouts and their operational state",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if diagnostics {
+				out, err := a.client.TurnoutDiagnostics(cmd.Context())
+				if err != nil {
+					return err
+				}
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
+			}
 			items, err := a.client.Turnouts(cmd.Context())
 			if err != nil {
 				return err
@@ -27,6 +36,8 @@ func newTurnoutsCommand(a *commandContext) *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&diagnostics, "diagnostics", false, "show read-only DCC-EX binding diagnostics as JSON")
+	return cmd
 }
 
 func newTurnoutCommand(a *commandContext) *cobra.Command {

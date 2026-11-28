@@ -219,3 +219,21 @@ func TestDeclaredReconciliationRejectsUnacknowledgedCreation(t *testing.T) {
 		t.Fatal("refused creation was prepared")
 	}
 }
+
+func TestDeclaredTurnoutDiagnosticCodesAreStable(t *testing.T) {
+	d := &Driver{}
+	for _, tc := range []struct {
+		err  error
+		code string
+	}{
+		{context.DeadlineExceeded, "timeout"}, {context.Canceled, "superseded"},
+		{ErrTurnoutObjectConflict, "definition_conflict"}, {ErrTurnoutObjectMissing, "object_missing"},
+		{ErrTurnoutQueryRefused, "station_refused"}, {ErrTurnoutProtocol, "invalid_response"},
+		{ErrTurnoutBindingStale, "superseded"}, {station.ErrOffline, "offline"},
+		{station.ErrUnsupported, "unsupported"}, {errors.New("unexpected"), "preparation_failed"},
+	} {
+		if got := d.DeclaredTurnoutErrorCode(fmt.Errorf("object context: %w", tc.err)); got != tc.code {
+			t.Errorf("%v: %s != %s", tc.err, got, tc.code)
+		}
+	}
+}

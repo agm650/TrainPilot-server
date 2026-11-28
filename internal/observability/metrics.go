@@ -607,7 +607,7 @@ func (m *Metrics) ObserveStationCommand(operation string, err error, duration ti
 	if m == nil {
 		return
 	}
-	operation = bounded(operation, "track_power", "emergency_stop", "throttle", "function", "accessory", "extended_accessory")
+	operation = bounded(operation, "track_power", "emergency_stop", "throttle", "function", "accessory", "extended_accessory", "declared_turnout_prepare")
 	result := Result(err)
 	m.stationCommands.WithLabelValues(operation, result).Inc()
 	m.stationDuration.WithLabelValues(operation, result).Observe(duration.Seconds())

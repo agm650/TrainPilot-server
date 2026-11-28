@@ -190,3 +190,11 @@ archives layout **12** portent `initializationSequence`, optionnelle. Les format
 antérieurs restent lisibles ; une séquence omise conserve le réglage local, un
 tableau vide le retire. L’action est explicite et ne modifie pas la commande PUT
 ordinaire. Les versions minimales des clients sont conservées.
+
+## DEX-TURN-008
+
+HTTP **1.27.0** ajoute GET `/turnouts/diagnostics`, accessible au rôle viewer.
+Il expose uniquement les diagnostics locaux, sans requête matérielle. Le client
+Go et `dccctl turnouts --diagnostics` utilisent ce contrat. Les raisons sont
+décrites dans OpenAPI et le guide DCC-EX. Events **1.20.0** et layout **12**
+restent inchangés. Les transitions identiques ne sont pas republiées.

@@ -115,3 +115,29 @@ func turnoutCommandFixture(t *testing.T) (*commandContext, *httptest.Server) {
 	}))
 	return &commandContext{client: client.New(server.URL)}, server
 }
+
+func TestTurnoutsDiagnosticsCommandUsesReadOnlyEndpoint(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/turnouts/diagnostics" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		_ = json.NewEncoder(w).Encode(model.DCCEXTurnoutDiagnostics{Mode: "declared", Bindings: []model.DCCEXTurnoutDiagnostic{{ObjectID: 7, State: "initialization_required"}}})
+	}))
+	defer server.Close()
+	cmd := newTurnoutsCommand(&commandContext{client: client.New(server.URL)})
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"--diagnostics"})
+	if err := cmd.ExecuteContext(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var got model.DCCEXTurnoutDiagnostics
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if requests != 1 || len(got.Bindings) != 1 || got.Bindings[0].State != "initialization_required" {
+		t.Fatal(requests, got)
+	}
+}
