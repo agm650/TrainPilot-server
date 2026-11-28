@@ -8,6 +8,10 @@ Planned server release: 2.0.0.
 
 ### Fixed
 
+- Reconcile the remaining-work checklist with delivered server features and
+  separate DCC-EX, z21/R-BUS and signal bench acceptance from deferred client
+  work and future extensions.
+
 - Refresh deterministic benchmark layout archives for format 12 and explicit
   turnout initialization sequences, restoring generator consistency checks
   after DEX-TURN-007.
