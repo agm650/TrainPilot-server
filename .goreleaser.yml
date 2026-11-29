@@ -100,12 +100,13 @@ archives:
       - LICENSE*
       - config.json
       - api/*.yaml
-      - docs/**/*
-      - deploy/**/*
+      - docs/**
+      - deploy/**
       - scripts/test-turnouts.sh
       - scripts/benchmark-prepare-users.sh
-      - benchmarks/profiles/**/*
-      - benchmarks/fixtures/**/*
+      - benchmarks/README.md
+      - benchmarks/profiles/**
+      - benchmarks/fixtures/**
 
 checksum:
   name_template: >-

@@ -117,5 +117,11 @@ jobs:
         uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
-          version: latest
+          version: "~> v2"
           args: release --snapshot --clean --skip=publish
+
+      - name: Test archive validator
+        run: python3 -B -m unittest discover -s scripts -p 'check_release_archives_test.py'
+
+      - name: Check distribution contents and checksums
+        run: python3 scripts/check-release-archives.py --dist dist

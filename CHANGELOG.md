@@ -8,6 +8,11 @@ Planned server release: 2.0.0.
 
 ### Fixed
 
+- REL-001: release archives now include top-level guides, deployment files,
+  benchmark profiles and their README. Post-build inventory and SHA-512 checks
+  reject missing, altered or unsafe archive members. CI checks actual archives;
+  GoReleaser is constrained to v2 in CI and publication.
+
 - Reconcile the remaining-work checklist with delivered server features and
   separate DCC-EX, z21/R-BUS and signal bench acceptance from deferred client
   work and future extensions.
