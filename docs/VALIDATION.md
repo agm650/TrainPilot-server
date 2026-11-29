@@ -77,3 +77,29 @@ La consolidation DEX-TURN-009 est décrite dans la
 le cycle complet du serveur avec base SQLite rouverte, les ruptures TCP,
 les objets absents/conservés, l’initialisation explicite et les vues clients.
 Les tests logiciels ne clôturent pas la recette matérielle DEX-TURN-010.
+
+## Publication d’une version
+
+Avant de pousser un tag, déplacer le périmètre livré de `Unreleased` vers une
+section datée `## vX.Y.Z - YYYY-MM-DD` dans `CHANGELOG.md`. Conserver les travaux
+futurs dans `Unreleased`. Le workflow refuse un tag sans cette section.
+
+La publication dépend des tests du commit tagué sous Linux et macOS : formatage,
+tests, race detector, tests sans CGO sous Linux et vet. GoReleaser v2 construit
+ensuite les cinq archives sans publier. Leur inventaire et les SHA-512 sont
+contrôlés, puis un serveur simulateur est lancé depuis l’archive native :
+versions, bootstrap, persistance, réouverture des logs et sauvegarde/restauration.
+GitHub reçoit uniquement les archives contrôlées et leurs sommes. Aucun tag
+n’est créé par le workflow ; une release existante n’est pas écrasée.
+
+Validation locale équivalente des artefacts :
+
+```sh
+python3 -B -m unittest discover -s scripts -p '*_test.py'
+goreleaser check
+goreleaser release --snapshot --clean --skip=publish
+python3 scripts/check-release-archives.py --dist dist
+python3 scripts/smoke-release.py --dist dist
+```
+
+Ces contrôles courts n’exécutent ni les recettes matérielles ni l’endurance.

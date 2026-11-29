@@ -10,50 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    strategy:
-      matrix:
-        os:
-          - ubuntu-latest
-          - macos-15-intel
-    runs-on: ${{ matrix.os }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Download modules
-        run: go mod download
-
-      - name: Check formatting
-        shell: bash
-        run: |
-          test -z "$(gofmt -l .)" || {
-            gofmt -d .
-            exit 1
-          }
-
-      - name: Unit, integration and simulator reference scenarios
-        run: go test ./...
-
-      - name: Pure Go tests
-        if: runner.os == 'Linux'
-        env:
-          CGO_ENABLED: "0"
-        run: go test ./...
-
-      # Le race detector Go exige CGO, même si l'application et modernc.org/sqlite
-      # sont construits sans CGO pour les distributions.
-      - name: Race detector
-        run: go test -race ./...
-
-      - name: Vet
-        run: go vet ./...
+  verify:
+    uses: ./.github/workflows/verify.yml
 
   benchmark-smoke:
     runs-on: ubuntu-latest
@@ -125,3 +83,6 @@ jobs:
 
       - name: Check distribution contents and checksums
         run: python3 scripts/check-release-archives.py --dist dist
+
+      - name: Exercise the native distribution with an isolated simulator
+        run: python3 scripts/smoke-release.py --dist dist

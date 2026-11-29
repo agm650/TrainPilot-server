@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- REL-006: publication now requires tests, race checks and vet on the tagged
+  commit, dated changelog notes, checked archives and a simulator smoke test
+  covering bootstrap, versions, log reopening and backup/restore. Assets are
+  built without publishing, then uploaded only after these checks pass.
+
 Planned server release: 2.0.0.
 
 ### Fixed
