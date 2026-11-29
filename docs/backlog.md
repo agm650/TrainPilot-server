@@ -147,6 +147,36 @@ leur exécution distante ; ils ne valent pas recette matérielle.
 - [ ] Finaliser le périmètre daté du CHANGELOG, puis choisir et pousser le tag
   de livraison après validation. Aucune publication n’est effectuée ici.
 
+### Distribution macOS du serveur — MAC-SRV, planifié
+
+Version de livraison à affecter. Ce complément n’est pas inclus dans les volets
+REL-001 à 007 déjà terminés. Il concerne le serveur ; le travail du client macOS
+reste différé. Le compte développeur Apple est disponible selon l’utilisateur.
+
+Ordre prévu ; les fiches détaillées sont dans le répertoire local `ticket/`
+(`MAC-SRV-README.md` et `MAC-SRV-001.md` à `MAC-SRV-005.md`), exclu de Git :
+
+- [ ] **MAC-SRV-001 — Installation et lanceur :** lancement manuel `.command`,
+  configuration/base dans Application Support, journaux dans Library/Logs,
+  chemins privés, bootstrap et mises à jour préservant les données.
+- [ ] **MAC-SRV-002 — LaunchAgent optionnel :** installation utilisateur,
+  démarrer/arrêter/état/désinstaller, activation à l’ouverture de session
+  explicite. Aucun démarrage automatique activé pendant l’installation.
+- [ ] **MAC-SRV-003 — Journaux :** rotation utilisateur, réouverture SIGHUP,
+  rétention configurable et diagnostic, sans dépendance au service Linux.
+- [ ] **MAC-SRV-004 — Signature/notarisation :** Developer ID pour les quatre
+  outils Intel/Apple Silicon, conteneur accepté par Apple (DMG proposé),
+  notarytool, ticket agrafé lorsque possible et recette Gatekeeper. Certificats,
+  Team ID et secrets CI restent à configurer ; aucun secret dans le dépôt.
+- [ ] **MAC-SRV-005 — Livraison :** adapter ensemble packaging, CI et publication ;
+  vérifier les artefacts finaux signés/notarisés et leurs SHA-512, les deux modes
+  de lancement, mises à jour et sauvegarde/restauration. Documenter les versions
+  macOS réellement testées et les essais manuels encore nécessaires.
+
+Le lanceur reste le mode par défaut. LaunchDaemon, application graphique dédiée
+et Homebrew restent des options futures hors de ce lot. Aucun de ces tickets
+n’est implémenté par cette planification.
+
 ### Endurance — hors du présent audit
 
 - [ ] Qualifier une plateforme de référence : trois répétitions, soak de six
