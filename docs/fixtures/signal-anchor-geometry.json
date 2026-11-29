@@ -1,0 +1,430 @@
+{
+  "schemaVersion": 1,
+  "positionTolerance": 0.01,
+  "angleToleranceDegrees": 0.1,
+  "cases": [
+    {
+      "name": "straight-offset",
+      "start": {
+        "x": 0,
+        "y": 0
+      },
+      "segments": [
+        {
+          "type": "line",
+          "to": {
+            "x": 200,
+            "y": 0
+          }
+        }
+      ],
+      "positionRatio": 0.35,
+      "lateralOffset": 12,
+      "rotationOffsetDegrees": 0,
+      "reverse": false,
+      "expected": {
+        "x": 70,
+        "y": 12,
+        "rotationDegrees": 0
+      }
+    },
+    {
+      "name": "reverse-retains-side",
+      "start": {
+        "x": 0,
+        "y": 0
+      },
+      "segments": [
+        {
+          "type": "line",
+          "to": {
+            "x": 200,
+            "y": 0
+          }
+        }
+      ],
+      "positionRatio": 0.35,
+      "lateralOffset": 12,
+      "rotationOffsetDegrees": 0,
+      "reverse": true,
+      "expected": {
+        "x": 70,
+        "y": 12,
+        "rotationDegrees": 180
+      }
+    },
+    {
+      "name": "negative-offset",
+      "start": {
+        "x": 0,
+        "y": 0
+      },
+      "segments": [
+        {
+          "type": "line",
+          "to": {
+            "x": 200,
+            "y": 0
+          }
+        }
+      ],
+      "positionRatio": 0.5,
+      "lateralOffset": -10,
+      "rotationOffsetDegrees": -90,
+      "reverse": false,
+      "expected": {
+        "x": 100,
+        "y": -10,
+        "rotationDegrees": 270
+      }
+    },
+    {
+      "name": "outgoing-at-corner",
+      "start": {
+        "x": 0,
+        "y": 0
+      },
+      "segments": [
+        {
+          "type": "line",
+          "to": {
+            "x": 100,
+            "y": 0
+          }
+        },
+        {
+          "type": "line",
+          "to": {
+            "x": 100,
+            "y": 100
+          }
+        }
+      ],
+      "positionRatio": 0.5,
+      "lateralOffset": 10,
+      "rotationOffsetDegrees": 0,
+      "reverse": false,
+      "expected": {
+        "x": 90,
+        "y": 0,
+        "rotationDegrees": 90
+      }
+    },
+    {
+      "name": "end-uses-incoming",
+      "start": {
+        "x": 0,
+        "y": 0
+      },
+      "segments": [
+        {
+          "type": "line",
+          "to": {
+            "x": 100,
+            "y": 0
+          }
+        },
+        {
+          "type": "line",
+          "to": {
+            "x": 100,
+            "y": 100
+          }
+        }
+      ],
+      "positionRatio": 1,
+      "lateralOffset": 10,
+      "rotationOffsetDegrees": 0,
+      "reverse": false,
+      "expected": {
+        "x": 90,
+        "y": 100,
+        "rotationDegrees": 90
+      }
+    },
+    {
+      "name": "skip-zero-segments",
+      "start": {
+        "x": 0,
+        "y": 0
+      },
+      "segments": [
+        {
+          "type": "line",
+          "to": {
+            "x": 0,
+            "y": 0
+          }
+        },
+        {
+          "type": "line",
+          "to": {
+            "x": 100,
+            "y": 0
+          }
+        },
+        {
+          "type": "line",
+          "to": {
+            "x": 100,
+            "y": 0
+          }
+        }
+      ],
+      "positionRatio": 0.5,
+      "lateralOffset": 0,
+      "rotationOffsetDegrees": 0,
+      "reverse": false,
+      "expected": {
+        "x": 50,
+        "y": 0,
+        "rotationDegrees": 0
+      }
+    },
+    {
+      "name": "nonuniform-bezier-parameter",
+      "start": {
+        "x": 0,
+        "y": 0
+      },
+      "segments": [
+        {
+          "type": "cubic",
+          "control1": {
+            "x": 0,
+            "y": 0
+          },
+          "control2": {
+            "x": 0,
+            "y": 0
+          },
+          "to": {
+            "x": 100,
+            "y": 0
+          }
+        }
+      ],
+      "positionRatio": 0.5,
+      "lateralOffset": 0,
+      "rotationOffsetDegrees": 0,
+      "reverse": false,
+      "expected": {
+        "x": 50,
+        "y": 0,
+        "rotationDegrees": 0
+      }
+    },
+    {
+      "name": "stationary-start",
+      "start": {
+        "x": 0,
+        "y": 0
+      },
+      "segments": [
+        {
+          "type": "cubic",
+          "control1": {
+            "x": 0,
+            "y": 0
+          },
+          "control2": {
+            "x": 0,
+            "y": 0
+          },
+          "to": {
+            "x": 100,
+            "y": 0
+          }
+        }
+      ],
+      "positionRatio": 0,
+      "lateralOffset": 0,
+      "rotationOffsetDegrees": 0,
+      "reverse": false,
+      "expected": {
+        "x": 0,
+        "y": 0,
+        "rotationDegrees": 0
+      }
+    },
+    {
+      "name": "stationary-end",
+      "start": {
+        "x": 0,
+        "y": 0
+      },
+      "segments": [
+        {
+          "type": "cubic",
+          "control1": {
+            "x": 100,
+            "y": 0
+          },
+          "control2": {
+            "x": 100,
+            "y": 0
+          },
+          "to": {
+            "x": 100,
+            "y": 0
+          }
+        }
+      ],
+      "positionRatio": 1,
+      "lateralOffset": 0,
+      "rotationOffsetDegrees": 0,
+      "reverse": false,
+      "expected": {
+        "x": 100,
+        "y": 0,
+        "rotationDegrees": 0
+      }
+    },
+    {
+      "name": "symmetric-curve",
+      "start": {
+        "x": 0,
+        "y": 0
+      },
+      "segments": [
+        {
+          "type": "cubic",
+          "control1": {
+            "x": 0,
+            "y": 100
+          },
+          "control2": {
+            "x": 100,
+            "y": 100
+          },
+          "to": {
+            "x": 100,
+            "y": 0
+          }
+        }
+      ],
+      "positionRatio": 0.5,
+      "lateralOffset": 10,
+      "rotationOffsetDegrees": 0,
+      "reverse": false,
+      "expected": {
+        "x": 50,
+        "y": 85,
+        "rotationDegrees": 0
+      }
+    },
+    {
+      "name": "quarter-arc-length",
+      "start": {
+        "x": 0,
+        "y": 0
+      },
+      "segments": [
+        {
+          "type": "cubic",
+          "control1": {
+            "x": 0,
+            "y": 100
+          },
+          "control2": {
+            "x": 100,
+            "y": 100
+          },
+          "to": {
+            "x": 100,
+            "y": 0
+          }
+        }
+      ],
+      "positionRatio": 0.25,
+      "lateralOffset": 0,
+      "rotationOffsetDegrees": 0,
+      "reverse": false,
+      "expected": {
+        "x": 10.589254302501772,
+        "y": 48.35239517939101,
+        "rotationDegrees": 61.59594145267108
+      }
+    },
+    {
+      "name": "equivalent-subdivision",
+      "start": {
+        "x": 0,
+        "y": 0
+      },
+      "segments": [
+        {
+          "type": "cubic",
+          "control1": {
+            "x": 0,
+            "y": 50
+          },
+          "control2": {
+            "x": 25,
+            "y": 75
+          },
+          "to": {
+            "x": 50,
+            "y": 75
+          }
+        },
+        {
+          "type": "cubic",
+          "control1": {
+            "x": 75,
+            "y": 75
+          },
+          "control2": {
+            "x": 100,
+            "y": 50
+          },
+          "to": {
+            "x": 100,
+            "y": 0
+          }
+        }
+      ],
+      "positionRatio": 0.25,
+      "lateralOffset": 0,
+      "rotationOffsetDegrees": 0,
+      "reverse": false,
+      "expected": {
+        "x": 10.589254302501772,
+        "y": 48.35239517939101,
+        "rotationDegrees": 61.59594145267108
+      }
+    },
+    {
+      "name": "small-nonzero-segments",
+      "start": {
+        "x": 0,
+        "y": 0
+      },
+      "segments": [
+        {
+          "type": "line",
+          "to": {
+            "x": 1e-12,
+            "y": 0
+          }
+        },
+        {
+          "type": "line",
+          "to": {
+            "x": 1e-12,
+            "y": 1e-12
+          }
+        }
+      ],
+      "positionRatio": 0.25,
+      "lateralOffset": 0,
+      "rotationOffsetDegrees": 0,
+      "reverse": false,
+      "expected": {
+        "x": 5e-13,
+        "y": 0,
+        "rotationDegrees": 0
+      }
+    }
+  ]
+}

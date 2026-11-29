@@ -14,6 +14,7 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/presentation"
 	"github.com/agm650/TrainPilot-server/internal/service"
 	"github.com/agm650/TrainPilot-server/internal/store"
 	"github.com/agm650/TrainPilot-server/internal/topology"
@@ -22,7 +23,7 @@ import (
 const (
 	FormatID            = "org.dcc-control.package"
 	FormatVersion       = 7 // rolling-stock archives
-	LayoutFormatVersion = 15
+	LayoutFormatVersion = 16
 	OldestVersion       = 1
 	MaxArchiveSize      = 25 << 20
 	MaxEntrySize        = 10 << 20
@@ -41,7 +42,8 @@ type RollingStockDocument struct {
 	Locomotives []model.Locomotive `json:"locomotives"`
 }
 type LayoutDocument struct {
-	Layout model.LayoutDefinition `json:"layout"`
+	Layout        model.LayoutDefinition `json:"layout"`
+	formatVersion int
 }
 
 type layoutTurnoutDefinition struct {
@@ -231,9 +233,11 @@ func BuildLayoutArchive(createdAt time.Time, layout model.LayoutDefinition) ([]b
 		return nil, err
 	}
 	if layout.Presentation != nil {
-		if err := model.ValidateLayoutPresentation(*layout.Presentation, layout); err != nil {
+		resolved, err := presentation.Resolve(*layout.Presentation, layout)
+		if err != nil {
 			return nil, err
 		}
+		layout.Presentation = &resolved
 	}
 	return writeArchive(Manifest{
 		Format: FormatID, Version: LayoutFormatVersion, PackageType: "layout", CreatedAt: createdAt,
@@ -273,11 +277,18 @@ func (s *Service) ImportLayout(ctx context.Context, user model.User, data []byte
 	if err := readArchive(data, "layout", "layout.json", &doc); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidArchive, err)
 	}
-	if err := validateLayout(&doc.Layout); err != nil {
+	if err := validateLayoutStructure(&doc.Layout); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidArchive, err)
 	}
+	prepare := func() ([]model.SignalDefinition, error) {
+		plan, err := s.store.PlanLayoutImport(ctx, doc.Layout, replace, doc.formatVersion)
+		if errors.Is(err, model.ErrInvalidLayoutPresentation) || errors.Is(err, model.ErrInvalidSignalLayout) || errors.Is(err, model.ErrInvalidSignal) || errors.Is(err, model.ErrInvalidSignalProfile) {
+			err = fmt.Errorf("%w: %v", ErrInvalidArchive, err)
+		}
+		return plan.Retiring, err
+	}
 	apply := func() error {
-		if err := s.store.ImportLayout(ctx, doc.Layout, replace); err != nil {
+		if err := s.store.ImportLayoutVersion(ctx, doc.Layout, replace, doc.formatVersion); err != nil {
 			if errors.Is(err, model.ErrInvalidLayoutPresentation) || errors.Is(err, model.ErrInvalidSignalLayout) || errors.Is(err, model.ErrInvalidSignal) || errors.Is(err, model.ErrInvalidSignalProfile) {
 				return fmt.Errorf("%w: %v", ErrInvalidArchive, err)
 			}
@@ -287,7 +298,10 @@ func (s *Service) ImportLayout(ctx context.Context, user model.User, data []byte
 		return nil
 	}
 	if s.signals != nil {
-		return s.signals.ApplyLayout(ctx, apply)
+		return s.signals.ApplyLayoutWithRetirements(ctx, prepare, apply)
+	}
+	if _, err := prepare(); err != nil {
+		return err
 	}
 	return apply()
 }
@@ -353,6 +367,17 @@ func readArchive(data []byte, packageType, documentName string, target any) erro
 		return err
 	}
 	if doc, ok := target.(*LayoutDocument); ok {
+		doc.formatVersion = manifest.Version
+		if doc.Layout.Presentation != nil {
+			for _, symbol := range doc.Layout.Presentation.Signals {
+				if manifest.Version < 16 && symbol.HasAnchorField() {
+					return errors.New("signal anchors require layout format 16")
+				}
+				if manifest.Version >= 16 && !symbol.HasAnchorField() {
+					return errors.New("layout format 16 requires explicit signal anchor or null")
+				}
+			}
+		}
 		for _, signal := range doc.Layout.Signals {
 			if signal.ProfileConfiguration != nil {
 				return errors.New("profileConfiguration is API input only")
@@ -474,6 +499,13 @@ func validateLayout(layout *model.LayoutDefinition) error {
 	}
 	if err := model.ValidateSignalDefinitions(*layout); err != nil {
 		return err
+	}
+	return validateLayoutStructure(layout)
+}
+
+func validateLayoutStructure(layout *model.LayoutDefinition) error {
+	if layout == nil {
+		return errors.New("layout is required")
 	}
 	blocks := map[string]bool{}
 	turnouts := map[string]model.Turnout{}

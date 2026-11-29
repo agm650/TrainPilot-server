@@ -1,7 +1,7 @@
 # Format des archives DCC Control
 
-Versions actuelles : **15** pour `.dcclayout`, **7** pour `.dcclib`.
-Les archives de circuit versions 1 à 14 restent importables.
+Versions actuelles : **16** pour `.dcclayout`, **7** pour `.dcclib`.
+Les archives de circuit versions 1 à 15 restent importables.
 Les bibliothèques de matériel versions 1 à 6 restent également importables.
 
 Les extensions recommandées sont :
@@ -17,7 +17,7 @@ Chaque archive contient obligatoirement `manifest.json` :
 ```json
 {
   "format": "org.dcc-control.package",
-  "version": 15,
+  "version": 16,
   "packageType": "layout",
   "createdAt": "2026-07-29T20:00:00Z"
 }
@@ -27,7 +27,7 @@ Chaque `linearAddress` d'endpoint doit être compris entre `1` et `2040`.
 Les adresses `2041..2044` sont exclues de la plage portable TrainPilot.
 
 `packageType` vaut `rolling-stock` ou `layout`. La version maximale est 7 pour
-`rolling-stock` et 15 pour `layout`.
+`rolling-stock` et 16 pour `layout`.
 
 Depuis la version 8, un fournisseur d'occupation peut déclarer le booléen
 optionnel `trackPowerDependent`. `true` exige une alimentation de voie ON et
@@ -348,3 +348,25 @@ Le champ HTTP `profileConfiguration` est refusé dans toutes les archives.
 Les temporisations, demandes manuelles et observations restent des données
 runtime non exportées. Les règles et leurs références sont validées avant
 publication. Voir [le contrat détaillé](SIGNAL_RULES.md).
+
+### Ancrage graphique dans le format 16
+
+Chaque symbole de `presentation.signals[]` déclare `anchor`, objet ou `null`.
+L’objet contient `kind: "track-section"`, `trackSectionId`, `positionRatio`,
+`lateralOffset` et `rotationOffsetDegrees`. Le serveur valide la section et
+son tracé, puis recalcule les coordonnées absolues et la rotation.
+Les métadonnées d’ancrage sont persistées et conservées à l’export.
+
+Les formats 1..15 restent lisibles sans champ `anchor`, y compris `null`.
+Un import ancien qui écraserait un ancrage existant est refusé en 409
+`layout_signal_anchor_upgrade_required`. Une fusion indépendante reste possible.
+Un import 16 doit déclarer le champ pour chaque symbole. `anchor:null` détache
+explicitement le symbole et conserve ses coordonnées libres.
+
+La suppression d’une section existante supprime ses signaux encore implantés
+et leurs symboles. Les indicateurs toujours associés sont aussi supprimés.
+Une réaffectation explicite cohérente peut les conserver. Les avals et itinéraires
+des ressources conservées doivent rester valides. La validation préalable
+expose `effects.deletedSignalIds` et n’émet aucune commande matérielle.
+L’import retire les anciens endpoints au repli avant publication.
+Voir [le contrat d’ancrage](LAYOUT_SIGNAL_ANCHOR_CONTRACT.md).

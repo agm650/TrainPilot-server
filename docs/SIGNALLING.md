@@ -1,5 +1,8 @@
 # Signalisation — spécification SIG-001
 
+L’[ancrage graphique](LAYOUT_SIGNAL_ANCHOR_CONTRACT.md) lie les symboles à leur
+section, conserve leur position relative et permet l’édition du dessin avec ETag.
+
 Le [contrat des aspects personnalisés](SIGNAL_RULES.md) étend cette base avec
 les profils propres à chaque signal et les règles déclaratives côté serveur.
 Le rendu et les animations appartiennent aux clients et aux décodeurs.

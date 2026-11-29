@@ -32,6 +32,10 @@ func (s *Store) migrateSignalSchema(ctx context.Context) error {
 			 signal_id TEXT PRIMARY KEY REFERENCES signals(id) DEFERRABLE INITIALLY DEFERRED,
 			 x REAL NOT NULL,y REAL NOT NULL,rotation_degrees REAL NOT NULL,mirrored INTEGER NOT NULL
 			)`,
+			`CREATE TABLE IF NOT EXISTS layout_signal_anchors(
+			 signal_id TEXT PRIMARY KEY REFERENCES layout_signal_positions(signal_id) ON DELETE CASCADE,
+			 anchor_json TEXT NOT NULL
+			)`,
 		} {
 			if _, err := tx.ExecContext(ctx, query); err != nil {
 				return err
@@ -245,7 +249,10 @@ func (s *Store) SetSignal(ctx context.Context, value model.SignalDefinition) err
 		if err := upsertSignal(ctx, tx, value, profiles); err != nil {
 			return err
 		}
-		return validateStoredSignalProfiles(ctx, tx)
+		if err := validateStoredSignalProfiles(ctx, tx); err != nil {
+			return err
+		}
+		return resolveStoredAnchors(ctx, tx)
 	}))
 }
 
@@ -332,7 +339,12 @@ func replaceSignalDefinitions(ctx context.Context, tx *sqlite.Tx, profiles []mod
 }
 
 func (s *Store) ReplaceSignalDefinitions(ctx context.Context, profiles []model.SignalProfile, signals []model.SignalDefinition, replace bool) error {
-	return signalStoreError(s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error { return replaceSignalDefinitions(ctx, tx, profiles, signals, replace) }))
+	return signalStoreError(s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
+		if err := replaceSignalDefinitions(ctx, tx, profiles, signals, replace); err != nil {
+			return err
+		}
+		return resolveStoredAnchors(ctx, tx)
+	}))
 }
 
 func signalStoreError(err error) error {

@@ -112,6 +112,8 @@ func writeOperationProblem(w http.ResponseWriter, err error, code string) {
 		code = "signal_automatic_unavailable"
 	case errors.Is(err, model.ErrInvalidSignalLayout):
 		code = "signal_layout_invalid"
+	case errors.Is(err, store.ErrSignalAnchorUpgradeRequired):
+		code = "layout_signal_anchor_upgrade_required"
 	case errors.Is(err, transfer.ErrInvalidArchive):
 		code = "invalid_archive"
 	}
@@ -178,7 +180,7 @@ func categoryForStatus(status int) string {
 		return "authorization"
 	case http.StatusNotFound:
 		return "not_found"
-	case http.StatusConflict:
+	case http.StatusConflict, http.StatusPreconditionFailed, http.StatusPreconditionRequired:
 		return "conflict"
 	case http.StatusServiceUnavailable:
 		return "station_unavailable"
@@ -246,8 +248,10 @@ func statusFor(err error) int {
 		return http.StatusConflict
 	case errors.Is(err, service.ErrPermissionDenied):
 		return http.StatusForbidden
-	case errors.Is(err, model.ErrInvalidSignalLayout), errors.Is(err, model.ErrInvalidSignal), errors.Is(err, model.ErrInvalidSignalProfile):
+	case errors.Is(err, model.ErrInvalidSignalLayout), errors.Is(err, model.ErrInvalidSignal), errors.Is(err, model.ErrInvalidSignalProfile), errors.Is(err, model.ErrInvalidLayoutPresentation):
 		return http.StatusBadRequest
+	case errors.Is(err, store.ErrSignalAnchorUpgradeRequired):
+		return http.StatusConflict
 	case errors.Is(err, service.ErrValidation), errors.Is(err, service.ErrInvalidTurnoutPosition), errors.Is(err, transfer.ErrInvalidArchive):
 		return http.StatusBadRequest
 	case errors.Is(err, station.ErrOffline):

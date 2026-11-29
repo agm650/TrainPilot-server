@@ -1,6 +1,8 @@
 # Aspects personnalisés et règles de signalisation
 
-Contrat livré : HTTP **1.33.0**, événements **1.25.0**, archive layout **15**.
+Introduit avec HTTP **1.33.0**, événements **1.25.0**, archive layout **15**.
+L’[ancrage graphique](LAYOUT_SIGNAL_ANCHOR_CONTRACT.md) étend ce contrat en
+HTTP 1.34.0, événements 1.26.0 et layout 16.
 Les versions minimales des clients restent inchangées.
 
 ## Responsabilités

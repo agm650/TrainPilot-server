@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/presentation"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
 )
 
@@ -115,18 +116,25 @@ func readLayoutPresentation(ctx context.Context, reader presentationReader) (mod
 		return model.LayoutPresentation{}, err
 	}
 	rows.Close()
-	rows, err = reader.QueryContext(ctx, `SELECT signal_id,x,y,rotation_degrees,mirrored FROM layout_signal_positions ORDER BY signal_id`)
+	rows, err = reader.QueryContext(ctx, `SELECT p.signal_id,p.x,p.y,p.rotation_degrees,p.mirrored,COALESCE(a.anchor_json,'') FROM layout_signal_positions p LEFT JOIN layout_signal_anchors a ON a.signal_id=p.signal_id ORDER BY p.signal_id`)
 	if err != nil {
 		return model.LayoutPresentation{}, err
 	}
 	for rows.Next() {
 		var value model.LayoutSignalPosition
 		var mirrored int
-		if err := rows.Scan(&value.SignalID, &value.X, &value.Y, &value.RotationDegrees, &mirrored); err != nil {
+		var anchor string
+		if err := rows.Scan(&value.SignalID, &value.X, &value.Y, &value.RotationDegrees, &mirrored, &anchor); err != nil {
 			rows.Close()
 			return model.LayoutPresentation{}, err
 		}
 		value.Mirrored = mirrored != 0
+		if anchor != "" {
+			if err := json.Unmarshal([]byte(anchor), &value.Anchor); err != nil {
+				rows.Close()
+				return model.LayoutPresentation{}, err
+			}
+		}
 		p.Signals = append(p.Signals, value)
 	}
 	err = rows.Err()
@@ -150,8 +158,8 @@ func replaceLayoutPresentation(ctx context.Context, tx *sqlite.Tx, p model.Layou
 	if err != nil {
 		return err
 	}
-	p = model.NormalizeLayoutPresentation(p)
-	if err := model.ValidateLayoutPresentation(p, resources); err != nil {
+	p, err = presentation.Resolve(p, resources)
+	if err != nil {
 		return err
 	}
 	for _, table := range []string{"layout_signal_positions", "layout_track_paths", "layout_node_positions", "layout_turnout_positions", "layout_block_styles"} {
@@ -190,19 +198,28 @@ func replaceLayoutPresentation(ctx context.Context, tx *sqlite.Tx, p model.Layou
 		if _, err := tx.ExecContext(ctx, `INSERT INTO layout_signal_positions(signal_id,x,y,rotation_degrees,mirrored) VALUES(?,?,?,?,?)`, value.SignalID, value.X, value.Y, value.RotationDegrees, boolInt(value.Mirrored)); err != nil {
 			return err
 		}
+		if value.Anchor != nil {
+			data, err := json.Marshal(value.Anchor)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO layout_signal_anchors(signal_id,anchor_json) VALUES(?,?)`, value.SignalID, string(data)); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
 
 func layoutPresentationResources(ctx context.Context, tx *sqlite.Tx) (model.LayoutDefinition, error) {
 	var layout model.LayoutDefinition
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM topology_nodes`)
+	rows, err := tx.QueryContext(ctx, `SELECT id,name,kind FROM topology_nodes`)
 	if err != nil {
 		return layout, err
 	}
 	for rows.Next() {
 		var node model.TopologyNode
-		if err := rows.Scan(&node.ID); err != nil {
+		if err := rows.Scan(&node.ID, &node.Name, &node.Kind); err != nil {
 			rows.Close()
 			return layout, err
 		}
@@ -214,13 +231,13 @@ func layoutPresentationResources(ctx context.Context, tx *sqlite.Tx) (model.Layo
 	}
 	rows.Close()
 
-	rows, err = tx.QueryContext(ctx, `SELECT id,node_a_id,node_b_id FROM track_sections`)
+	rows, err = tx.QueryContext(ctx, `SELECT id,name,node_a_id,node_b_id,length_mm FROM track_sections`)
 	if err != nil {
 		return layout, err
 	}
 	for rows.Next() {
 		var section model.TrackSection
-		if err := rows.Scan(&section.ID, &section.NodeAID, &section.NodeBID); err != nil {
+		if err := rows.Scan(&section.ID, &section.Name, &section.NodeAID, &section.NodeBID, &section.LengthMM); err != nil {
 			rows.Close()
 			return layout, err
 		}
@@ -232,13 +249,13 @@ func layoutPresentationResources(ctx context.Context, tx *sqlite.Tx) (model.Layo
 	}
 	rows.Close()
 
-	rows, err = tx.QueryContext(ctx, `SELECT id FROM turnouts`)
+	rows, err = tx.QueryContext(ctx, `SELECT id,name,kind FROM turnouts`)
 	if err != nil {
 		return layout, err
 	}
 	for rows.Next() {
 		var turnout model.Turnout
-		if err := rows.Scan(&turnout.ID); err != nil {
+		if err := rows.Scan(&turnout.ID, &turnout.Name, &turnout.Kind); err != nil {
 			rows.Close()
 			return layout, err
 		}
@@ -250,13 +267,13 @@ func layoutPresentationResources(ctx context.Context, tx *sqlite.Tx) (model.Layo
 	}
 	rows.Close()
 
-	rows, err = tx.QueryContext(ctx, `SELECT id FROM blocks`)
+	rows, err = tx.QueryContext(ctx, `SELECT id,name FROM blocks`)
 	if err != nil {
 		return layout, err
 	}
 	for rows.Next() {
 		var block model.BlockDefinition
-		if err := rows.Scan(&block.ID); err != nil {
+		if err := rows.Scan(&block.ID, &block.Name); err != nil {
 			rows.Close()
 			return layout, err
 		}
@@ -279,7 +296,7 @@ func layoutPresentationResources(ctx context.Context, tx *sqlite.Tx) (model.Layo
 	if err != nil {
 		return layout, err
 	}
-	return layout, nil
+	return completePresentationResources(ctx, tx, layout)
 }
 
 func effectivePresentationResources(current, incoming model.LayoutDefinition, replace bool) (model.LayoutDefinition, error) {
@@ -287,6 +304,22 @@ func effectivePresentationResources(current, incoming model.LayoutDefinition, re
 		return incoming, nil
 	}
 	var err error
+	current.SignalProfiles, err = mergePresentationItems(current.SignalProfiles, incoming.SignalProfiles, "signal profile", func(p model.SignalProfile) string { return p.ID })
+	if err != nil {
+		return current, err
+	}
+	current.SignalDecoderProfiles, err = mergePresentationItems(current.SignalDecoderProfiles, incoming.SignalDecoderProfiles, "decoder profile", func(p model.SignalDecoderProfile) string { return p.ID })
+	if err != nil {
+		return current, err
+	}
+	current.Routes, err = mergePresentationItems(current.Routes, incoming.Routes, "route", func(r model.RouteDefinition) string { return r.ID })
+	if err != nil {
+		return current, err
+	}
+	current.TurnoutTopologies, err = mergePresentationItems(current.TurnoutTopologies, incoming.TurnoutTopologies, "turnout topology", func(t model.TurnoutTopology) string { return t.TurnoutID })
+	if err != nil {
+		return current, err
+	}
 	current.Signals, err = mergePresentationItems(current.Signals, incoming.Signals, "signal", func(v model.SignalDefinition) string { return v.ID })
 	if err != nil {
 		return model.LayoutDefinition{}, err

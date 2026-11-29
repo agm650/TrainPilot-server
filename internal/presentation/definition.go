@@ -35,3 +35,10 @@ func Definition(value model.LayoutPresentation) (model.LayoutPresentationDefinit
 		LayoutPresentation: value,
 	}, nil
 }
+
+// The strong ETag covers the canonical drawing and both logical revisions.
+func ETag(definition model.LayoutPresentationDefinition) string {
+	data, _ := json.Marshal(definition)
+	digest := sha256.Sum256(data)
+	return `"` + hex.EncodeToString(digest[:]) + `"`
+}

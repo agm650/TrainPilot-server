@@ -50,6 +50,8 @@ type LayoutBlockStyle struct {
 }
 
 type LayoutSignalPosition struct {
+	Anchor          *LayoutSignalAnchor `json:"anchor"`
+	anchorOmitted   bool
 	SignalID        string  `json:"signalId"`
 	X               float64 `json:"x"`
 	Y               float64 `json:"y"`
@@ -71,7 +73,9 @@ type LayoutPresentation struct {
 
 // LayoutPresentationDefinition is the public, revisioned read model.
 type LayoutPresentationDefinition struct {
-	Revision string `json:"revision"`
+	Revision           string `json:"revision"`
+	TopologyRevision   string `json:"topologyRevision"`
+	SignallingRevision string `json:"signallingRevision"`
 	LayoutPresentation
 }
 
@@ -257,6 +261,18 @@ func ValidateLayoutPresentation(p LayoutPresentation, layout LayoutDefinition) e
 		}
 		if !finite(symbol.X) || !finite(symbol.Y) || !finite(symbol.RotationDegrees) {
 			return invalidResource("layout_signal_position_invalid", "signal", symbol.SignalID, "signal %q has non-finite coordinates", symbol.SignalID)
+		}
+		if a := symbol.Anchor; a != nil {
+			var signal SignalDefinition
+			for _, d := range layout.Signals {
+				if d.ID == symbol.SignalID {
+					signal = d
+					break
+				}
+			}
+			if a.Kind != "track-section" || a.TrackSectionID != signal.Placement.TrackSectionID || !paths[a.TrackSectionID] || !finite(a.PositionRatio) || a.PositionRatio < 0 || a.PositionRatio > 1 || !finite(a.LateralOffset) || !finite(a.RotationOffsetDegrees) {
+				return invalidResource("layout_signal_anchor_invalid", "signal", symbol.SignalID, "signal %q has invalid track anchor", symbol.SignalID)
+			}
 		}
 		placed[symbol.SignalID] = true
 	}

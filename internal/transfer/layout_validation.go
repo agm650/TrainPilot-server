@@ -21,13 +21,14 @@ type LayoutDiagnostic struct {
 }
 
 type LayoutValidationResult struct {
-	Valid    bool               `json:"valid"`
-	Errors   []LayoutDiagnostic `json:"errors"`
-	Warnings []LayoutDiagnostic `json:"warnings"`
+	Valid    bool                      `json:"valid"`
+	Errors   []LayoutDiagnostic        `json:"errors"`
+	Warnings []LayoutDiagnostic        `json:"warnings"`
+	Effects  store.LayoutImportEffects `json:"effects"`
 }
 
 func newLayoutValidationResult() LayoutValidationResult {
-	return LayoutValidationResult{Valid: true, Errors: []LayoutDiagnostic{}, Warnings: []LayoutDiagnostic{}}
+	return LayoutValidationResult{Valid: true, Errors: []LayoutDiagnostic{}, Warnings: []LayoutDiagnostic{}, Effects: store.LayoutImportEffects{DeletedSignalIDs: []string{}}}
 }
 
 // ValidateLayout runs the import checks against current database state. The
@@ -43,12 +44,13 @@ func (s *Service) ValidateLayout(ctx context.Context, user model.User, data []by
 		result.Valid = false
 		return result, nil
 	}
-	if err := validateLayout(&doc.Layout); err != nil {
+	if err := validateLayoutStructure(&doc.Layout); err != nil {
 		result.Errors = append(result.Errors, layoutDiagnostics(err)...)
 		result.Valid = false
 		return result, nil
 	}
-	if err := s.store.ValidateLayoutImport(ctx, doc.Layout, replace); err != nil {
+	plan, err := s.store.PlanLayoutImport(ctx, doc.Layout, replace, doc.formatVersion)
+	if err != nil {
 		if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, sqlite.ErrRollbackFailed) || !isLayoutValidationError(err) {
 			return result, err
 		}
@@ -56,6 +58,7 @@ func (s *Service) ValidateLayout(ctx context.Context, user model.User, data []by
 		result.Valid = false
 		return result, nil
 	}
+	result.Effects = plan.Effects
 	graph, err := topology.Build(doc.Layout)
 	if err != nil {
 		return result, err // already validated by the import pipeline
@@ -71,6 +74,9 @@ func (s *Service) ValidateLayout(ctx context.Context, user model.User, data []by
 }
 
 func isLayoutValidationError(err error) bool {
+	if errors.Is(err, store.ErrSignalAnchorUpgradeRequired) {
+		return true
+	}
 	if errors.Is(err, model.ErrInvalidSignalLayout) || errors.Is(err, model.ErrInvalidSignal) || errors.Is(err, model.ErrInvalidSignalProfile) {
 		return true
 	}
@@ -111,6 +117,8 @@ func layoutDiagnostics(err error) []LayoutDiagnostic {
 	}
 	code := "layout_invalid"
 	switch {
+	case errors.Is(err, store.ErrSignalAnchorUpgradeRequired):
+		code = "layout_signal_anchor_upgrade_required"
 	case errors.Is(err, store.ErrAccessoryAddressConflict):
 		code = "accessory_address_conflict"
 	case errors.Is(err, store.ErrTurnoutConfigurationPending):

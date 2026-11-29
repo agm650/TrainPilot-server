@@ -43,6 +43,7 @@ var publicEndpointInventory = []endpointDefinition{
 	{"POST", "/api/v1/occupancy/snapshot", "external"},
 	{"GET", "/api/v1/topology", "passive"},
 	{"GET", "/api/v1/layout/presentation", "passive"},
+	{"PUT", "/api/v1/layout/presentation", "active"},
 	{"GET", "/api/v1/turnouts", "passive"},
 	{"GET", "/api/v1/turnouts/diagnostics", "passive"},
 	{"GET", "/api/v1/signals", "passive"},

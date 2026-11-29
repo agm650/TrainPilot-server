@@ -132,6 +132,24 @@ func (s *Server) signalConfigureAllowed(w http.ResponseWriter, r *http.Request) 
 func (s *Server) applySignalConfiguration(ctx context.Context, id string, next *model.SignalDefinition, resource, resourceID string, candidate any, apply func() error) error {
 	s.configurationMu.Lock()
 	defer s.configurationMu.Unlock()
+	before, err := s.presentationRevision(ctx)
+	if err != nil {
+		return err
+	}
+	write := apply
+	apply = func() error {
+		if err := write(); err != nil {
+			return err
+		}
+		after, err := s.presentationRevision(ctx)
+		if err != nil {
+			return err
+		}
+		if before != after {
+			s.events.Publish("layout.presentation.changed", map[string]string{"revision": after})
+		}
+		return nil
+	}
 	if resource != "signals" {
 		definitions, err := s.store.ListSignals(ctx)
 		if err != nil {

@@ -94,17 +94,25 @@ func New(base string) *Client {
 	return &Client{BaseURL: strings.TrimRight(base, "/"), HTTP: &http.Client{Timeout: 10 * time.Second}}
 }
 func (c *Client) Do(ctx context.Context, method, path string, body, out any) (int, error) {
+	status, _, err := c.doWithHeaders(ctx, method, path, body, out, nil)
+	return status, err
+}
+
+func (c *Client) doWithHeaders(ctx context.Context, method, path string, body, out any, headers http.Header) (int, http.Header, error) {
 	var reader io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 		reader = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, reader)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
+	}
+	for key, values := range headers {
+		req.Header[key] = append([]string(nil), values...)
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -114,19 +122,19 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) (in
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		b, _ := io.ReadAll(resp.Body)
-		return resp.StatusCode, newHTTPError(resp.StatusCode, resp.Status, b)
+		return resp.StatusCode, resp.Header.Clone(), newHTTPError(resp.StatusCode, resp.Status, b)
 	}
 	if out != nil && resp.StatusCode != http.StatusNoContent {
 		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-			return resp.StatusCode, err
+			return resp.StatusCode, resp.Header.Clone(), err
 		}
 	}
-	return resp.StatusCode, nil
+	return resp.StatusCode, resp.Header.Clone(), nil
 }
 
 func newHTTPError(statusCode int, status string, body []byte) *HTTPError {

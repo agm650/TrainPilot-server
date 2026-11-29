@@ -34,7 +34,10 @@ func (s *Store) writeSignalResource(ctx context.Context, table, id string, creat
 		if err := write(tx); err != nil {
 			return err
 		}
-		return validateStoredSignalProfiles(ctx, tx)
+		if err := validateStoredSignalProfiles(ctx, tx); err != nil {
+			return err
+		}
+		return resolveStoredAnchors(ctx, tx)
 	}))
 }
 

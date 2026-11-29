@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: DCC Control Server Events
-  version: 1.25.0
+  version: 1.26.0
   description: >-
     WebSocket event contract for native clients, including complete sequenced
     snapshots and explicit resynchronization requests. After a snapshot, clients
@@ -52,6 +52,7 @@ channels:
       routeReleased: { $ref: '#/components/messages/RouteReleased' }
       rollingStockImported: { $ref: '#/components/messages/RollingStockImported' }
       layoutImported: { $ref: '#/components/messages/LayoutImported' }
+      layoutPresentationChanged: { $ref: '#/components/messages/LayoutPresentationChanged' }
       clientHeartbeat: { $ref: '#/components/messages/ClientHeartbeat' }
       clientSnapshotRequest: { $ref: '#/components/messages/ClientSnapshotRequest' }
 operations:
@@ -85,6 +86,7 @@ operations:
       - $ref: '#/channels/events/messages/routeReleased'
       - $ref: '#/channels/events/messages/rollingStockImported'
       - $ref: '#/channels/events/messages/layoutImported'
+      - $ref: '#/channels/events/messages/layoutPresentationChanged'
   sendHeartbeat:
     action: send
     channel: { $ref: '#/channels/events' }
@@ -826,3 +828,19 @@ components:
                   routes: { type: integer, minimum: 0 }
                   replace: { type: boolean }
                   userId: { type: string, format: uuid }
+
+    LayoutPresentationChanged:
+      name: layout.presentation.changed
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/EventEnvelope'
+          - type: object
+            properties:
+              type: { const: layout.presentation.changed }
+              payload:
+                type: object
+                additionalProperties: false
+                required: [revision]
+                description: Invalidate the drawing cache and GET the canonical presentation with its fresh ETag. Logical edits may also rotate anchored symbols. Layout import emits layout.imported instead.
+                properties:
+                  revision: { type: string, pattern: '^[0-9a-f]{64}$' }

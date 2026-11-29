@@ -213,7 +213,10 @@ func (s *Store) ReplaceTopologyDefinition(ctx context.Context, definition model.
 		if err := replaceBlockMemberships(ctx, tx, blocks); err != nil {
 			return err
 		}
-		return validateStoredSignalProfiles(ctx, tx)
+		if err := validateStoredSignalProfiles(ctx, tx); err != nil {
+			return err
+		}
+		return resolveStoredAnchors(ctx, tx)
 	})
 }
 

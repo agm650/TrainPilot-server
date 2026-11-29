@@ -197,12 +197,16 @@ func (s *Store) ListTurnouts(ctx context.Context) (out []model.Turnout, err erro
 // loadTurnoutDefinitions loads each definition table once for the full list.
 // GetTurnout keeps its focused lookup for commands and geometry validation.
 func (s *Store) loadTurnoutDefinitions(ctx context.Context, turnouts []model.Turnout) error {
+	return loadTurnoutDefinitions(ctx, s.DB, turnouts)
+}
+
+func loadTurnoutDefinitions(ctx context.Context, reader signalReader, turnouts []model.Turnout) error {
 	index := make(map[string]int, len(turnouts))
 	for i := range turnouts {
 		index[turnouts[i].ID] = i
 	}
 
-	rows, err := s.DB.QueryContext(ctx, `SELECT turnout_id,endpoint_id,linear_address,inverted FROM turnout_endpoints ORDER BY turnout_id,ordinal,endpoint_id`)
+	rows, err := reader.QueryContext(ctx, `SELECT turnout_id,endpoint_id,linear_address,inverted FROM turnout_endpoints ORDER BY turnout_id,ordinal,endpoint_id`)
 	if err != nil {
 		return err
 	}
@@ -226,7 +230,7 @@ func (s *Store) loadTurnoutDefinitions(ctx context.Context, turnouts []model.Tur
 	rows.Close()
 
 	positions := make(map[string]map[string]int, len(turnouts))
-	rows, err = s.DB.QueryContext(ctx, `SELECT turnout_id,position_id,label FROM turnout_positions ORDER BY turnout_id,ordinal,position_id`)
+	rows, err = reader.QueryContext(ctx, `SELECT turnout_id,position_id,label FROM turnout_positions ORDER BY turnout_id,ordinal,position_id`)
 	if err != nil {
 		return err
 	}
@@ -252,7 +256,7 @@ func (s *Store) loadTurnoutDefinitions(ctx context.Context, turnouts []model.Tur
 	}
 	rows.Close()
 
-	rows, err = s.DB.QueryContext(ctx, `SELECT turnout_id,position_id,endpoint_id,required_position FROM turnout_position_endpoints ORDER BY turnout_id,position_id,endpoint_id`)
+	rows, err = reader.QueryContext(ctx, `SELECT turnout_id,position_id,endpoint_id,required_position FROM turnout_position_endpoints ORDER BY turnout_id,position_id,endpoint_id`)
 	if err != nil {
 		return err
 	}
@@ -277,7 +281,7 @@ func (s *Store) loadTurnoutDefinitions(ctx context.Context, turnouts []model.Tur
 		return err
 	}
 	for i := range turnouts {
-		steps, err := readTurnoutInitialization(ctx, s.DB, turnouts[i].ID)
+		steps, err := readTurnoutInitialization(ctx, reader, turnouts[i].ID)
 		if err != nil {
 			return err
 		}

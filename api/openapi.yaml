@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: DCC Control Server API
-  version: 1.33.0
+  version: 1.34.0
   description: >-
     Contract for native DCC clients. User administration is deliberately absent
     from this public API and is available only over the local administration socket.
@@ -447,11 +447,18 @@ paths:
       responses:
         '200':
           description: Canonical graphical layout presentation.
+          headers:
+            ETag:
+              required: true
+              description: Strong opaque token covering the canonical drawing and topology/signalling revisions. Send unchanged in If-Match.
+              schema: { type: string }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/LayoutPresentationDefinition' }
               example:
                 revision: 66d1f79391497b6a68e617899f73e89ea16d900720a765039a2a15203677ad97
+                topologyRevision: '0000000000000000000000000000000000000000000000000000000000000000'
+                signallingRevision: ''
                 coordinateSystem: layout-units
                 gridSpacing: 20
                 nodes: []
@@ -459,6 +466,43 @@ paths:
                 turnouts: []
                 blocks: []
         '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      operationId: updateLayoutPresentation
+      description: Administrator-only replacement of the complete drawing. Resolves signal anchors on oriented track geometry. Does not change logical definitions, reset occupancy or send DCC commands. Identical canonical content preserves the revision and emits no event.
+      parameters:
+        - in: header
+          name: If-Match
+          required: true
+          description: Single strong ETag from the latest GET. Weak tokens, lists and wildcard are rejected. All three revisions are checked atomically with the write.
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LayoutPresentationInput' }
+      responses:
+        '200':
+          description: Canonical persisted drawing, including resolved signal coordinates.
+          headers:
+            ETag:
+              required: true
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LayoutPresentationDefinition' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '412':
+          description: layout_presentation_revision_conflict; category conflict. Reload drawing and logical context before resolving the edit.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '428':
+          description: layout_presentation_precondition_required; category conflict. If-Match is absent.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
   /api/v1/signals:
     post:
       operationId: createSignal
@@ -1148,8 +1192,17 @@ components:
     LayoutValidationResult:
       type: object
       additionalProperties: false
-      required: [valid, errors, warnings]
+      required: [valid, errors, warnings, effects]
       properties:
+        effects:
+          type: object
+          additionalProperties: false
+          required: [deletedSignalIds]
+          properties:
+            deletedSignalIds:
+              type: array
+              items: { type: string }
+              description: Sorted IDs removed by the effective import, including the section/signal cascade. Dry-run only; no reservation and no DCC command.
         valid: { type: boolean }
         errors:
           type: array
@@ -1470,8 +1523,10 @@ components:
     LayoutPresentationDefinition:
       type: object
       additionalProperties: false
-      required: [revision, coordinateSystem, gridSpacing, nodes, trackSections, turnouts, blocks]
+      required: [revision, topologyRevision, signallingRevision, coordinateSystem, gridSpacing, nodes, trackSections, turnouts, blocks]
       properties:
+        topologyRevision: { type: string, pattern: '^[0-9a-f]{64}$' }
+        signallingRevision: { type: string, description: Signal configuration revision; empty on a layout without signal configuration. }
         signals:
           type: array
           items: { $ref: '#/components/schemas/LayoutSignalPosition' }
@@ -2098,13 +2153,53 @@ components:
     LayoutSignalPosition:
       type: object
       additionalProperties: false
-      required: [signalId, x, y, rotationDegrees, mirrored]
+      required: [signalId, x, y, rotationDegrees, mirrored, anchor]
       properties:
+        anchor:
+          oneOf:
+            - $ref: '#/components/schemas/LayoutSignalAnchor'
+            - type: 'null'
+          description: Track-relative anchor, or explicit null for a free symbol. With an anchor, input coordinates and rotation are provisional and replaced by server resolution.
         signalId: { type: string, minLength: 1 }
         x: { type: number }
         y: { type: number }
         rotationDegrees: { type: number }
         mirrored: { type: boolean }
+
+    LayoutSignalAnchor:
+      type: object
+      additionalProperties: false
+      required: [kind, trackSectionId, positionRatio, lateralOffset, rotationOffsetDegrees]
+      description: Position along the full graphical track section from A to B, measured by arc length. Must match the signal logical placement. Positive lateral offset follows the canvas normal (-ty,tx). Logical direction adds 180 degrees when entry is B. See docs/LAYOUT_SIGNAL_ANCHOR_CONTRACT.md and shared geometry fixtures.
+      properties:
+        kind: { const: track-section }
+        trackSectionId: { type: string, minLength: 1 }
+        positionRatio: { type: number, minimum: 0, maximum: 1 }
+        lateralOffset: { type: number }
+        rotationOffsetDegrees: { type: number }
+
+    LayoutPresentationInput:
+      type: object
+      additionalProperties: false
+      required: [coordinateSystem, gridSpacing, nodes, trackSections, turnouts, blocks, signals]
+      properties:
+        coordinateSystem: { const: layout-units }
+        gridSpacing: { type: number, exclusiveMinimum: 0 }
+        nodes:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutNodePosition' }
+        trackSections:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutTrackPath' }
+        turnouts:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutTurnoutPosition' }
+        blocks:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutBlockStyle' }
+        signals:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutSignalPosition' }
 
     SignalDownstream:
       oneOf:

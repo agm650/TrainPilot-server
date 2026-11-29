@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	presentationpkg "github.com/agm650/TrainPilot-server/internal/presentation"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
 	"github.com/agm650/TrainPilot-server/internal/topology"
 )
@@ -268,6 +269,10 @@ func (s *Store) ValidateLayoutImport(ctx context.Context, layout model.LayoutDef
 }
 
 func (s *Store) importLayout(ctx context.Context, layout model.LayoutDefinition, replace, dryRun bool) error {
+	return s.importLayoutVersion(ctx, layout, replace, dryRun, 0, nil)
+}
+
+func (s *Store) importLayoutVersion(ctx context.Context, layout model.LayoutDefinition, replace, dryRun bool, version int, plan *LayoutImportPlan) error {
 	if !dryRun {
 		unlockConfiguration := s.lockTurnoutConfigurationMutation()
 		defer unlockConfiguration()
@@ -304,11 +309,17 @@ func (s *Store) importLayout(ctx context.Context, layout model.LayoutDefinition,
 		if err != nil {
 			return err
 		}
-		resources, err := effectivePresentationResources(currentResources, validatedLayout, replace)
+		currentPresentation, err := readLayoutPresentation(ctx, tx)
 		if err != nil {
 			return err
 		}
-		currentPresentation, err := readLayoutPresentation(ctx, tx)
+		if err := guardLegacyAnchors(currentResources, currentPresentation, layout, replace, version); err != nil {
+			return err
+		}
+		layout = cascadeSectionSignals(currentResources, layout, replace)
+		validatedLayout = layout
+		validatedLayout.Turnouts = normalizedTurnouts
+		resources, err := effectivePresentationResources(currentResources, validatedLayout, replace)
 		if err != nil {
 			return err
 		}
@@ -316,7 +327,8 @@ func (s *Store) importLayout(ctx context.Context, layout model.LayoutDefinition,
 		if err != nil {
 			return err
 		}
-		if err := model.ValidateLayoutPresentation(presentation, resources); err != nil {
+		presentation, err = presentationpkg.Resolve(presentation, resources)
+		if err != nil {
 			return err
 		}
 		if err := rejectPendingTurnoutConfiguration(ctx, tx, normalizedTurnouts, replace); err != nil {
@@ -435,10 +447,15 @@ func (s *Store) importLayout(ctx context.Context, layout model.LayoutDefinition,
 		if err := replaceSignalDefinitions(ctx, tx, layout.SignalProfiles, layout.Signals, false); err != nil {
 			return err
 		}
-		if layout.Presentation != nil || replace {
-			if err := replaceLayoutPresentation(ctx, tx, presentation); err != nil {
+		if err := replaceLayoutPresentation(ctx, tx, presentation); err != nil {
+			return err
+		}
+		if plan != nil {
+			next, err := readSignals(ctx, tx)
+			if err != nil {
 				return err
 			}
+			*plan = layoutRetirements(currentResources.Signals, next)
 		}
 		if dryRun {
 			return errLayoutDryRun

@@ -28,9 +28,9 @@ un mécanisme de migration explicite.
 | Élément | Version |
 | --- | --- |
 | Application | Injectée à la construction ; `dev` hors release |
-| HTTP | 1.33.0 ; minimum client 1.0.0 |
-| Événements | 1.25.0 ; minimum client 1.3.0 |
-| Archive de circuit | 15 ; formats 1 à 14 lisibles |
+| HTTP | 1.34.0 ; minimum client 1.0.0 |
+| Événements | 1.26.0 ; minimum client 1.3.0 |
+| Archive de circuit | 16 ; formats 1 à 15 lisibles |
 | Matériel roulant | 7 |
 
 Les sections de livraison ci-dessous conservent leurs versions historiques.
@@ -261,3 +261,19 @@ Le serveur choisit l'ID d'aspect ; les clients et décodeurs gèrent le rendu.
 Les clients relisent le profil après `signal.configuration.changed`.
 Voir [le contrat des règles](SIGNAL_RULES.md) pour les conditions, limites,
 inconnues et protections prioritaires.
+
+## Ancrage graphique des signaux
+
+HTTP **1.34.0**, Events **1.26.0** et layout **16** ajoutent les ancrages relatifs
+aux sections. Les minima clients restent inchangés. Chaque symbole récent
+déclare `anchor`, objet complet ou `null`. Les anciens symboles restent libres.
+Le GET de présentation ajoute les révisions logiques et un ETag fort. Le nouveau
+PUT administrateur exige `If-Match` et toutes les collections graphiques.
+Les erreurs 412 et 428 utilisent la catégorie `conflict`.
+
+`layout.presentation.changed` invalide le cache graphique. Une écriture
+identique est silencieuse. L’import conserve son seul événement `layout.imported`.
+Les anciens imports menaçant des ancrages sont refusés en 409
+`layout_signal_anchor_upgrade_required`. Les suppressions de signaux calculées
+apparaissent dans `layout/validate.effects.deletedSignalIds`.
+Voir [le contrat livré](LAYOUT_SIGNAL_ANCHOR_CONTRACT.md).

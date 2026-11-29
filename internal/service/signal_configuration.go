@@ -95,3 +95,26 @@ func (s *SignalService) retireSignalEndpoint(ctx context.Context, d model.Signal
 	}
 	return nil
 }
+
+// Plan under the runtime configuration lock. The preflight has no hardware
+// side effects; every retired endpoint receives its previous fallback before
+// the import transaction is allowed to remove or replace its definition.
+func (s *SignalService) ApplyLayoutWithRetirements(ctx context.Context, prepare func() ([]model.SignalDefinition, error), apply func() error) error {
+	s.reloadMu.Lock()
+	defer s.reloadMu.Unlock()
+	retiring, err := prepare()
+	if err != nil {
+		return err
+	}
+	if len(retiring) > 0 {
+		s.Invalidate("configuration_unavailable")
+		for _, d := range retiring {
+			if err := s.retireSignalEndpoint(ctx, d); err != nil {
+				reloadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), signalCommandTimeout)
+				defer cancel()
+				return errors.Join(err, s.reloadLocked(reloadCtx))
+			}
+		}
+	}
+	return s.applyLayoutLocked(ctx, apply)
+}

@@ -43,6 +43,14 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- Track-relative signal anchors follow line and cubic paths using arc length.
+  Added administrator drawing PUT with atomic ETag checks, context revisions
+  and layout.presentation.changed events. Drawing-only edits preserve running
+  signals and occupancy. Section deletion cascades to signals and retires old
+  endpoints before publication; dry-run exposes deletion effects. Legacy imports
+  cannot erase anchors. HTTP 1.34.0, Events 1.26.0 and layout 16. Shared geometry
+  fixtures cover client parity; macOS changes and hardware acceptance are separate.
+
 - Custom business aspects and server-side declarative selection rules, including
   N+1/N+2 occupancy, route/turnout guards, signal dependencies and stable-time
   conditions. Signal API writes copy presets into exclusive instances and can

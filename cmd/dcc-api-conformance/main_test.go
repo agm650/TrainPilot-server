@@ -91,7 +91,7 @@ func TestCompoundTurnoutContractsAreDocumented(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, fragment := range []string{
-		"version: 1.33.0",
+		"version: 1.34.0",
 		"operationId: validateLayoutArchive",
 		"TopologyDefinition:",
 		"LayoutPresentationDefinition:",
@@ -107,7 +107,7 @@ func TestCompoundTurnoutContractsAreDocumented(t *testing.T) {
 		}
 	}
 	for _, fragment := range []string{
-		"version: 1.25.0",
+		"version: 1.26.0",
 		"topologyRevision:",
 		"layoutPresentationRevision:",
 		"name: turnout.commanded",
