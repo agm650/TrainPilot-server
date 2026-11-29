@@ -13,6 +13,9 @@ import (
 )
 
 type Config struct {
+	Logging struct {
+		File string `json:"file"`
+	} `json:"logging"`
 	HTTP struct {
 		Listen  string `json:"listen"`
 		TLSCert string `json:"tlsCert,omitempty"`

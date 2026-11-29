@@ -31,6 +31,13 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- REL-003: production configuration with persistent paths and demo/test APIs
+  disabled, explicit Linux installation and systemd, SysVinit and OpenRC services.
+  Installation preserves existing configuration and never starts a central.
+  The administration socket uses /run/dccd outside private /tmp namespaces.
+  Optional file logging supports lossless writer reopen on SIGHUP; service
+  reload reopens logs without reloading configuration or moving hardware.
+
 - REL-002: shared application version, commit and build date injected into all
   four binaries, available through `--version` and `system/info.build`.
   `serverVersion` now identifies the actual build. HTTP 1.28.0 is additive;

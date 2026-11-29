@@ -1,0 +1,32 @@
+#!/bin/sh
+umask 027
+### BEGIN INIT INFO
+# Provides:          dccd
+# Required-Start:    $network $remote_fs
+# Required-Stop:     $network $remote_fs
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: TrainPilot DCC server
+### END INIT INFO
+set -eu
+DAEMON=/usr/local/bin/dccd
+CONFIG=/etc/dccd/config.json
+PIDFILE=/run/dccd/dccd.pid
+case "${1:-}" in
+ start)
+  install -d -m 0750 -o dccd -g dccd /run/dccd
+  start-stop-daemon --start --quiet --oknodo --background --make-pidfile --pidfile "$PIDFILE" --chuid dccd:dccd --chdir /var/lib/dccd --exec "$DAEMON" -- serve --config "$CONFIG"
+  ;;
+ stop)
+  start-stop-daemon --stop --quiet --oknodo --retry TERM/15/KILL/5 --pidfile "$PIDFILE" --exec "$DAEMON"
+  rm -f "$PIDFILE"
+  ;;
+ restart) "$0" stop; "$0" start ;;
+ reload)
+  start-stop-daemon --stop --quiet --signal HUP --pidfile "$PIDFILE" --exec "$DAEMON"
+  ;;
+ status)
+  start-stop-daemon --status --pidfile "$PIDFILE" --exec "$DAEMON"
+  ;;
+ *) echo "usage: $0 {start|stop|restart|reload|status}" >&2; exit 2 ;;
+esac

@@ -1,0 +1,51 @@
+{
+  "http": {
+    "listen": "127.0.0.1:8080",
+    "tlsCert": "",
+    "tlsKey": ""
+  },
+  "diagnostics": {
+    "enabled": false,
+    "listen": "127.0.0.1:6060",
+    "metrics": true,
+    "pprof": false,
+    "logFeedback": false
+  },
+  "admin": {
+    "socket": "/run/dccd/admin.sock",
+    "mode": 432
+  },
+  "database": {
+    "path": "/var/lib/dccd/dcc-control.db",
+    "journalMode": "wal"
+  },
+  "station": {
+    "driver": "simulator",
+    "address": "127.0.0.1",
+    "port": 21105,
+    "transport": "tcp",
+    "offlineAfter": "10s",
+    "accessoryPulse": "100ms"
+  },
+  "security": {
+    "accessTokenTTL": "15m",
+    "refreshTokenTTL": "720h"
+  },
+  "control": {
+    "leaseTTL": "10m",
+    "stopGrace": "2s",
+    "monitorPeriod": "250ms"
+  },
+  "turnout": {
+    "confirmationTimeout": "2s"
+  },
+  "signalling": {
+    "safetyDispatchBudget": "100ms",
+    "refreshInterval": "0s"
+  },
+  "testAPI": false,
+  "seedDemo": false,
+  "logging": {
+    "file": "/var/log/dccd/dccd.log"
+  }
+}

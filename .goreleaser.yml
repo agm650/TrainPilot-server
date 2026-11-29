@@ -108,6 +108,7 @@ archives:
       - api/*.yaml
       - docs/**
       - deploy/**
+      - scripts/install-linux.sh
       - scripts/test-turnouts.sh
       - scripts/benchmark-prepare-users.sh
       - benchmarks/README.md

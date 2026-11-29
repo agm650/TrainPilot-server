@@ -22,6 +22,7 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/config"
 	"github.com/agm650/TrainPilot-server/internal/events"
+	"github.com/agm650/TrainPilot-server/internal/logfile"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/service"
@@ -85,10 +86,26 @@ func loadServeConfig(args []string) (config.Config, error) {
 	return cfg, nil
 }
 
-func serve(args []string) error {
+func serve(args []string) (result error) {
 	cfg, err := loadServeConfig(args)
 	if err != nil {
 		return err
+	}
+	var fileLog *logfile.Writer
+	if cfg.Logging.File != "" {
+		fileLog, err = logfile.Open(cfg.Logging.File)
+		if err != nil {
+			return err
+		}
+		previous := log.Writer()
+		log.SetOutput(fileLog)
+		defer func() {
+			if result != nil {
+				log.Printf("server failed: %v", result)
+			}
+			log.SetOutput(previous)
+			_ = fileLog.Close()
+		}()
 	}
 	db, err := store.OpenWithJournalMode(cfg.Database.Path, cfg.Database.JournalMode)
 	if err != nil {
@@ -125,7 +142,11 @@ func serve(args []string) error {
 		}
 	}
 	if cfg.Diagnostics.LogFeedback {
-		railway.SetFeedbackLogger(slog.New(slog.NewTextHandler(os.Stdout, nil)))
+		output := slog.NewTextHandler(os.Stdout, nil)
+		if fileLog != nil {
+			output = slog.NewTextHandler(fileLog, nil)
+		}
+		railway.SetFeedbackLogger(slog.New(output))
 	}
 	control := service.NewControlService(db, st, bus, clk, cfg.Control.LeaseTTL, cfg.Control.StopGrace, cfg.Control.MonitorPeriod)
 	control.SetSafetyDispatchBudget(cfg.Signalling.SafetyDispatchBudget)
@@ -194,14 +215,28 @@ func serve(args []string) error {
 		}()
 	}
 	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(sig)
 	var serveErr error
-	select {
-	case s := <-sig:
-		log.Printf("received %s", s)
-	case err := <-errCh:
-		if !errors.Is(err, http.ErrServerClosed) {
-			serveErr = err
+shutdown:
+	for {
+		select {
+		case received := <-sig:
+			if received == syscall.SIGHUP {
+				if fileLog != nil {
+					if err := fileLog.Reopen(); err != nil {
+						log.Printf("reopen logs: %v", err)
+					}
+				}
+				continue
+			}
+			log.Printf("received %s", received)
+			break shutdown
+		case err := <-errCh:
+			if !errors.Is(err, http.ErrServerClosed) {
+				serveErr = err
+			}
+			break shutdown
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

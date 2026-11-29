@@ -11,7 +11,7 @@ BINARIES = {"bin/dccd", "bin/dccctl", "bin/dcc-api-conformance", "bin/trainpilot
 
 def required_files(source):
     result = {"README.md", "CHANGELOG.md", "config.json", "benchmarks/README.md",
-              "scripts/test-turnouts.sh", "scripts/benchmark-prepare-users.sh"}
+              "scripts/install-linux.sh", "scripts/test-turnouts.sh", "scripts/benchmark-prepare-users.sh"}
     for directory in ("docs", "deploy", "api", "benchmarks/profiles", "benchmarks/fixtures"):
         result.update(str(p.relative_to(source)) for p in (source / directory).rglob("*") if p.is_file() and not any(part.startswith(".") for part in p.relative_to(source).parts))
     return result
