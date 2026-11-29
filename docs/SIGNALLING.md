@@ -1,5 +1,8 @@
 # Signalisation — spécification SIG-001
 
+Le [suivi du lot E](SIGNALLING_LOT_E.md) décrit les extensions livrées et leurs
+limites, notamment les cibles complexes de SIG-024.
+
 Le nouveau `trainpilot_tickets/Lot_B` étend cette base. Voir
 [profils matériels et administration](SIGNALLING_LOT_B.md) pour la livraison
 du 26 novembre 2026 : associations de profils, DARK manuel et format layout 10.

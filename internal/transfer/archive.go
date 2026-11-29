@@ -22,7 +22,7 @@ import (
 const (
 	FormatID            = "org.dcc-control.package"
 	FormatVersion       = 7 // rolling-stock archives
-	LayoutFormatVersion = 12
+	LayoutFormatVersion = 13
 	OldestVersion       = 1
 	MaxArchiveSize      = 25 << 20
 	MaxEntrySize        = 10 << 20
@@ -351,6 +351,20 @@ func readArchive(data []byte, packageType, documentName string, target any) erro
 	}
 	if err := decodeZipJSON(docFile, target); err != nil {
 		return err
+	}
+	if doc, ok := target.(*LayoutDocument); ok && manifest.Version < 13 {
+		for _, decoder := range doc.Layout.SignalDecoderProfiles {
+			if decoder.Capabilities != nil {
+				return errors.New("signal decoder capabilities require layout format 13")
+			}
+		}
+		for _, profile := range doc.Layout.SignalProfiles {
+			for _, light := range profile.Lights {
+				if light.Position != nil {
+					return errors.New("signal light positions require layout format 13")
+				}
+			}
+		}
 	}
 	if doc, ok := target.(*LayoutDocument); ok && manifest.Version >= 12 {
 		for i := range doc.Layout.Turnouts {

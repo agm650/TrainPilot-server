@@ -9,13 +9,26 @@ import (
 // signalling rules, placement and address. Bindings connect logical aspects
 // (e.g. S/A/VL) to hardware functions (e.g. STOP/WARNING/CLEAR).
 type SignalDecoderProfile struct {
-	ID          string         `json:"id"`
-	Name        string         `json:"name"`
-	AspectCodes map[string]int `json:"aspectCodes"`
+	ID           string                     `json:"id"`
+	Name         string                     `json:"name"`
+	AspectCodes  map[string]int             `json:"aspectCodes"`
+	Capabilities *SignalDecoderCapabilities `json:"capabilities,omitempty"`
+}
+
+// Optional declarations describe the configured decoder, not the station.
+// Omission preserves legacy mappings without claiming verified lamp capacity.
+type SignalDecoderCapabilities struct {
+	MaxLights  int  `json:"maxLights"`
+	MaxTargets int  `json:"maxTargets"`
+	Flashing   bool `json:"flashing"`
 }
 
 func NormalizeSignalDecoderProfile(p SignalDecoderProfile) SignalDecoderProfile {
 	p.AspectCodes = maps.Clone(p.AspectCodes)
+	if p.Capabilities != nil {
+		capabilities := *p.Capabilities
+		p.Capabilities = &capabilities
+	}
 	return p
 }
 
@@ -31,12 +44,33 @@ func ValidateSignalDecoderProfile(p SignalDecoderProfile) error {
 	if !validSignalID(p.ID) || !validSignalID(p.Name) || len(p.AspectCodes) == 0 {
 		return invalid("id, name and aspect codes are required")
 	}
+	if c := p.Capabilities; c != nil && (c.MaxLights < 1 || c.MaxLights > MaxSignalLights || c.MaxTargets < 1 || c.MaxTargets > c.MaxLights) {
+		return invalid("capacity requires 1..9 lights and 1..maxLights targets")
+	}
 	used := map[int]bool{}
 	for id, code := range p.AspectCodes {
 		if !validSignalID(id) || code < MinSignalAspectCode || code > MaxSignalAspectCode || used[code] {
 			return invalid("invalid or duplicate aspect code")
 		}
 		used[code] = true
+	}
+	return nil
+}
+
+func ValidateSignalDecoderCompatibility(p SignalProfile, decoder SignalDecoderProfile) error {
+	c := decoder.Capabilities
+	if c == nil {
+		return nil
+	}
+	if len(p.Lights) > c.MaxLights || len(p.Targets) > c.MaxTargets {
+		return fmt.Errorf("%w: profile exceeds decoder light or target capacity", ErrInvalidSignal)
+	}
+	for _, aspect := range p.Aspects {
+		for _, light := range aspect.Indications {
+			if light.State == SignalLightFlashing && !c.Flashing {
+				return fmt.Errorf("%w: decoder does not support flashing", ErrInvalidSignal)
+			}
+		}
 	}
 	return nil
 }

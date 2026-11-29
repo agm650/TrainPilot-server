@@ -47,7 +47,7 @@ func (s *Server) registerSignalConfigurationRoutes() {
 		if !s.signalReadAllowed(w, r) {
 			return
 		}
-		writeJSON(w, 200, map[string]any{"items": []model.SignalProfile{model.SNCFBAL3Profile(), model.SNCFBAL3WithDarkProfile()}})
+		writeJSON(w, 200, map[string]any{"items": []model.SignalProfile{model.SNCFBAL3Profile(), model.SNCFBAL3WithDarkProfile(), model.Decorative9Profile()}})
 	})))
 	s.mux.Handle("GET /api/v1/signal-decoder-profile-presets", s.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.signalReadAllowed(w, r) {
@@ -68,6 +68,13 @@ func (s *Server) prepareSignal(ctx context.Context, v model.SignalDefinition) (m
 	}
 	for _, p := range profiles {
 		if p.ID == v.ProfileID {
+			for _, decoder := range decoders {
+				if decoder.ID == v.Endpoint.DecoderProfileID {
+					if err := model.ValidateSignalDecoderCompatibility(p, decoder); err != nil {
+						return v, err
+					}
+				}
+			}
 			return model.NormalizeSignalDefinition(v, p)
 		}
 	}

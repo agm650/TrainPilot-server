@@ -28,9 +28,9 @@ un mécanisme de migration explicite.
 | Élément | Version |
 | --- | --- |
 | Application | Injectée à la construction ; `dev` hors release |
-| HTTP | 1.28.0 ; minimum client 1.0.0 |
-| Événements | 1.20.0 ; minimum client 1.3.0 |
-| Archive de circuit | 12 ; formats 1 à 11 lisibles |
+| HTTP | 1.29.0 ; minimum client 1.0.0 |
+| Événements | 1.21.0 ; minimum client 1.3.0 |
+| Archive de circuit | 13 ; formats 1 à 12 lisibles |
 | Matériel roulant | 7 |
 
 Les sections de livraison ci-dessous conservent leurs versions historiques.
@@ -218,3 +218,11 @@ HTTP **1.28.0** ajoute l’objet optionnel `build` à `system/info` : version de
 l’application, commit et date. `serverVersion` reprend la version injectée.
 Les versions minimales, Events 1.20.0 et layout 12 restent inchangés. Les
 quatre exécutables acceptent `--version` sans connexion ni authentification.
+
+## SIG-024 — cibles complexes
+
+HTTP 1.29.0 et Events 1.21.0 ajoutent les positions locales optionnelles des
+lampes et les capacités optionnelles des décodeurs. Les minima sont conservés.
+Le preset DECORATIVE_9 reste manuel. Layout 13 conserve ces informations ;
+les formats 1..12 restent lisibles sans les nouveaux champs. Voir
+[SIGNALLING_LOT_E.md](SIGNALLING_LOT_E.md).

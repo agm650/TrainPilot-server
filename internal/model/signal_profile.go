@@ -3,6 +3,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -43,9 +44,16 @@ type SignalTarget struct {
 }
 
 type SignalLightDefinition struct {
-	ID       string `json:"id"`
-	TargetID string `json:"targetId"`
-	Color    string `json:"color"`
+	ID       string               `json:"id"`
+	TargetID string               `json:"targetId"`
+	Color    string               `json:"color"`
+	Position *SignalLightPosition `json:"position,omitempty"`
+}
+
+// Position uses local coordinates within the light's target, not layout units.
+type SignalLightPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
 }
 
 type SignalLightIndication struct {
@@ -102,6 +110,12 @@ func (p SignalProfile) AspectForRole(role SignalAspectRole) (SignalAspect, bool)
 func NormalizeSignalProfile(p SignalProfile) SignalProfile {
 	p.Targets = append([]SignalTarget{}, p.Targets...)
 	p.Lights = append([]SignalLightDefinition{}, p.Lights...)
+	for i, light := range p.Lights {
+		if light.Position != nil {
+			position := *light.Position
+			p.Lights[i].Position = &position
+		}
+	}
 	aspects := make([]SignalAspect, 0, len(p.Aspects))
 	for _, aspect := range p.Aspects {
 		aspect.Indications = append([]SignalLightIndication{}, aspect.Indications...)
@@ -135,6 +149,9 @@ func ValidateSignalProfile(p SignalProfile) error {
 	for _, light := range p.Lights {
 		if !validSignalID(light.ID) || lights[light.ID] || !targets[light.TargetID] || !validLayoutColor(light.Color) {
 			return invalid("invalid light %q or target/color reference", light.ID)
+		}
+		if pos := light.Position; pos != nil && (math.IsNaN(pos.X) || math.IsInf(pos.X, 0) || math.IsNaN(pos.Y) || math.IsInf(pos.Y, 0)) {
+			return invalid("invalid position for light %q", light.ID)
 		}
 		lights[light.ID] = true
 		usedTargets[light.TargetID] = true

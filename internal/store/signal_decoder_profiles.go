@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
@@ -57,13 +58,13 @@ func upsertSignalDecoderProfile(ctx context.Context, tx *sqlite.Tx, p model.Sign
 		return err
 	}
 	for _, old := range current {
-		if old.ID == p.ID && !maps.Equal(old.AspectCodes, p.AspectCodes) {
+		if old.ID == p.ID && (!maps.Equal(old.AspectCodes, p.AspectCodes) || !reflect.DeepEqual(old.Capabilities, p.Capabilities)) {
 			used, err := decoderProfileUsed(ctx, tx, p.ID)
 			if err != nil {
 				return err
 			}
 			if used {
-				return fmt.Errorf("%w: decoder profile %q is in use; clone it before changing codes", ErrConflict, p.ID)
+				return fmt.Errorf("%w: decoder profile %q is in use; clone it before changing codes or capabilities", ErrConflict, p.ID)
 			}
 		}
 	}

@@ -20,15 +20,15 @@ func (e *SignalLayoutValidationError) Unwrap() error { return ErrInvalidSignalLa
 func ValidateSignalDefinitions(layout LayoutDefinition) error {
 	invalid := func(id, message string) error { return &SignalLayoutValidationError{SignalID: id, Message: message} }
 	profiles := map[string]SignalProfile{}
-	decoders := map[string]bool{}
+	decoders := map[string]SignalDecoderProfile{}
 	for _, p := range layout.SignalDecoderProfiles {
-		if decoders[p.ID] {
+		if _, found := decoders[p.ID]; found {
 			return invalid("", "duplicate decoder profile "+p.ID)
 		}
 		if err := ValidateSignalDecoderProfile(p); err != nil {
 			return invalid("", err.Error())
 		}
-		decoders[p.ID] = true
+		decoders[p.ID] = p
 	}
 	for _, p := range layout.SignalProfiles {
 		if _, found := profiles[p.ID]; found {
@@ -62,6 +62,11 @@ func ValidateSignalDefinitions(layout LayoutDefinition) error {
 		p, found := profiles[value.ProfileID]
 		if !found {
 			return invalid(value.ID, "unknown profile")
+		}
+		if decoder, found := decoders[value.Endpoint.DecoderProfileID]; found {
+			if err := ValidateSignalDecoderCompatibility(p, decoder); err != nil {
+				return invalid(value.ID, err.Error())
+			}
 		}
 		value, err := ResolveSignalDecoderProfile(value, layout.SignalDecoderProfiles)
 		if err != nil {

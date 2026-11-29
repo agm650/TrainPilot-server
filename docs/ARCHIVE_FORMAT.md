@@ -1,7 +1,7 @@
 # Format des archives DCC Control
 
-Versions actuelles : **12** pour `.dcclayout`, **7** pour `.dcclib`.
-Les archives de circuit versions 1 à 11 restent importables.
+Versions actuelles : **13** pour `.dcclayout`, **7** pour `.dcclib`.
+Les archives de circuit versions 1 à 12 restent importables.
 Les bibliothèques de matériel versions 1 à 6 restent également importables.
 
 Les extensions recommandées sont :
@@ -17,7 +17,7 @@ Chaque archive contient obligatoirement `manifest.json` :
 ```json
 {
   "format": "org.dcc-control.package",
-  "version": 12,
+  "version": 13,
   "packageType": "layout",
   "createdAt": "2026-07-29T20:00:00Z"
 }
@@ -27,7 +27,7 @@ Chaque `linearAddress` d'endpoint doit être compris entre `1` et `2040`.
 Les adresses `2041..2044` sont exclues de la plage portable TrainPilot.
 
 `packageType` vaut `rolling-stock` ou `layout`. La version maximale est 7 pour
-`rolling-stock` et 12 pour `layout`.
+`rolling-stock` et 13 pour `layout`.
 
 Depuis la version 8, un fournisseur d'occupation peut déclarer le booléen
 optionnel `trackPowerDependent`. `true` exige une alimentation de voie ON et
@@ -317,3 +317,11 @@ dans [`TURNOUTS.md`](TURNOUTS.md).
 La présentation version 7 couvre les coordonnées des nœuds, les chemins de
 voies (lignes et courbes cubiques), les placements d'aiguillages et les styles
 des cantons. Zoom, position de la vue, images et état runtime ne sont pas archivés.
+
+### Cibles complexes dans le format 13
+
+Les lampes peuvent déclarer une position locale `{x,y}`. Les profils matériels
+peuvent déclarer `capabilities: {maxLights,maxTargets,flashing}`. Ces champs sont
+validés et conservés, et sont refusés sous un manifeste de version 1..12.
+Les règles de commande et les retours physiques ne sont jamais exportés comme
+des observations valides. Voir [le lot E](SIGNALLING_LOT_E.md).

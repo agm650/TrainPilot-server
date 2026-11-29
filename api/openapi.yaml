@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: DCC Control Server API
-  version: 1.28.0
+  version: 1.29.0
   description: >-
     Contract for native DCC clients. User administration is deliberately absent
     from this public API and is available only over the local administration socket.
@@ -1839,6 +1839,14 @@ components:
               color:
                 type: "string"
                 pattern: "^#[0-9a-fA-F]{6}$"
+              position:
+                type: object
+                additionalProperties: false
+                required: [x, y]
+                description: Local coordinates within the target.
+                properties:
+                  x: { type: number }
+                  y: { type: number }
           minItems: 1
           maxItems: 9
         aspects:
@@ -1858,6 +1866,15 @@ components:
           type: object
           minProperties: 1
           additionalProperties: { type: integer, minimum: 0, maximum: 255 }
+        capabilities:
+          type: object
+          additionalProperties: false
+          required: [maxLights, maxTargets, flashing]
+          description: Optional installer declaration. Omission leaves legacy lamp capacity unknown. Flashing is performed by the decoder for its configured code.
+          properties:
+            maxLights: { type: integer, minimum: 1, maximum: 9 }
+            maxTargets: { type: integer, minimum: 1, maximum: 9 }
+            flashing: { type: boolean }
       description: Reusable hardware function mapping. Clone an in-use profile before changing its codes. Logical aspects bind to hardware functions independently of signalling country or ruleset.
     Signal:
       type: object

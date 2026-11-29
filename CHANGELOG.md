@@ -43,6 +43,13 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- SIG-024: configurable nine-light decorative preset, local lamp positions and
+  optional decoder light/target/flashing capabilities. Reject incompatible
+  bindings and changes to capabilities of in-use decoders. Complex profiles
+  round-trip through SQLite, API and layout archives; decorative profiles remain
+  manual and grant no movement authority. HTTP 1.29.0, Events 1.21.0, layout 13.
+  Hardware flashing is driven by configured decoder codes; no bench is claimed.
+
 - REL-005: prepared 2.0.0 release notes and coherent installation, backup,
   command and compatibility guides. Current summaries identify HTTP 1.28.0,
   Events 1.20.0, layout 12 and rolling-stock 7 while preserving delivery history
