@@ -26,6 +26,11 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- Release-readiness audit excluding endurance: snapshot archive inventory,
+  native simulator startup and version checks, with prioritized follow-ups for
+  missing distribution files, build identification, production configuration,
+  data recovery, publication checks and operations documentation.
+
 - DEX-TURN-010 preparation: declared-mode bench procedure and report template
   covering recovery, missing/restored objects, conflicts, explicit initialization,
   occupancy/route guards and safety priority. Protocol and mechanical observations

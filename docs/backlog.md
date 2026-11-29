@@ -1,6 +1,6 @@
 # Todo — TrainPilot-server
 
-Dernière réconciliation : **28 novembre 2026**. Version cible : **2.0.0**.
+Dernière réconciliation : **29 novembre 2026**. Version cible : **2.0.0**.
 
 Cette liste distingue le logiciel livré, les essais matériels non réalisés et
 les extensions futures. L’historique est dans le [CHANGELOG](../CHANGELOG.md)
@@ -125,22 +125,41 @@ client comme « non développé » ou comme terminé.
 
 Les autres clients natifs, dont Linux, restent des extensions ultérieures.
 
-## P1 — Exploitation et préparation de livraison
+## P1 — Livraison 2.0.0 hors endurance
 
-- [ ] Définir le répertoire des journaux, leur rotation et leur conservation.
-- [ ] Documenter et tester une sauvegarde/restauration SQLite complète,
-  incluant les associations locales DCC-EX et leur identité d’installation.
-- [ ] Finaliser l’injection cohérente de version, commit et date dans les
-  exécutables et les informations système.
-- [ ] Harmoniser les résumés de versions de la documentation générale avec
-  HTTP 1.27.0, Events 1.20.0 et layout 12 ; certaines mentions du README
-  décrivent encore les versions antérieures.
-- [ ] Valider les règles de monitoring avec `promtool` et importer les
-  dashboards dans une instance Grafana réelle.
+[Audit détaillé du 29 novembre](RELEASE_READINESS.md). Configuration GoReleaser
+et workflows vérifiés ; cinq archives construites et inspectées. Leur génération
+réussit, mais leur contenu est incomplet. Le smoke test macOS ARM64 démarre le
+serveur simulateur ; il confirme la version serveur encore fixée à `0.2.0`.
+
+- [ ] **REL-001 — Archives :** inclure les guides à la racine de `docs/`,
+  `deploy/dccd.service`, les profils de benchmark et `benchmarks/README.md`.
+  Ajouter un contrôle automatique du contenu après construction.
+- [ ] **REL-002 — Identification :** version, commit et date partagés entre
+  serveur/API et quatre exécutables ; option de version et test de l’injection.
+- [ ] **REL-003 — Installation :** configuration d’exploitation sans démo ni
+  API de test ; chemins/permissions/bootstrap documentés. Aligner le socket admin
+  avec le service systemd `PrivateTmp` et tester l’installation depuis l’archive.
+- [ ] **REL-004 — Données :** sauvegarde/restauration SQLite complète, incluant
+  identité et associations DCC-EX ; recette de migration et retour arrière à
+  partir d’une sauvegarde préalable, avec conservation définie.
+- [ ] **REL-005 — Documentation :** README et guide de mise à jour alignés sur
+  HTTP 1.27.0, Events 1.20.0 et layout 12 ; notes 2.0.0 et limites matérielles.
+- [ ] **REL-006 — Publication :** contrôler le commit tagué avant publication,
+  le contenu des archives et un démarrage/arrêt court depuis la distribution.
+  Stabiliser GoReleaser v2 entre CI et release.
+- [ ] **REL-007 — Exploitation :** politique de journaux/rétention ; corriger
+  les chemins et noms des unités monitoring, puis les vérifier sous Linux.
+  Valider `promtool` et Grafana si ce monitoring fait partie du périmètre livré.
+
+### Endurance — hors du présent audit
+
 - [ ] Qualifier une plateforme de référence : trois répétitions, soak de six
-  heures et conservation des preuves décrites dans [PERFORMANCE](PERFORMANCE.md).
-- [ ] Préparer la publication 2.0.0 une fois le périmètre de livraison arrêté.
-  Aucun tag ni déploiement n’est déclenché par cette todo.
+  heures et preuves décrites dans [PERFORMANCE](PERFORMANCE.md). Cette campagne
+  reste conservée pour la suite ; elle n’est pas réputée exécutée.
+
+La publication et le tag 2.0.0 restent des actions distinctes. Aucun tag ni
+déploiement n’est déclenché par cet audit ou cette todo.
 
 ## P2 — Évolutions fonctionnelles
 
