@@ -1,0 +1,15 @@
+/var/log/dccd/dccd.log {
+    daily
+    maxsize 100M
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    su dccd dccd
+    create 0640 dccd dccd
+    sharedscripts
+    postrotate
+        /usr/local/libexec/dccd-reopen-logs
+    endscript
+}

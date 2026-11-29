@@ -5,10 +5,37 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
 )
+
+func TestMonitoringServiceTemplatesMatchCollectors(t *testing.T) {
+	root := filepath.Join("..", "..", "deploy", "monitoring")
+	unit, err := os.ReadFile(filepath.Join(root, "systemd", "trainpilot-textfile@.service"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	timer, err := os.ReadFile(filepath.Join(root, "systemd", "trainpilot-textfile@.timer"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(timer), "Unit=trainpilot-textfile@%i.service") {
+		t.Fatal("timer must select the same collector instance")
+	}
+	for _, platform := range []string{"rpi", "jetson", "mac-linux"} {
+		script := "trainpilot-" + platform + "-textfile.sh"
+		if _, err := os.Stat(filepath.Join(root, "node-exporter", script)); err != nil {
+			t.Fatal(err)
+		}
+		expanded := strings.ReplaceAll(string(unit), "%i", platform)
+		want := "ExecStart=/usr/local/libexec/" + script + " /var/lib/node_exporter/textfile_collector/trainpilot-" + platform + ".prom"
+		if !strings.Contains(expanded, want) {
+			t.Fatalf("unit does not launch the installed collector for %s", platform)
+		}
+	}
+}
 
 func TestMonitoringDashboardsContainValidJSON(t *testing.T) {
 	paths, err := filepath.Glob(filepath.Join("..", "..", "deploy", "monitoring", "grafana", "dashboards", "*.json"))

@@ -1,0 +1,22 @@
+#!/bin/sh
+# The root-owned installation marker selects the manager. Never trust a bare PID.
+set -eu
+manager=$(cat /etc/dccd/service-manager)
+case "$manager" in
+ systemd)
+  if systemctl is-active --quiet dccd.service; then
+   systemctl reload dccd.service
+  fi
+  ;;
+ sysvinit)
+  if /etc/init.d/dccd status >/dev/null 2>&1; then
+   /etc/init.d/dccd reload
+  fi
+  ;;
+ openrc)
+  if rc-service dccd status >/dev/null 2>&1; then
+   rc-service dccd reload
+  fi
+  ;;
+ *) echo "unknown TrainPilot service manager: $manager" >&2; exit 1 ;;
+esac

@@ -6,6 +6,53 @@ Les campagnes d’endurance de six/vingt-quatre heures sont exclues de cet audit
 Les recettes matérielles DEX-TURN-010, R-BUS et SIG-019 restent distinctes.
 Aucun tag, publication ou déploiement n’a été réalisé.
 
+## État après traitement REL-001 à REL-007
+
+Les sept volets logiciels sont implémentés, avec un commit par volet.
+L’audit initial ci-dessous est conservé comme historique des défauts corrigés.
+
+| Référence | Résultat |
+| --- | --- |
+| REL-001 | Cinq archives complètes ; contenu comparé aux sources et SHA-512 vérifiés |
+| REL-002 | Version, commit et date communs aux quatre outils et à l’API ; HTTP 1.28.0 |
+| REL-003 | Configuration d’exploitation ; installation SysVinit, OpenRC ou systemd ; bootstrap documenté |
+| REL-004 | Sauvegarde à l’arrêt, restauration vérifiée, migration et retour arrière documentés |
+| REL-005 | README, formats, commandes et notes 2.0.0 harmonisés |
+| REL-006 | Publication conditionnée aux contrôles du commit tagué, notes datées et smoke de l’archive |
+| REL-007 | Rotation des journaux, templates monitoring corrigés et contrôles Linux/Grafana ajoutés à la CI |
+
+### Validation locale
+
+- Suites complètes **avec `-race` et sans CGO : 1 486 tests réussis** chacune.
+  Le test des templates monitoring ajouté ensuite passe aussi avec `-race`,
+  ainsi que les 31 tests ciblés après le dernier ajustement des logs.
+- `go vet ./...`, formatage, syntaxe shell/Python et `actionlint` réussis.
+- Tests de staging des trois services : configuration et rétention existantes
+  préservées lors d’une réinstallation.
+- Snapshot des cinq plateformes construit et inventorié. Archive native macOS
+  ARM64 exercée avec simulateur, bootstrap, versions, rotation HUP, sauvegarde et
+  restauration des comptes/données. Aucun matériel connecté.
+- `promtool` officiel **3.5.0**, téléchargement vérifié par SHA-256 :
+  configuration valide, **24 règles recording et 12 règles alerting** valides.
+
+### Validation externe encore nécessaire
+
+Les jobs snapshot et release exécutent désormais les trois services sous Linux
+et la rotation réelle avec logrotate : systemd et script SysVinit sur Ubuntu,
+OpenRC sous Alpine en conteneur. Ils chargent les fichiers de provisioning et
+les quatre dashboards dans Grafana **11.6.0**. Ces jobs sont préparés mais n’ont
+pas été exécutés depuis ce poste macOS, dépourvu de Docker. Un résultat CI vert
+reste requis. Les boots complets des distributions, Gentoo, les requêtes Grafana
+sur données réelles et les autres versions restent hors de cette preuve.
+
+Avant publication : finaliser la section datée du CHANGELOG, choisir le tag,
+et obtenir les validations CI et matérielles retenues pour le périmètre livré.
+Les recettes DEX-TURN-010, R-BUS et SIG-019 restent ouvertes ; SIG-020 et le client
+macOS restent différés. L’endurance n’a pas été exécutée. Aucun tag, push,
+déploiement ou publication n’a été réalisé par ces travaux.
+
+## Audit initial — constats sur `4179a11`
+
 ## Vérifications effectuées
 
 - `goreleaser check` : configuration validée avec GoReleaser **v2.18.0**.

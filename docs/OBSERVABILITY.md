@@ -10,6 +10,48 @@ prise en charge serveur jusqu'à l'appel au pilote, sans la transmission ni
 l'action physique. `signalling.safetyDispatchBudget` règle le seuil du compteur
 (**`100ms` par défaut**). Un dépassement n'abandonne pas la commande de sécurité.
 
+## Journaux et rotation
+
+L’exemple d’exploitation utilise `logging.file: "/var/log/dccd/dccd.log"`.
+Sans ce paramètre, le lancement direct conserve stdout/stderr. Les retours
+capteurs restent optionnels (`diagnostics.logFeedback` ou `--log-feedback`).
+Le fichier reçoit aussi ces retours lorsqu’ils sont activés.
+
+L’installateur Linux pose `/etc/logrotate.d/dccd` et le helper
+`/usr/local/libexec/dccd-reopen-logs`. Il préserve une politique existante.
+La politique fournie effectue une rotation quotidienne, ou au-delà de 100 Mo
+lors du prochain passage de logrotate. Elle garde **14 archives**, compresse
+les anciennes et attend une rotation avant compression du fichier précédent.
+Ce nombre représente des archives, pas une garantie de quatorze jours.
+Adapter la fréquence de cron/logrotate et les seuils au volume réel ; le seuil
+n’est pas une limite stricte de taille entre deux passages.
+
+Installer le paquet `logrotate` de la distribution et vérifier son ordonnanceur
+cron ou timer. TrainPilot ne l’active pas à la place de l’administrateur.
+La rotation renomme le fichier puis demande SIGHUP, sans `copytruncate`.
+Le service continue sans recharger sa configuration ni agir sur les trains.
+Le helper utilise le gestionnaire choisi à l’installation (SysVinit, OpenRC ou
+systemd), consigné dans `/etc/dccd/service-manager`. Ce fichier doit rester
+propriété de root et non modifiable par `dccd`.
+
+Après rotation, le fichier actif est créé en `0640`, propriétaire `dccd:dccd`.
+Si la réouverture échoue, le serveur garde le descripteur précédent et y
+consigne l’erreur. Corriger les permissions, puis relancer `reload` ; vérifier
+le nouveau fichier avant compression ou suppression du précédent.
+
+Contrôles opérateur :
+
+```sh
+sudo logrotate --debug /etc/logrotate.d/dccd
+sudo logrotate --force /etc/logrotate.d/dccd
+sudo tail -n 50 /var/log/dccd/dccd.log
+```
+
+Exécuter une rotation forcée uniquement pour la recette, pas comme tâche
+récurrente. Pour une autre valeur de `logging.file`, adapter aussi la politique.
+Sous macOS/lancement direct, l’opérateur gère le renommage et le SIGHUP.
+Les règles de rotation suivent le [manuel logrotate](https://man7.org/linux/man-pages/man8/logrotate.8.html).
+
 ## Configuration
 
 ```json

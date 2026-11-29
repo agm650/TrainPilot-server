@@ -29,8 +29,8 @@ sudo sh scripts/install-linux.sh --service sysvinit
 
 Choisir `--service openrc` ou `--service systemd` pour les autres modes.
 L’installateur crée l’utilisateur/groupe, installe les quatre binaires et
-prépare les répertoires. Il ne démarre ni n’active le service. Une configuration
-existante est préservée. `--root /chemin/absolu` permet une installation de
+prépare les répertoires. Il ne démarre ni n’active le service. Une configuration et une politique de rotation
+existantes sont préservées. `--root /chemin/absolu` permet une installation de
 staging sans modifier les utilisateurs/services du système hôte.
 
 | Élément | Chemin / accès |
@@ -40,11 +40,15 @@ staging sans modifier les utilisateurs/services du système hôte.
 | Base SQLite | `/var/lib/dccd/dcc-control.db`, répertoire dccd:dccd, 0750 |
 | Socket d’administration | `/run/dccd/admin.sock`, groupe dccd |
 | Journal | `/var/log/dccd/dccd.log`, dccd:dccd, 0640 |
+| Rotation | `/etc/logrotate.d/dccd`, root, 0644 |
+| Gestionnaire sélectionné | `/etc/dccd/service-manager`, root:dccd, 0644 |
 
 L’exemple d’exploitation désactive `seedDemo` et `testAPI`. Il démarre avec le
 simulateur. Modifier explicitement les paramètres de centrale avant tout essai
 réel ; ne pas recopier aveuglément le `config.json` de développement.
 Le socket dans `/run` reste accessible hors du `/tmp` privé de systemd.
+Installer le paquet `logrotate` et vérifier sa tâche cron ou son timer.
+Voir la [politique de journaux et sa recette](OBSERVABILITY.md#journaux-et-rotation).
 
 ### SysVinit — Debian/Ubuntu
 
@@ -129,7 +133,9 @@ Aucun service launchd n’est installé par l’installateur Linux.
 
 Les scripts suivent le [guide OpenRC](https://github.com/OpenRC/openrc/blob/master/service-script-guide.md)
 et le [manuel dpkg start-stop-daemon](https://manpages.debian.org/bookworm/dpkg/start-stop-daemon.8.en.html).
-Leur installation de staging et la syntaxe shell sont vérifiées automatiquement.
-L’exécution réelle doit être vérifiée dans les environnements Linux cibles ;
-la syntaxe et le staging seuls ne prouvent pas le démarrage d’un service.
+Le staging et la syntaxe shell sont vérifiés localement. Les workflows snapshot
+et release ajoutent démarrage, health, rotation et arrêt sous Ubuntu
+(systemd et script SysVinit) et Alpine (OpenRC en conteneur). Ces jobs Linux
+restent à exécuter sur la CI ; ils ne prouvent pas tous les environnements
+Debian/Ubuntu/Gentoo ni une séquence de boot complète.
 Les essais matériels restent séparés.

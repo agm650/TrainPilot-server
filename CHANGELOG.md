@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- REL-007: file logs with a preserved logrotate policy (14 archives, daily or
+  100 MB at the next check) and service-aware SIGHUP reopening. Installation
+  supports SysVinit, OpenRC and systemd; systemd can write its protected log
+  directory. Fixed monitoring template names and per-platform collector paths.
+  Added Linux service/rotation checks and real Prometheus/Grafana provisioning
+  checks to snapshot and pre-publication CI; hardware/endurance remain separate.
+
 - REL-006: publication now requires tests, race checks and vet on the tagged
   commit, dated changelog notes, checked archives and a simulator smoke test
   covering bootstrap, versions, log reopening and backup/restore. Assets are

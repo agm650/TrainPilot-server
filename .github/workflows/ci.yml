@@ -86,3 +86,27 @@ jobs:
 
       - name: Exercise the native distribution with an isolated simulator
         run: python3 scripts/smoke-release.py --dist dist
+
+      - name: Install logrotate for service checks
+        run: sudo apt-get update && sudo apt-get install -y logrotate
+
+      - name: Exercise systemd and SysVinit from the archive
+        shell: bash
+        run: |
+          archive=$(find "$PWD/dist" -maxdepth 1 -name '*_linux_amd64.tar.gz' -print)
+          sudo --preserve-env=GITHUB_ACTIONS python3 scripts/check-linux-services.py --archive "$archive" --manager systemd
+          sudo --preserve-env=GITHUB_ACTIONS python3 scripts/check-linux-services.py --archive "$archive" --manager sysvinit
+
+      - name: Exercise OpenRC on Alpine from the archive
+        shell: bash
+        run: |
+          docker run --rm -e GITHUB_ACTIONS=true -v "$PWD:/source:ro" -w /source alpine:3.22 sh -ec '
+            apk add --no-cache python3 openrc logrotate
+            mkdir -p /run/openrc
+            touch /run/openrc/softlevel
+            archive=$(find /source/dist -maxdepth 1 -name "*_linux_amd64.tar.gz" -print)
+            python3 scripts/check-linux-services.py --archive "$archive" --manager openrc
+          '
+
+      - name: Check Prometheus rules and live Grafana provisioning
+        run: python3 scripts/check-monitoring.py

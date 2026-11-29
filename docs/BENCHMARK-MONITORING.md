@@ -11,10 +11,10 @@ Grafana, and the load generator may share the monitoring host for a small lab.
 ## Compatibility
 
 The dashboards use the classic Grafana JSON model, dashboard schema version 39,
-and the version 1 file provisioning format. They target Grafana 10.4 through
-13.x and use only the built-in Prometheus data source. Older Grafana versions
-have not been validated. The JSON is checked structurally in this repository;
-import into a live Grafana instance remains an external validation.
+and the version 1 file provisioning format. They use only the built-in Prometheus data source. The delivery CI checks
+provisioning of all four dashboards and the data source in Grafana 11.6.0.
+Other Grafana versions require their own import check. This checks provisioning,
+not panel rendering or queries against a populated monitoring database.
 
 The Prometheus example uses stable `scrape_config` syntax supported by
 Prometheus 2.45 and 3.x. node_exporter 1.6 or newer is recommended. Exact
@@ -130,7 +130,8 @@ and `dccd.service` restart metrics are required:
 --collector.systemd.enable-restarts-metrics
 ```
 
-The systemd collector and restart metric are optional. A missing optional
+SysVinit and OpenRC do not require the systemd collector. It and the restart
+metric are optional. A missing optional
 collector produces an empty panel rather than invalid data.
 
 ### Platform textfile collectors
@@ -165,6 +166,16 @@ sudo systemctl enable --now trainpilot-textfile@rpi.timer
 Use `jetson` or `mac-linux` instead of `rpi` for the other scripts. The default
 timer interval is 10 seconds. Override `OnUnitActiveSec` to 5 seconds for a
 short thermal investigation or to 15 seconds for a soak test.
+
+For SysVinit/OpenRC, schedule the installed script with cron instead of installing
+the systemd template. For example, once per minute on a Raspberry Pi:
+
+```cron
+* * * * * /usr/local/libexec/trainpilot-rpi-textfile.sh /var/lib/node_exporter/textfile_collector/trainpilot-rpi.prom
+```
+
+Create the output directory first and run the task as a user with write access
+and the required sensor permissions. Install only one collector per DUT.
 
 Validate the generated metrics before enabling Prometheus scraping:
 
@@ -439,3 +450,16 @@ power, storage, or capacity behavior on another DUT.
   accept that these optional metrics are unavailable.
 - Disk latency differs from `iostat`: Prometheus panels derive averages from
   cumulative kernel counters. Preserve `iostat -xz` output for diagnosis.
+
+## Delivery validation
+
+`python3 scripts/check-monitoring.py` requires Docker and starts only disposable
+local containers. It uses the official Prometheus 3.5.0 `promtool` to validate
+the example and both rule files, then Grafana 11.6.0 to load the supplied
+provisioning files and confirm the four dashboards through its API. It removes
+the Grafana container afterwards. The snapshot and release workflows run it.
+This is a configuration smoke test, not an endurance or hardware qualification.
+
+The [promtool reference](https://prometheus.io/docs/prometheus/latest/command-line/promtool/)
+describes config/rule checks. Keep these baseline image versions explicit when
+updating the validation environment.

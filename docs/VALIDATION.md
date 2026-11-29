@@ -89,6 +89,9 @@ tests, race detector, tests sans CGO sous Linux et vet. GoReleaser v2 construit
 ensuite les cinq archives sans publier. Leur inventaire et les SHA-512 sont
 contrôlés, puis un serveur simulateur est lancé depuis l’archive native :
 versions, bootstrap, persistance, réouverture des logs et sauvegarde/restauration.
+Les services systemd/SysVinit (Ubuntu) et OpenRC (Alpine) subissent aussi une
+installation depuis l’archive, démarrage, health, rotation et arrêt. Les assets
+monitoring sont chargés par promtool et Grafana en conteneurs jetables.
 GitHub reçoit uniquement les archives contrôlées et leurs sommes. Aucun tag
 n’est créé par le workflow ; une release existante n’est pas écrasée.
 

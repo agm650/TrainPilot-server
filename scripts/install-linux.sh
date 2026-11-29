@@ -33,6 +33,13 @@ for binary in dccd dccctl dcc-api-conformance trainpilot-bench; do
 done
 install -d -m 0755 "$root/usr/local/bin"
 install -d -m 0750 "$root/etc/dccd" "$root/var/lib/dccd" "$root/var/log/dccd"
+install -d -m 0755 "$root/etc/logrotate.d" "$root/usr/local/libexec"
+install -m 0755 "$source_dir/deploy/dccd-reopen-logs" "$root/usr/local/libexec/dccd-reopen-logs"
+if [ ! -e "$root/etc/logrotate.d/dccd" ]; then
+ install -m 0644 "$source_dir/deploy/logrotate/dccd" "$root/etc/logrotate.d/dccd"
+fi
+printf '%s\n' "$service_kind" >"$root/etc/dccd/service-manager"
+chmod 0644 "$root/etc/dccd/service-manager"
 for binary in dccd dccctl dcc-api-conformance trainpilot-bench; do
  install -m 0755 "$source_dir/bin/$binary" "$root/usr/local/bin/$binary"
 done
@@ -50,7 +57,7 @@ case "$service_kind" in
   ;;
 esac
 if [ -z "$root" ]; then
- chown root:dccd /etc/dccd /etc/dccd/config.json
+ chown root:dccd /etc/dccd /etc/dccd/config.json /etc/dccd/service-manager
  chown dccd:dccd /var/lib/dccd /var/log/dccd
 fi
 echo "Installed $service_kind service. Review configuration, then enable/start it explicitly."

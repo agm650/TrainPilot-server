@@ -234,6 +234,8 @@ shutdown:
 				if fileLog != nil {
 					if err := fileLog.Reopen(); err != nil {
 						log.Printf("reopen logs: %v", err)
+					} else {
+						log.Print("log file reopened")
 					}
 				}
 				continue

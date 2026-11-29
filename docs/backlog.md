@@ -127,30 +127,25 @@ Les autres clients natifs, dont Linux, restent des extensions ultérieures.
 
 ## P1 — Livraison 2.0.0 hors endurance
 
-[Audit détaillé du 29 novembre](RELEASE_READINESS.md). Configuration GoReleaser
-et workflows vérifiés ; cinq archives construites et inspectées. Leur génération
-réussit, mais leur contenu est incomplet. Le smoke test macOS ARM64 démarre le
-serveur simulateur ; il confirme la version serveur encore fixée à `0.2.0`.
+[Suivi de livraison du 29 novembre](RELEASE_READINESS.md).
+Les sept volets logiciels sont traités. Les contrôles ajoutés à la CI attendent
+leur exécution distante ; ils ne valent pas recette matérielle.
 
-- [ ] **REL-001 — Archives :** inclure les guides à la racine de `docs/`,
-  `deploy/dccd.service`, les profils de benchmark et `benchmarks/README.md`.
-  Ajouter un contrôle automatique du contenu après construction.
-- [ ] **REL-002 — Identification :** version, commit et date partagés entre
-  serveur/API et quatre exécutables ; option de version et test de l’injection.
-- [ ] **REL-003 — Installation :** configuration d’exploitation sans démo ni
-  API de test ; chemins/permissions/bootstrap documentés. Aligner le socket admin
-  avec le service systemd `PrivateTmp` et tester l’installation depuis l’archive.
-- [ ] **REL-004 — Données :** sauvegarde/restauration SQLite complète, incluant
-  identité et associations DCC-EX ; recette de migration et retour arrière à
-  partir d’une sauvegarde préalable, avec conservation définie.
-- [ ] **REL-005 — Documentation :** README et guide de mise à jour alignés sur
-  HTTP 1.27.0, Events 1.20.0 et layout 12 ; notes 2.0.0 et limites matérielles.
-- [ ] **REL-006 — Publication :** contrôler le commit tagué avant publication,
-  le contenu des archives et un démarrage/arrêt court depuis la distribution.
-  Stabiliser GoReleaser v2 entre CI et release.
-- [ ] **REL-007 — Exploitation :** politique de journaux/rétention ; corriger
-  les chemins et noms des unités monitoring, puis les vérifier sous Linux.
-  Valider `promtool` et Grafana si ce monitoring fait partie du périmètre livré.
+- [x] **REL-001 — Archives :** cinq plateformes, inventaire des assets et SHA-512.
+- [x] **REL-002 — Versions :** quatre outils et API, version/commit/date communs.
+- [x] **REL-003 — Installation :** production sans démo/test, SysVinit/OpenRC/systemd,
+  permissions et bootstrap documentés ; staging testé.
+- [x] **REL-004 — Données :** sauvegarde à l’arrêt, restauration, migration et
+  retour arrière testés/documentés, politique de conservation définie.
+- [x] **REL-005 — Documentation :** HTTP 1.28.0, Events 1.20.0, layout 12 et notes 2.0.0.
+- [x] **REL-006 — Publication :** contrôles du commit tagué, changelog daté et
+  archives vérifiées avant publication ; smoke natif automatisé.
+- [x] **REL-007 — Exploitation :** logs fichiers et rotation, templates monitoring
+  corrigés, promtool local et contrôles Linux/Grafana préparés dans la CI.
+- [ ] Obtenir le résultat des nouveaux jobs Linux : démarrage/rotation/arrêt des
+  trois services et provisioning réel des quatre dashboards Grafana.
+- [ ] Finaliser le périmètre daté du CHANGELOG, puis choisir et pousser le tag
+  de livraison après validation. Aucune publication n’est effectuée ici.
 
 ### Endurance — hors du présent audit
 
