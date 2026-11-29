@@ -22,7 +22,7 @@ import (
 const (
 	FormatID            = "org.dcc-control.package"
 	FormatVersion       = 7 // rolling-stock archives
-	LayoutFormatVersion = 13
+	LayoutFormatVersion = 14
 	OldestVersion       = 1
 	MaxArchiveSize      = 25 << 20
 	MaxEntrySize        = 10 << 20
@@ -351,6 +351,18 @@ func readArchive(data []byte, packageType, documentName string, target any) erro
 	}
 	if err := decodeZipJSON(docFile, target); err != nil {
 		return err
+	}
+	if doc, ok := target.(*LayoutDocument); ok && manifest.Version < 14 {
+		for _, signal := range doc.Layout.Signals {
+			if signal.MainSignalID != "" {
+				return errors.New("main signal associations require layout format 14")
+			}
+			for _, binding := range signal.Routes {
+				if binding.Indication != "" {
+					return errors.New("route direction indications require layout format 14")
+				}
+			}
+		}
 	}
 	if doc, ok := target.(*LayoutDocument); ok && manifest.Version < 13 {
 		for _, decoder := range doc.Layout.SignalDecoderProfiles {

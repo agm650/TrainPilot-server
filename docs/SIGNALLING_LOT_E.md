@@ -80,3 +80,45 @@ Le banc deux LED reste à réaliser, avec SIG-019 toujours ouvert.
 
 Validation SIG-021 : suites standard et `-race` réussies, 1 507 tests dans
 37 packages. `go vet ./...` et `git diff --check` réussis.
+
+## SIG-022 — TID et direction établie
+
+`SNCF_TID_3` fournit OFF, D1, D2 et D3. Les indications sont cumulatives :
+respectivement zéro, une, deux et trois LED blanches. D1/D2/D3 utilisent le
+rôle `other` : elles ne constituent jamais un aspect de voie libre. Un TID
+ne peut pas servir de signal aval au calcul d'un signal de mouvement.
+
+Le ruleset `direction-3` exige un mapping explicite pour chaque branche :
+
+```json
+{"routeId":"voie-2","indication":"D2",
+ "downstream":{"kind":"terminal","aspect":"OFF"}}
+```
+
+L'itinéraire doit être actif, unique, correctement orienté, sans conflit et
+avec toutes les positions d'aiguillage fiables et fraîches. Une dernière
+commande ou une position persistée ne suffit pas. Absence de direction,
+ambiguïté, contradiction et perte réseau/DCC ramènent à OFF. Une reprise
+envoie OFF avant toute nouvelle indication et relit les aiguillages.
+
+Le TID indique la direction, indépendamment de l'occupation. Une indication
+peut donc rester visible sur une voie occupée ou d'occupation inconnue, sans
+modifier les protections du signal principal. Le mode automatique suit le
+chemin établi. En manuel, une commande ne peut sélectionner qu'une direction
+actuellement établie ; OFF reste possible. Les droits existants sont conservés.
+
+`mainSignalId`, optionnel, associe le TID à une cible principale au même
+placement orienté et dans le même canton. Chaque cible conserve son endpoint
+DCC et son état. Plusieurs indicateurs explicitement associés peuvent partager
+le mât. Les références absentes, cycles et associations à un autre indicateur
+sont refusés. Supprimer une cible principale encore référencée est refusé.
+
+HTTP 1.31.0, Events 1.23.0 et layout 14 portent `mainSignalId` et
+`routes[].indication`. Les formats 1..13 restent lisibles sans ces champs.
+Tests : directions, aiguillage inconnu/contradictoire, ambiguïté/conflit,
+reconnexion avec relecture, commande manuelle, mât partagé, API et archives.
+Le banc trois LED reste à réaliser.
+
+Validation SIG-022 : suites standard et `-race` réussies, 1 521 tests dans
+37 packages. `go vet ./...` et `git diff --check` réussis. Les cinq archives de
+benchmark sont régénérées au format 14.

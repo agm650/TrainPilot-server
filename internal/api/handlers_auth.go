@@ -11,9 +11,9 @@ import (
 )
 
 const (
-	apiVersion                   = "1.30.0"
+	apiVersion                   = "1.31.0"
 	minimumClientAPIVersion      = "1.0.0"
-	eventAPIVersion              = "1.22.0"
+	eventAPIVersion              = "1.23.0"
 	minimumClientEventAPIVersion = "1.3.0"
 )
 

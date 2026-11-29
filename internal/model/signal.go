@@ -60,6 +60,7 @@ type SignalDownstream struct {
 type SignalRouteBinding struct {
 	RouteID    string           `json:"routeId"`
 	Downstream SignalDownstream `json:"downstream"`
+	Indication SignalAspectID   `json:"indication,omitempty"`
 }
 
 // SignalDefinition contains configuration only. Cross-resource references
@@ -68,6 +69,7 @@ type SignalDefinition struct {
 	ID               string               `json:"id"`
 	Name             string               `json:"name"`
 	ProfileID        string               `json:"profileId"`
+	MainSignalID     string               `json:"mainSignalId,omitempty"`
 	Mode             SignalMode           `json:"mode,omitempty"`
 	Placement        SignalPlacement      `json:"placement"`
 	ProtectedBlockID string               `json:"protectedBlockId"`
@@ -110,11 +112,14 @@ func validateSignalDefinition(s SignalDefinition, profile SignalProfile) error {
 	if s.Mode != SignalModeManual && s.Mode != SignalModeAutomatic {
 		return invalid("unsupported mode %q", s.Mode)
 	}
-	if s.Mode == SignalModeAutomatic && profile.RuleSetID == "" {
+	if s.Mode == SignalModeAutomatic && !profile.SupportsAutomatic() {
 		return invalid("automatic mode requires an explicit supported ruleset")
 	}
-	if s.Mode == SignalModeAutomatic && profile.RuleSetID == SignalRuleSetShunting2 {
-		return invalid("shunting requires an explicit manual aspect command")
+	if s.MainSignalID != "" && (profile.RuleSetID != SignalRuleSetDirection3 || !validSignalID(s.MainSignalID) || s.MainSignalID == s.ID) {
+		return invalid("only a direction indicator may reference another main signal")
+	}
+	if profile.RuleSetID == SignalRuleSetDirection3 && len(s.Routes) == 0 {
+		return invalid("direction indicator requires explicit route bindings")
 	}
 	if !validSignalID(s.Placement.TrackSectionID) || !validSignalID(s.Placement.EntryNodeID) || !validSignalID(s.ProtectedBlockID) {
 		return invalid("oriented placement and protected block are required")
@@ -137,6 +142,14 @@ func validateSignalDefinition(s SignalDefinition, profile SignalProfile) error {
 				return invalid("route ids must be non-empty and unique")
 			}
 			seen[binding.RouteID] = true
+			if profile.RuleSetID == SignalRuleSetDirection3 {
+				aspect, found := profile.Aspect(binding.Indication)
+				if !found || aspect.Role != SignalRoleOther {
+					return invalid("direction route must map to a declared direction indication")
+				}
+			} else if binding.Indication != "" {
+				return invalid("only direction routes may map an indication")
+			}
 			if err := validateSignalDownstream(binding.Downstream, profile); err != nil {
 				return invalid("route %q: %s", binding.RouteID, err)
 			}

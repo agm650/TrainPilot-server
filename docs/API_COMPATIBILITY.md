@@ -28,9 +28,9 @@ un mécanisme de migration explicite.
 | Élément | Version |
 | --- | --- |
 | Application | Injectée à la construction ; `dev` hors release |
-| HTTP | 1.30.0 ; minimum client 1.0.0 |
-| Événements | 1.22.0 ; minimum client 1.3.0 |
-| Archive de circuit | 13 ; formats 1 à 12 lisibles |
+| HTTP | 1.31.0 ; minimum client 1.0.0 |
+| Événements | 1.23.0 ; minimum client 1.3.0 |
+| Archive de circuit | 14 ; formats 1 à 13 lisibles |
 | Matériel roulant | 7 |
 
 Les sections de livraison ci-dessous conservent leurs versions historiques.
@@ -232,3 +232,9 @@ les formats 1..12 restent lisibles sans les nouveaux champs. Voir
 HTTP 1.30.0 et Events 1.22.0 ajoutent le preset SNCF_MANOEUVRE_2 et le ruleset
 manuel shunting-2. M et Cv utilisent la commande existante et les mêmes droits.
 Les minima clients et le format layout 13 restent inchangés.
+
+## SIG-022 — TID
+
+HTTP 1.31.0 et Events 1.23.0 ajoutent direction-3, `mainSignalId` et
+`routes[].indication`. Layout 14 conserve ces champs ; les formats 1..13 restent
+lisibles sans les nouveaux champs. Les versions minimales restent inchangées.

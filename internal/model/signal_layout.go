@@ -54,7 +54,7 @@ func ValidateSignalDefinitions(layout LayoutDefinition) error {
 		kind    SignalEndpointKind
 		address int
 	}]bool{}
-	placements := map[SignalPlacement]bool{}
+	placements := map[SignalPlacement][]SignalDefinition{}
 	for _, value := range layout.Signals {
 		if _, found := signals[value.ID]; found {
 			return invalid(value.ID, "duplicate signal id")
@@ -87,19 +87,39 @@ func ValidateSignalDefinitions(layout LayoutDefinition) error {
 			kind    SignalEndpointKind
 			address int
 		}{value.Endpoint.Kind, value.Endpoint.LinearAddress}
-		if endpoints[key] || placements[value.Placement] {
-			return invalid(value.ID, "duplicate endpoint or oriented placement")
+		if endpoints[key] {
+			return invalid(value.ID, "duplicate endpoint")
 		}
 		endpoints[key] = true
-		placements[value.Placement] = true
+		placements[value.Placement] = append(placements[value.Placement], value)
 		signals[value.ID] = value
 	}
+	for _, group := range placements {
+		mainCount := 0
+		for _, d := range group {
+			if d.MainSignalID == "" {
+				mainCount++
+			}
+		}
+		if len(group) > 1 && mainCount != 1 {
+			return invalid(group[0].ID, "shared placement requires one main signal and explicitly associated indicators")
+		}
+	}
 	for _, value := range layout.Signals {
+		if value.MainSignalID != "" {
+			main, found := signals[value.MainSignalID]
+			if !found || main.MainSignalID != "" || profiles[main.ProfileID].RuleSetID == SignalRuleSetDirection3 || main.Placement != value.Placement || main.ProtectedBlockID != value.ProtectedBlockID {
+				return invalid(value.ID, "main signal must exist at the same oriented placement and cannot be an indicator")
+			}
+		}
 		bindings := value.Routes
 		if len(bindings) == 0 {
 			bindings = []SignalRouteBinding{{Downstream: value.Downstream}}
 		}
 		for _, binding := range bindings {
+			if target, found := signals[binding.Downstream.SignalID]; found && profiles[target.ProfileID].RuleSetID == SignalRuleSetDirection3 {
+				return invalid(value.ID, "a direction indicator cannot be a movement signal downstream")
+			}
 			if _, err := ResolveSignalDependency(layout, value.ID, binding.RouteID); err != nil {
 				return err
 			}

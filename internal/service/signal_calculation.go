@@ -33,7 +33,8 @@ func (s *SignalService) calculateLocked(snapshot OccupancySnapshot) {
 			r.selectedRoute = selectedRoute
 		}
 		available := s.usableLocked() && !s.emergencyStop && s.signalCommandErrorLocked(r, r.definition.FallbackAspect) == nil && !r.stopRequired
-		r.state.Synchronized = available && r.state.Error == nil && knownSignalOccupancy(snapshot, r.definition.ProtectedBlockID) && (route == nil || route.Reason == "")
+		occupancyKnown := r.profile.RuleSetID == model.SignalRuleSetDirection3 || knownSignalOccupancy(snapshot, r.definition.ProtectedBlockID)
+		r.state.Synchronized = available && r.state.Error == nil && occupancyKnown && (route == nil || route.Reason == "")
 		state := cloneSignalState(r.state)
 		state.ComputedAspect = ""
 		state.InhibitedReason = ""

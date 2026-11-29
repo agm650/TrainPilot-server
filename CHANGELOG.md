@@ -43,6 +43,12 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- SIG-022: cumulative SNCF_TID_3 direction indications follow explicit route
+  mappings and fresh turnout observations. Ambiguous or unavailable directions
+  go dark. Indicators may share a mast with an explicitly associated main signal
+  but cannot authorize movement or act as its downstream signal. HTTP 1.31.0,
+  Events 1.23.0, layout 14; three-LED bench acceptance remains pending.
+
 - SIG-021: SNCF_MANOEUVRE_2 (Cv/M), using the existing manual aspect command
   and permissions. M requires an explicit request; routed shunting also checks
   the established path and every route block continuously and before dispatch.

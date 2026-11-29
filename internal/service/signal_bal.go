@@ -45,7 +45,7 @@ func CalculateBAL(inputs map[string]BALSignalInput) map[string]BALDecision {
 				routeReason = input.Route.Reason
 				bound := false
 				for _, binding := range definition.Routes {
-					if binding.RouteID == input.Route.RouteID && binding.Downstream == input.Route.Downstream {
+					if binding.RouteID == input.Route.RouteID && binding.Downstream == input.Route.Downstream && binding.Indication == input.Route.Indication {
 						bound = true
 					}
 				}
@@ -68,6 +68,13 @@ func CalculateBAL(inputs map[string]BALSignalInput) map[string]BALDecision {
 			decision.Reason = "command_failed"
 		case routeReason != "":
 			decision.Reason = routeReason
+		case input.Profile.RuleSetID == model.SignalRuleSetDirection3:
+			decision.Reason = "direction_unavailable"
+			if input.Route != nil {
+				if aspect, found := input.Profile.Aspect(input.Route.Indication); found && aspect.Role == model.SignalRoleOther {
+					decision = BALDecision{Aspect: aspect.ID, Reason: "direction_established", Synchronized: true}
+				}
+			}
 		case definition.Downstream.Kind == model.SignalDownstreamSignal && inputs[definition.Downstream.SignalID].Definition.ID == "":
 		case input.Occupancy == model.OccupancyOccupied:
 			decision.Reason = "protected_block_occupied"

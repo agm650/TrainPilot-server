@@ -41,6 +41,12 @@ const SignalRuleSetBAL3 = "bal-3"
 // Shunting requires a new explicit manual request after any restriction.
 const SignalRuleSetShunting2 = "shunting-2"
 
+const SignalRuleSetDirection3 = "direction-3"
+
+func (p SignalProfile) SupportsAutomatic() bool {
+	return p.RuleSetID == SignalRuleSetBAL3 || p.RuleSetID == SignalRuleSetDirection3
+}
+
 type SignalTarget struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
@@ -185,6 +191,27 @@ func ValidateSignalProfile(p SignalProfile) error {
 	}
 	switch p.RuleSetID {
 	case "": // Custom manual profiles do not inherit an automatic ruleset.
+	case SignalRuleSetDirection3:
+		stop, directions := 0, 0
+		for _, aspect := range p.Aspects {
+			if aspect.ManualOnly {
+				return invalid("direction-3 aspects must be available to its ruleset")
+			}
+			switch aspect.Role {
+			case SignalRoleStop:
+				stop++
+			case SignalRoleOther:
+				directions++
+			default:
+				return invalid("direction indications cannot use movement roles")
+			}
+		}
+		if stop != 1 || directions != 3 {
+			return invalid("direction-3 requires one dark fallback and three direction indications")
+		}
+		if len(fallback.Indications) != 0 {
+			return invalid("direction-3 fallback must be dark")
+		}
 	case SignalRuleSetShunting2:
 		if len(p.Aspects) != 2 {
 			return invalid("shunting-2 requires exactly two aspects")

@@ -21,6 +21,18 @@ func (s *SignalService) blockFreeLocked(r *signalRuntime) bool {
 	return s.occupancy != nil && s.occupancy.BlockState(r.definition.ProtectedBlockID).State == model.OccupancyFree
 }
 
+func (s *SignalService) openingAllowedLocked(r *signalRuntime, target model.SignalAspectID) bool {
+	if !s.routeOpeningAllowedLocked(r) {
+		return false
+	}
+	if r.profile.RuleSetID == model.SignalRuleSetDirection3 {
+		// A TID displays an established direction even on an occupied track.
+		// Manual requests cannot fabricate a direction contrary to that path.
+		return target == r.state.ComputedAspect
+	}
+	return s.blockFreeLocked(r)
+}
+
 // CommandAspect validates the request before changing the desired state.
 // A stop request cancels a pending opening; ordinary commands never cancel stops.
 func (s *SignalService) CommandAspect(ctx context.Context, user model.User, id string, target model.SignalAspectID) (err error) {
@@ -88,7 +100,7 @@ func (s *SignalService) CommandAspect(ctx context.Context, user model.User, id s
 		s.mu.Unlock()
 		return ErrSignalUnavailable
 	}
-	if !restrictive && (!s.blockFreeLocked(r) || !s.routeOpeningAllowedLocked(r)) {
+	if !restrictive && !s.openingAllowedLocked(r, target) {
 		s.mu.Unlock()
 		return ErrSignalUnsafe
 	}
@@ -194,7 +206,7 @@ func (s *SignalService) SetMode(ctx context.Context, user model.User, id string,
 	if r == nil {
 		return store.ErrNotFound
 	}
-	if mode == model.SignalModeAutomatic && r.profile.RuleSetID != model.SignalRuleSetBAL3 {
+	if mode == model.SignalModeAutomatic && !r.profile.SupportsAutomatic() {
 		return ErrSignalAutomaticUnavailable
 	}
 	if r.definition.Mode == mode {

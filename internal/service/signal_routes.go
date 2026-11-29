@@ -21,6 +21,7 @@ func sortedSignalKeys[V any](values map[string]V) []string {
 type SignalRouteSelection struct {
 	RouteID    string
 	Downstream model.SignalDownstream
+	Indication model.SignalAspectID
 	Reason     string
 }
 
@@ -36,7 +37,7 @@ func SelectSignalRoute(d model.SignalDefinition, snapshot store.SignalRoutingSna
 		if selection.RouteID != "" {
 			return SignalRouteSelection{Reason: "route_ambiguous"}
 		}
-		selection = SignalRouteSelection{RouteID: binding.RouteID, Downstream: binding.Downstream}
+		selection = SignalRouteSelection{RouteID: binding.RouteID, Downstream: binding.Downstream, Indication: binding.Indication}
 	}
 	if selection.RouteID == "" {
 		return selection
@@ -144,6 +145,9 @@ func (s *SignalService) routeOpeningAllowedLocked(r *signalRuntime) bool {
 	selection := s.routeSelectionLocked(r)
 	if selection != nil && selection.Reason != "" {
 		return false
+	}
+	if r.profile.RuleSetID == model.SignalRuleSetDirection3 {
+		return selection != nil && selection.RouteID != ""
 	}
 	return r.profile.RuleSetID != model.SignalRuleSetShunting2 || s.routeBlocksFreeLocked(selection, s.occupancySnapshot())
 }

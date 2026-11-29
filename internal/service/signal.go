@@ -504,10 +504,11 @@ func (s *SignalService) reconcile() {
 		if r.definition.Mode == model.SignalModeManual {
 			s.setReasonLocked(r)
 			desired, _ := r.profile.Aspect(r.state.DesiredAspect)
-			if (snapshot.Blocks[r.definition.ProtectedBlockID].State != model.OccupancyFree || !s.routeOpeningAllowedLocked(r)) && desired.Role != model.SignalRoleStop {
+			if desired.Role != model.SignalRoleStop && !s.openingAllowedLocked(r, desired.ID) {
 				s.invalidateLocked(r, "protected_block_not_free")
 			}
-			r.state.Synchronized = r.state.Error == nil && !r.stopRequired && knownSignalOccupancy(snapshot, r.definition.ProtectedBlockID) && s.routeOpeningAllowedLocked(r)
+			occupancyKnown := r.profile.RuleSetID == model.SignalRuleSetDirection3 || knownSignalOccupancy(snapshot, r.definition.ProtectedBlockID)
+			r.state.Synchronized = r.state.Error == nil && !r.stopRequired && occupancyKnown && s.routeOpeningAllowedLocked(r)
 			if route := s.routeSelectionLocked(r); route != nil {
 				r.state.InhibitedReason = route.Reason
 			}
@@ -579,7 +580,7 @@ func (s *SignalService) dispatchSignal(ctx context.Context, id string, r *signal
 			snapshot := s.occupancySnapshot()
 			s.mu.Lock()
 			s.calculateLocked(snapshot)
-			valid := s.entries[id] == r && r.generation == generation && s.usableLocked() && (restrictive || (!s.emergencyStop && s.blockFreeLocked(r) && s.routeOpeningAllowedLocked(r)))
+			valid := s.entries[id] == r && r.generation == generation && s.usableLocked() && (restrictive || (!s.emergencyStop && s.openingAllowedLocked(r, target)))
 			command := station.ExtendedAccessoryCommand{Address: r.definition.Endpoint.LinearAddress, Aspect: r.definition.Endpoint.AspectCodes[target]}
 			s.mu.Unlock()
 			if !valid {
@@ -607,7 +608,7 @@ func (s *SignalService) dispatchSignal(ctx context.Context, id string, r *signal
 		s.publishSignalFailedLocked(r, target, "preempted", generation)
 		return ErrSafetyPreempted
 	}
-	if err == nil && (!s.usableLocked() || (!restrictive && (!s.blockFreeLocked(r) || !s.routeOpeningAllowedLocked(r)))) {
+	if err == nil && (!s.usableLocked() || (!restrictive && (s.emergencyStop || !s.openingAllowedLocked(r, target)))) {
 		s.invalidateLocked(r, "safety_changed")
 		s.notify()
 		s.publishSignalFailedLocked(r, target, "safety_changed", generation)
