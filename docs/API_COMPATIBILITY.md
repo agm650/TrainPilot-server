@@ -28,8 +28,8 @@ un mécanisme de migration explicite.
 | Élément | Version |
 | --- | --- |
 | Application | Injectée à la construction ; `dev` hors release |
-| HTTP | 1.31.0 ; minimum client 1.0.0 |
-| Événements | 1.23.0 ; minimum client 1.3.0 |
+| HTTP | 1.32.0 ; minimum client 1.0.0 |
+| Événements | 1.24.0 ; minimum client 1.3.0 |
 | Archive de circuit | 14 ; formats 1 à 13 lisibles |
 | Matériel roulant | 7 |
 
@@ -238,3 +238,10 @@ Les minima clients et le format layout 13 restent inchangés.
 HTTP 1.31.0 et Events 1.23.0 ajoutent direction-3, `mainSignalId` et
 `routes[].indication`. Layout 14 conserve ces champs ; les formats 1..13 restent
 lisibles sans les nouveaux champs. Les versions minimales restent inchangées.
+
+## SIG-023 — carré et protection
+
+HTTP 1.32.0 et Events 1.24.0 ajoutent le preset SNCF_BAL_4 et le ruleset
+bal-protected-4. Les deux arrêts sont distincts, C pour la protection du chemin
+et S pour un canton occupé sur un chemin établi. Les minima clients et le format
+layout 14 restent inchangés. Les anciens profils BAL gardent leurs règles.

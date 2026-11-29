@@ -33,8 +33,12 @@ func (s *SignalService) calculateLocked(snapshot OccupancySnapshot) {
 			r.selectedRoute = selectedRoute
 		}
 		available := s.usableLocked() && !s.emergencyStop && s.signalCommandErrorLocked(r, r.definition.FallbackAspect) == nil && !r.stopRequired
+		protectionFree := true
+		if r.profile.RuleSetID == model.SignalRuleSetProtectedBAL4 {
+			protectionFree = s.routeProtectionFreeLocked(r, route, snapshot)
+		}
 		occupancyKnown := r.profile.RuleSetID == model.SignalRuleSetDirection3 || knownSignalOccupancy(snapshot, r.definition.ProtectedBlockID)
-		r.state.Synchronized = available && r.state.Error == nil && occupancyKnown && (route == nil || route.Reason == "")
+		r.state.Synchronized = available && r.state.Error == nil && occupancyKnown && protectionFree && (route == nil || route.Reason == "")
 		state := cloneSignalState(r.state)
 		state.ComputedAspect = ""
 		state.InhibitedReason = ""
@@ -44,7 +48,7 @@ func (s *SignalService) calculateLocked(snapshot OccupancySnapshot) {
 		if r.profile.RuleSetID == model.SignalRuleSetShunting2 {
 			routeBlocksFree = s.routeBlocksFreeLocked(route, snapshot)
 		}
-		inputs[id] = BALSignalInput{Definition: r.definition, Profile: r.profile, Occupancy: snapshot.Blocks[r.definition.ProtectedBlockID].State, Available: available, State: state, Route: route, RouteBlocksFree: routeBlocksFree}
+		inputs[id] = BALSignalInput{Definition: r.definition, Profile: r.profile, Occupancy: snapshot.Blocks[r.definition.ProtectedBlockID].State, Available: available, State: state, Route: route, RouteBlocksFree: routeBlocksFree, ProtectionBlocksFree: protectionFree}
 	}
 	unchanged := reflect.DeepEqual(inputs, s.lastCalculationInputs)
 	waiting := false

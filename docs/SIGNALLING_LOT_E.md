@@ -122,3 +122,65 @@ Le banc trois LED reste à réaliser.
 Validation SIG-022 : suites standard et `-race` réussies, 1 521 tests dans
 37 packages. `go vet ./...` et `git diff --check` réussis. Les cinq archives de
 benchmark sont régénérées au format 14.
+
+## SIG-023 — carré rouge et protection des aiguillages
+
+`SNCF_BAL_4` distingue C (deux rouges) et S (un rouge), avec A et VL.
+Le ruleset générique `bal-protected-4` distingue deux rôles d'arrêt : le repli
+de protection du profil et l'autre arrêt pour l'occupation du canton protégé.
+Les identifiants et codes matériels ne sont pas interprétés par le moteur.
+
+Un itinéraire explicite est obligatoire. C reste affiché si le chemin n'est
+pas établi : absence ou ambiguïté d'itinéraire actif, conflit, orientation
+incorrecte, aiguillage inconnu/non confirmé/non frais, indisponibilité réseau
+ou alimentation, occupation inconnue du canton protégé.
+
+Les autres cantons de l'itinéraire qui contiennent des aiguillages sont des
+zones de protection. Tous doivent être libres et fiables. Une zone occupée ou
+inconnue impose C. Le canton protégé est traité séparément : si le chemin est
+établi mais ce canton occupé, l'aspect est S. Une fois le canton libre, les
+règles BAL déterminent A ou VL selon le signal aval. Un aval S/C/inconnu reste
+restrictif et propage A ; le comportement des profils BAL trois feux est conservé.
+
+Chaque aiguillage déclaré par l'itinéraire, y compris une protection de flanc,
+doit appartenir à un canton déclaré dans cet itinéraire. Une zone non mappée
+reste non protégée et interdit l'ouverture, pour le carré comme pour la manœuvre.
+Cette exigence porte sur le chemin configuré, sans imposer une couverture
+intégrale du réseau.
+
+Les réservations concurrentes réutilisent l'arbitrage atomique existant des
+itinéraires. Une annulation ferme au carré. Un repli de définition ne peut pas
+remplacer C par S. S garde la priorité d'arrêt dans la file, mais doit encore
+franchir un contrôle de chemin, avec occupation connue et observations fraîches,
+au dernier moment avant l'envoi. Les modifications d'itinéraire peuvent annuler
+cet envoi. En manuel, une demande A/VL ne peut pas dépasser le niveau du calcul.
+Le retour du transport ou de la centrale ne confirme jamais les LED ni les lames.
+
+HTTP 1.32.0 et Events 1.24.0 ajoutent ce preset et son ruleset. Le format layout
+reste 14. Tests : matrice C/S/A/VL, aval et avertissement, conflit concurrent,
+annulation avant envoi de S, zones d'aiguillage inconnues/occupées, API et archives.
+Le banc avec aiguillage reste à réaliser.
+
+Validation finale SIG-023 et lot E : `go test ./...` et `go test -race ./...`
+réussis, 1 529 tests dans 37 packages. `go vet ./...` et `git diff --check`
+réussis. Les recettes physiques restent indépendantes de ces résultats.
+
+## Recettes physiques restant à consigner
+
+Statut des trois recettes : **NOT_TESTED**. SIG-019 reste ouvert. Utiliser
+des mappings DCC explicitement vérifiés pour les décodeurs du banc.
+
+- SIG-021 : deux LED, Cv au démarrage ; M seulement sur demande et conditions
+  établies ; Cv après retrait, occupation/inconnue et perte d'itinéraire.
+  Vérifier qu'une reprise réseau/DCC ne rejoue pas M.
+- SIG-022 : trois LED, zéro/une/deux/trois LED pour OFF/D1/D2/D3. Vérifier
+  les changements de branche, l'extinction sur contradiction et la relecture
+  après reconnexion, sans déplacement d'aiguille provoqué par la lecture.
+- SIG-023 : C avant établissement, S pour canton protégé occupé sur chemin
+  établi, A/VL selon aval. Occuper une zone d'aiguille, changer ou annuler un
+  itinéraire et vérifier C. Répéter après Ethernet et OFF/ON DCC.
+
+Conserver versions du serveur, centrale et décodeur, configuration exportée,
+journaux de signaux et captures transport. Noter les LED observées séparément
+des aspects calculés, commandés et rapportés. Aucune commande serveur ne peut
+garantir un changement physique pendant une coupure DCC.

@@ -71,6 +71,8 @@ type SignalService struct {
 	routing                     store.SignalRoutingSnapshot
 	routingUnavailable          bool
 	turnoutDefinitions          map[string]model.Turnout
+	turnoutBlocks               map[string]bool
+	turnoutBlockIDs             map[string]string
 	turnoutEpoch                uint64
 	freshTurnouts               map[string]string
 	freshTurnoutSynchronization map[string]map[int]station.AccessorySynchronization
@@ -261,6 +263,16 @@ func (s *SignalService) reloadLocked(ctx context.Context) error {
 		}
 	}
 	s.entries = next
+	s.turnoutBlocks = map[string]bool{}
+	s.turnoutBlockIDs = map[string]string{}
+	for _, block := range layout.Blocks {
+		if len(block.TurnoutIDs) > 0 {
+			s.turnoutBlocks[block.ID] = true
+		}
+		for _, id := range block.TurnoutIDs {
+			s.turnoutBlockIDs[id] = block.ID
+		}
+	}
 	s.turnoutDefinitions = map[string]model.Turnout{}
 	for _, t := range layout.Turnouts {
 		s.turnoutDefinitions[t.ID] = t
@@ -504,7 +516,7 @@ func (s *SignalService) reconcile() {
 		if r.definition.Mode == model.SignalModeManual {
 			s.setReasonLocked(r)
 			desired, _ := r.profile.Aspect(r.state.DesiredAspect)
-			if desired.Role != model.SignalRoleStop && !s.openingAllowedLocked(r, desired.ID) {
+			if !s.aspectAllowedLocked(r, desired.ID) {
 				s.invalidateLocked(r, "protected_block_not_free")
 			}
 			occupancyKnown := r.profile.RuleSetID == model.SignalRuleSetDirection3 || knownSignalOccupancy(snapshot, r.definition.ProtectedBlockID)
@@ -561,12 +573,13 @@ func (s *SignalService) dispatchSignal(ctx context.Context, id string, r *signal
 	}
 	s.mu.RLock()
 	var activeCancel context.CancelFunc
+	needsRouting := !restrictive || r.profile.RuleSetID == model.SignalRuleSetProtectedBAL4 && target != r.definition.FallbackAspect
 	if s.entries[id] == r && r.generation == generation {
 		activeCancel = r.cancel
 	}
 	s.mu.RUnlock()
 	err := ctx.Err()
-	if err == nil && !restrictive && s.occupancy != nil {
+	if err == nil && needsRouting && s.occupancy != nil {
 		// Queries run outside the write gate. A superseded target must not
 		// cancel shared SQLite reads; generation is checked after acquisition.
 		err = s.refreshSignalOccupancy(s.ctx)
@@ -580,7 +593,7 @@ func (s *SignalService) dispatchSignal(ctx context.Context, id string, r *signal
 			snapshot := s.occupancySnapshot()
 			s.mu.Lock()
 			s.calculateLocked(snapshot)
-			valid := s.entries[id] == r && r.generation == generation && s.usableLocked() && (restrictive || (!s.emergencyStop && s.openingAllowedLocked(r, target)))
+			valid := s.entries[id] == r && r.generation == generation && s.usableLocked() && s.aspectAllowedLocked(r, target) && (restrictive || !s.emergencyStop)
 			command := station.ExtendedAccessoryCommand{Address: r.definition.Endpoint.LinearAddress, Aspect: r.definition.Endpoint.AspectCodes[target]}
 			s.mu.Unlock()
 			if !valid {
@@ -594,7 +607,7 @@ func (s *SignalService) dispatchSignal(ctx context.Context, id string, r *signal
 			metrics.ObserveStationCommand("extended_accessory", err, time.Since(started))
 			return err
 		}
-		if restrictive {
+		if !needsRouting {
 			err = send(ctx)
 		} else {
 			err = s.withFreshRouting(ctx, send)
@@ -608,7 +621,7 @@ func (s *SignalService) dispatchSignal(ctx context.Context, id string, r *signal
 		s.publishSignalFailedLocked(r, target, "preempted", generation)
 		return ErrSafetyPreempted
 	}
-	if err == nil && (!s.usableLocked() || (!restrictive && (s.emergencyStop || !s.openingAllowedLocked(r, target)))) {
+	if err == nil && (!s.usableLocked() || !s.aspectAllowedLocked(r, target) || !restrictive && s.emergencyStop) {
 		s.invalidateLocked(r, "safety_changed")
 		s.notify()
 		s.publishSignalFailedLocked(r, target, "safety_changed", generation)

@@ -43,8 +43,23 @@ const SignalRuleSetShunting2 = "shunting-2"
 
 const SignalRuleSetDirection3 = "direction-3"
 
+const SignalRuleSetProtectedBAL4 = "bal-protected-4"
+
 func (p SignalProfile) SupportsAutomatic() bool {
-	return p.RuleSetID == SignalRuleSetBAL3 || p.RuleSetID == SignalRuleSetDirection3
+	return p.RuleSetID == SignalRuleSetBAL3 || p.RuleSetID == SignalRuleSetDirection3 || p.RuleSetID == SignalRuleSetProtectedBAL4
+}
+
+// The protective stop and the block-occupancy stop remain distinct. This is
+// explicit ruleset semantics, independent of national names and hardware codes.
+func (p SignalProfile) OccupiedBlockAspect() SignalAspectID {
+	if p.RuleSetID == SignalRuleSetProtectedBAL4 {
+		for _, aspect := range p.Aspects {
+			if aspect.Role == SignalRoleStop && aspect.ID != p.FallbackAspect {
+				return aspect.ID
+			}
+		}
+	}
+	return p.FallbackAspect
 }
 
 type SignalTarget struct {
@@ -191,6 +206,24 @@ func ValidateSignalProfile(p SignalProfile) error {
 	}
 	switch p.RuleSetID {
 	case "": // Custom manual profiles do not inherit an automatic ruleset.
+	case SignalRuleSetProtectedBAL4:
+		stops := 0
+		for _, aspect := range p.Aspects {
+			if aspect.ManualOnly {
+				return invalid("bal-protected-4 requires four automatic aspects")
+			}
+			if aspect.Role == SignalRoleStop {
+				stops++
+			}
+		}
+		if len(p.Aspects) != 4 || stops != 2 {
+			return invalid("bal-protected-4 requires two distinct stop aspects")
+		}
+		for _, role := range []SignalAspectRole{SignalRoleCaution, SignalRoleProceed} {
+			if _, found := p.AspectForRole(role); !found {
+				return invalid("bal-protected-4 requires one unambiguous %q aspect", role)
+			}
+		}
 	case SignalRuleSetDirection3:
 		stop, directions := 0, 0
 		for _, aspect := range p.Aspects {

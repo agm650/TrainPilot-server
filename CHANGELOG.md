@@ -43,6 +43,13 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- SIG-023: SNCF_BAL_4 separates the protective two-red C from block-stop S.
+  Established routes, fresh turnout states and free turnout protection zones
+  gate less restrictive aspects, including queued S commands. Conflicting route
+  reservations are tested concurrently; cancellation restores C. Downstream
+  warning propagation, manual limits, API and archives are covered. HTTP 1.32.0,
+  Events 1.24.0, layout 14; physical turnout/signal acceptance remains pending.
+
 - SIG-022: cumulative SNCF_TID_3 direction indications follow explicit route
   mappings and fresh turnout observations. Ambiguous or unavailable directions
   go dark. Indicators may share a mast with an explicitly associated main signal

@@ -33,6 +33,28 @@ func (s *SignalService) openingAllowedLocked(r *signalRuntime, target model.Sign
 	return s.blockFreeLocked(r)
 }
 
+func (s *SignalService) aspectAllowedLocked(r *signalRuntime, target model.SignalAspectID) bool {
+	aspect, found := r.profile.Aspect(target)
+	if !found {
+		return false
+	}
+	if aspect.Role == model.SignalRoleStop {
+		if r.profile.RuleSetID != model.SignalRuleSetProtectedBAL4 || target == r.definition.FallbackAspect {
+			return true
+		}
+		// S is less protective than C. It still needs an established path and
+		// known occupancy, even though it has stop priority in the command queue.
+		return !s.emergencyStop && !r.stopRequired && knownSignalOccupancy(s.occupancySnapshot(), r.definition.ProtectedBlockID) && s.routeOpeningAllowedLocked(r)
+	}
+	if !s.openingAllowedLocked(r, target) {
+		return false
+	}
+	if r.profile.RuleSetID == model.SignalRuleSetProtectedBAL4 {
+		return signalAspectRank(r.profile, target) <= signalAspectRank(r.profile, r.state.ComputedAspect)
+	}
+	return true
+}
+
 // CommandAspect validates the request before changing the desired state.
 // A stop request cancels a pending opening; ordinary commands never cancel stops.
 func (s *SignalService) CommandAspect(ctx context.Context, user model.User, id string, target model.SignalAspectID) (err error) {
@@ -100,7 +122,7 @@ func (s *SignalService) CommandAspect(ctx context.Context, user model.User, id s
 		s.mu.Unlock()
 		return ErrSignalUnavailable
 	}
-	if !restrictive && !s.openingAllowedLocked(r, target) {
+	if !s.aspectAllowedLocked(r, target) {
 		s.mu.Unlock()
 		return ErrSignalUnsafe
 	}

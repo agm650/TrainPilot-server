@@ -1,7 +1,8 @@
 # Signalisation — spécification SIG-001
 
-Le [suivi du lot E](SIGNALLING_LOT_E.md) décrit les extensions livrées et leurs
-limites, notamment les cibles complexes de SIG-024.
+Le [suivi du lot E](SIGNALLING_LOT_E.md) décrit les quatre extensions livrées
+côté serveur : manœuvre, TID, carré rouge et cibles complexes. Les recettes
+physiques et SIG-019 restent ouvertes.
 
 Le nouveau `trainpilot_tickets/Lot_B` étend cette base. Voir
 [profils matériels et administration](SIGNALLING_LOT_B.md) pour la livraison
@@ -276,15 +277,15 @@ automatique restent hors de ce premier jalon.
 | Profil | Aspects ou représentation | Livraison |
 | --- | --- | --- |
 | `SNCF_BAL_3` | `S` rouge, `A` jaune, `VL` vert | Premier jalon |
-| Manœuvre | Carré violet `Cv`, blanc `M` | Extension SIG-021 |
-| TID | Indication de direction, fondée sur une direction établie | Extension SIG-022 |
-| Protection des aiguillages | Carré et règles d'itinéraire | Extension SIG-023 |
-| Cibles complexes | Combinaisons, extinction et clignotement, jusqu'à neuf feux | Extension SIG-024 |
+| Manœuvre | Carré violet `Cv`, blanc `M` | SIG-021 livré, commande manuelle explicite |
+| TID | Direction établie OFF/D1/D2/D3 | SIG-022 livré |
+| Protection des aiguillages | Carré et règles d'itinéraire | SIG-023 livré |
+| Cibles complexes | Combinaisons, extinction et clignotement déclaré, jusqu'à neuf feux | SIG-024 livré |
 
-Les règles automatiques des extensions ne sont pas disponibles tant qu'elles
-ne sont pas implémentées. Un profil personnalisé valide pourra être utilisé
-en commande manuelle dès la livraison de celle-ci. Il ne reçoit aucune règle
-SNCF implicite. Le calcul BAL automatique sera livré au lot D.
+Le TID et le BAL avec carré ont leurs rulesets automatiques explicites.
+La manœuvre reste manuelle : la demande M autorise, Cv retire l'autorisation.
+Un profil décoratif reste manuel et ne reçoit aucune règle SNCF implicite.
+Voir les protections et les limites dans le [lot E](SIGNALLING_LOT_E.md).
 Neuf feux décrivent une représentation ; ils n'imposent ni neuf sorties DCC,
 ni neuf adresses, ni une correspondance entre un bit et une lampe.
 

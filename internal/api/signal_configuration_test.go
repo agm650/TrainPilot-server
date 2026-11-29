@@ -26,7 +26,7 @@ func TestSignalConfigurationCRUDAndManualDark(t *testing.T) {
 	ctx := context.Background()
 	c := f.administrator
 	presets, err := f.viewer.SignalProfilePresets(ctx)
-	if err != nil || len(presets) != 5 {
+	if err != nil || len(presets) != 6 {
 		t.Fatal(presets, err)
 	}
 	decoderPresets, err := f.viewer.SignalDecoderProfilePresets(ctx)

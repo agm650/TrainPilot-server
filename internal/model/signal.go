@@ -121,12 +121,18 @@ func validateSignalDefinition(s SignalDefinition, profile SignalProfile) error {
 	if profile.RuleSetID == SignalRuleSetDirection3 && len(s.Routes) == 0 {
 		return invalid("direction indicator requires explicit route bindings")
 	}
+	if profile.RuleSetID == SignalRuleSetProtectedBAL4 && len(s.Routes) == 0 {
+		return invalid("protected BAL requires explicit route bindings")
+	}
 	if !validSignalID(s.Placement.TrackSectionID) || !validSignalID(s.Placement.EntryNodeID) || !validSignalID(s.ProtectedBlockID) {
 		return invalid("oriented placement and protected block are required")
 	}
 	fallback, found := profile.Aspect(s.FallbackAspect)
 	if !found || fallback.Role != SignalRoleStop {
 		return invalid("fallback must be a declared stop aspect")
+	}
+	if profile.RuleSetID == SignalRuleSetProtectedBAL4 && s.FallbackAspect != profile.FallbackAspect {
+		return invalid("protected BAL cannot replace its protective fallback with the block stop")
 	}
 	if len(s.Routes) == 0 {
 		if err := validateSignalDownstream(s.Downstream, profile); err != nil {

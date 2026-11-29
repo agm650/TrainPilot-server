@@ -149,7 +149,38 @@ func (s *SignalService) routeOpeningAllowedLocked(r *signalRuntime) bool {
 	if r.profile.RuleSetID == model.SignalRuleSetDirection3 {
 		return selection != nil && selection.RouteID != ""
 	}
+	if r.profile.RuleSetID == model.SignalRuleSetProtectedBAL4 {
+		return s.routeProtectionFreeLocked(r, selection, s.occupancySnapshot())
+	}
 	return r.profile.RuleSetID != model.SignalRuleSetShunting2 || s.routeBlocksFreeLocked(selection, s.occupancySnapshot())
+}
+
+// The protected block is handled by BAL (S when occupied). Other turnout
+// zones on the path must be known free before C can be lifted.
+func (s *SignalService) routeProtectionFreeLocked(r *signalRuntime, selection *SignalRouteSelection, snapshot OccupancySnapshot) bool {
+	if selection == nil || selection.RouteID == "" {
+		return false
+	}
+	route, found := s.routing.Definitions[selection.RouteID]
+	if !found || !s.routeTurnoutZonesMappedLocked(route) {
+		return false
+	}
+	for _, id := range route.BlockIDs {
+		if id != r.definition.ProtectedBlockID && s.turnoutBlocks[id] && snapshot.Blocks[id].State != model.OccupancyFree {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *SignalService) routeTurnoutZonesMappedLocked(route model.RouteDefinition) bool {
+	for id := range route.TurnoutStates {
+		owner := s.turnoutBlockIDs[id]
+		if owner == "" || !containsID(route.BlockIDs, owner) {
+			return false
+		}
+	}
+	return true
 }
 
 // Shunting protects every zone of its selected path, not only the first block.
@@ -158,7 +189,7 @@ func (s *SignalService) routeBlocksFreeLocked(selection *SignalRouteSelection, s
 		return true // Standalone manual signal; its protected block is checked separately.
 	}
 	route, found := s.routing.Definitions[selection.RouteID]
-	if !found || len(route.BlockIDs) == 0 {
+	if !found || len(route.BlockIDs) == 0 || !s.routeTurnoutZonesMappedLocked(route) {
 		return false
 	}
 	for _, id := range route.BlockIDs {

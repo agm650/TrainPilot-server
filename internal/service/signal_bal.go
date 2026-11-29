@@ -6,13 +6,14 @@ import "github.com/agm650/TrainPilot-server/internal/model"
 // includes station, power, configuration and endpoint validity. State must be
 // from the current synchronization generation, never restored from persistence.
 type BALSignalInput struct {
-	Definition      model.SignalDefinition
-	Profile         model.SignalProfile
-	Occupancy       model.OccupancyState
-	Available       bool
-	State           model.SignalState
-	Route           *SignalRouteSelection
-	RouteBlocksFree bool
+	Definition           model.SignalDefinition
+	Profile              model.SignalProfile
+	Occupancy            model.OccupancyState
+	Available            bool
+	State                model.SignalState
+	Route                *SignalRouteSelection
+	RouteBlocksFree      bool
+	ProtectionBlocksFree bool
 }
 
 type BALDecision struct {
@@ -68,6 +69,8 @@ func CalculateBAL(inputs map[string]BALSignalInput) map[string]BALDecision {
 			decision.Reason = "command_failed"
 		case routeReason != "":
 			decision.Reason = routeReason
+		case input.Profile.RuleSetID == model.SignalRuleSetProtectedBAL4 && !input.ProtectionBlocksFree:
+			decision.Reason = "route_protection_not_free"
 		case input.Profile.RuleSetID == model.SignalRuleSetDirection3:
 			decision.Reason = "direction_unavailable"
 			if input.Route != nil {
@@ -77,6 +80,9 @@ func CalculateBAL(inputs map[string]BALSignalInput) map[string]BALDecision {
 			}
 		case definition.Downstream.Kind == model.SignalDownstreamSignal && inputs[definition.Downstream.SignalID].Definition.ID == "":
 		case input.Occupancy == model.OccupancyOccupied:
+			if input.Profile.RuleSetID == model.SignalRuleSetProtectedBAL4 {
+				decision.Aspect = input.Profile.OccupiedBlockAspect()
+			}
 			decision.Reason = "protected_block_occupied"
 			decision.Synchronized = true
 		case input.Occupancy != model.OccupancyFree:
@@ -89,7 +95,7 @@ func CalculateBAL(inputs map[string]BALSignalInput) map[string]BALDecision {
 			} else if found && requested.Role == model.SignalRoleProceed {
 				decision = BALDecision{Aspect: requested.ID, Reason: "manual_authorization", Synchronized: true}
 			}
-		case input.Profile.RuleSetID != model.SignalRuleSetBAL3:
+		case input.Profile.RuleSetID != model.SignalRuleSetBAL3 && input.Profile.RuleSetID != model.SignalRuleSetProtectedBAL4:
 			decision.Reason = "unsupported_ruleset"
 		default:
 			caution, _ := input.Profile.AspectForRole(model.SignalRoleCaution)
