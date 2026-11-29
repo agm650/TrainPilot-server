@@ -13,10 +13,9 @@ import (
 	"time"
 
 	bench "github.com/agm650/TrainPilot-server/internal/benchmark"
+	"github.com/agm650/TrainPilot-server/internal/buildinfo"
 	"github.com/spf13/cobra"
 )
-
-var version = "dev"
 
 const benchmarkMetricsFinalScrapeWait = 3 * time.Second
 
@@ -35,10 +34,11 @@ func newRootCommand() *cobra.Command {
 	command := &cobra.Command{
 		Use:           "trainpilot-bench",
 		Short:         "Generate reproducible load against a TrainPilot server",
-		Version:       version,
+		Version:       buildinfo.Current().Version,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
+	command.SetVersionTemplate(buildinfo.Format("trainpilot-bench"))
 	command.AddCommand(newValidateProfileCommand(), newGenerateFixtureCommand(), newRunCommand(), newEnrichReportCommand(), newValidateReportCommand(), newCompareCommand(), newAnalyzeSoakCommand())
 	return command
 }
@@ -199,7 +199,7 @@ func executeRun(command *cobra.Command, flags *runFlags) error {
 	report, err := bench.Run(command.Context(), bench.RunOptions{
 		Server: flags.server, Profile: profile, Fixture: fixture, Credentials: credentials,
 		AllowActiveCommands: flags.allowActive, AllowSimulatorAPI: flags.allowSimulatorAPI,
-		AllowRealHardware: flags.allowRealHardware, BenchmarkVersion: version,
+		AllowRealHardware: flags.allowRealHardware, BenchmarkVersion: buildinfo.Current().Version,
 		AllowPlannedOutage: flags.allowPlannedOutage,
 		SimulatorScenario:  simulatorScenario,
 		LiveMetrics:        liveMetrics,

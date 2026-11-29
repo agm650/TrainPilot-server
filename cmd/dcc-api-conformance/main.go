@@ -10,6 +10,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/buildinfo"
 	"github.com/agm650/TrainPilot-server/internal/client"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/presentation"
@@ -43,6 +44,10 @@ type configuration struct {
 }
 
 func main() {
+	if buildinfo.IsVersionRequest(os.Args[1:]) {
+		fmt.Print(buildinfo.Format("dcc-api-conformance"))
+		return
+	}
 	server := flag.String("server", "http://127.0.0.1:8080", "server URL")
 	user1 := flag.String("user1", "alice", "first driver")
 	pass1 := flag.String("pass1", "correct-horse-1", "first password")

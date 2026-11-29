@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/buildinfo"
 	"github.com/agm650/TrainPilot-server/internal/client"
 	"github.com/spf13/cobra"
 )
@@ -34,6 +35,7 @@ func newRootCommand() (*cobra.Command, error) {
 	app := &commandContext{}
 	cmd := &cobra.Command{
 		Use:           "dccctl",
+		Version:       buildinfo.Current().Version,
 		Short:         "Command-line client for the DCC control server",
 		SilenceErrors: true,
 		SilenceUsage:  true,
@@ -41,6 +43,7 @@ func newRootCommand() (*cobra.Command, error) {
 			return app.initialize(cmd.Context())
 		},
 	}
+	cmd.SetVersionTemplate(buildinfo.Format("dccctl"))
 	cmd.PersistentFlags().StringVar(&app.server, "server", "http://127.0.0.1:8080", "server URL")
 	cmd.PersistentFlags().StringVar(&app.username, "username", "", "username")
 	cmd.PersistentFlags().StringVar(&app.passwordEnv, "password-env", "", "environment variable containing password")

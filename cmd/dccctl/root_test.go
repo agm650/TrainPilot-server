@@ -69,3 +69,19 @@ func TestParseLocomotiveInput(t *testing.T) {
 		t.Fatalf("input=%+v", input)
 	}
 }
+
+func TestVersionDoesNotRequireAuthenticationOrState(t *testing.T) {
+	cmd, err := newRootCommand()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"--version"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "dccctl version ") || !strings.Contains(out.String(), "commit ") {
+		t.Fatal(out.String())
+	}
+}

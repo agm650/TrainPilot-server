@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: DCC Control Server API
-  version: 1.27.0
+  version: 1.28.0
   description: >-
     Contract for native DCC clients. User administration is deliberately absent
     from this public API and is available only over the local administration socket.
@@ -1272,6 +1272,14 @@ components:
             manualControl: { type: boolean, description: Server has a signal controller; check station.extendedAccessoryControl separately. }
             automaticControl: { type: boolean, description: Server supports automatic bal-3 rules; check profile ruleset and station capability separately. }
         serverVersion: { type: string }
+        build:
+          type: object
+          required: [version, commit, date]
+          description: Application build metadata; independent of API/event/archive versions.
+          properties:
+            version: { type: string }
+            commit: { type: string }
+            date: { type: string, description: UTC build time, or unknown in development. }
         apiVersion: { type: string }
         minimumClientApiVersion: { type: string }
         eventApiVersion: { type: string }

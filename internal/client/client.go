@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/buildinfo"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/service"
 	"github.com/agm650/TrainPilot-server/internal/station"
@@ -41,6 +42,7 @@ type Problem struct {
 }
 
 type SystemInfo struct {
+	Build                        buildinfo.Info       `json:"build"`
 	ServerVersion                string               `json:"serverVersion"`
 	APIVersion                   string               `json:"apiVersion"`
 	MinimumClientAPIVersion      string               `json:"minimumClientApiVersion"`

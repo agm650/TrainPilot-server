@@ -91,7 +91,7 @@ func TestCompoundTurnoutContractsAreDocumented(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, fragment := range []string{
-		"version: 1.27.0",
+		"version: 1.28.0",
 		"operationId: validateLayoutArchive",
 		"TopologyDefinition:",
 		"LayoutPresentationDefinition:",
@@ -126,6 +126,9 @@ func TestSignallingContractVersionsMatchLiveServer(t *testing.T) {
 	info, err := client.New(server.URL).SystemInfo(context.Background())
 	if err != nil {
 		t.Fatal(err)
+	}
+	if info.Build.Version != info.ServerVersion || info.Build.Commit == "" || info.Build.Date == "" {
+		t.Fatal("incomplete application build identity", info)
 	}
 	version := regexp.MustCompile(`(?m)^  version: (\S+)$`)
 	for _, tc := range []struct{ file, want string }{{"../../api/openapi.yaml", info.APIVersion}, {"../../api/asyncapi.yaml", info.EventAPIVersion}} {

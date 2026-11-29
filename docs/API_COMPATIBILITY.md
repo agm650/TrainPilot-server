@@ -198,3 +198,11 @@ Il expose uniquement les diagnostics locaux, sans requête matérielle. Le clien
 Go et `dccctl turnouts --diagnostics` utilisent ce contrat. Les raisons sont
 décrites dans OpenAPI et le guide DCC-EX. Events **1.20.0** et layout **12**
 restent inchangés. Les transitions identiques ne sont pas republiées.
+
+
+## REL-002 — Identification de la construction
+
+HTTP **1.28.0** ajoute l’objet optionnel `build` à `system/info` : version de
+l’application, commit et date. `serverVersion` reprend la version injectée.
+Les versions minimales, Events 1.20.0 et layout 12 restent inchangés. Les
+quatre exécutables acceptent `--version` sans connexion ni authentification.

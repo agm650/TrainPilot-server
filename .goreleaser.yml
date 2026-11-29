@@ -20,6 +20,8 @@ builds:
         goarch: 386
     flags:
       - -trimpath
+    ldflags:
+      - -s -w -X github.com/agm650/TrainPilot-server/internal/buildinfo.Version={{ .Version }} -X github.com/agm650/TrainPilot-server/internal/buildinfo.Commit={{ .FullCommit }} -X github.com/agm650/TrainPilot-server/internal/buildinfo.Date={{ .Date }}
 
   - id: cli
     main: ./cmd/dccctl
@@ -38,6 +40,8 @@ builds:
         goarch: 386
     flags:
       - -trimpath
+    ldflags:
+      - -s -w -X github.com/agm650/TrainPilot-server/internal/buildinfo.Version={{ .Version }} -X github.com/agm650/TrainPilot-server/internal/buildinfo.Commit={{ .FullCommit }} -X github.com/agm650/TrainPilot-server/internal/buildinfo.Date={{ .Date }}
 
   - id: conformance
     main: ./cmd/dcc-api-conformance
@@ -56,6 +60,8 @@ builds:
         goarch: 386
     flags:
       - -trimpath
+    ldflags:
+      - -s -w -X github.com/agm650/TrainPilot-server/internal/buildinfo.Version={{ .Version }} -X github.com/agm650/TrainPilot-server/internal/buildinfo.Commit={{ .FullCommit }} -X github.com/agm650/TrainPilot-server/internal/buildinfo.Date={{ .Date }}
 
   - id: benchmark
     main: ./cmd/trainpilot-bench
@@ -75,7 +81,7 @@ builds:
     flags:
       - -trimpath
     ldflags:
-      - -s -w -X main.version={{ .Version }}
+      - -s -w -X github.com/agm650/TrainPilot-server/internal/buildinfo.Version={{ .Version }} -X github.com/agm650/TrainPilot-server/internal/buildinfo.Commit={{ .FullCommit }} -X github.com/agm650/TrainPilot-server/internal/buildinfo.Date={{ .Date }}
 
 archives:
   - id: distribution

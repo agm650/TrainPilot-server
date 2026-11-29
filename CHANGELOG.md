@@ -31,6 +31,11 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- REL-002: shared application version, commit and build date injected into all
+  four binaries, available through `--version` and `system/info.build`.
+  `serverVersion` now identifies the actual build. HTTP 1.28.0 is additive;
+  event/archive formats and minimum client versions are unchanged.
+
 - Release-readiness audit excluding endurance: snapshot archive inventory,
   native simulator startup and version checks, with prioritized follow-ups for
   missing distribution files, build identification, production configuration,

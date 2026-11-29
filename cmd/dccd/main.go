@@ -18,6 +18,7 @@ import (
 
 	adminapi "github.com/agm650/TrainPilot-server/internal/admin"
 	httpapi "github.com/agm650/TrainPilot-server/internal/api"
+	"github.com/agm650/TrainPilot-server/internal/buildinfo"
 	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/config"
 	"github.com/agm650/TrainPilot-server/internal/events"
@@ -33,6 +34,10 @@ import (
 )
 
 func main() {
+	if buildinfo.IsVersionRequest(os.Args[1:]) {
+		fmt.Print(buildinfo.Format("dccd"))
+		return
+	}
 	if len(os.Args) < 2 {
 		usage()
 		os.Exit(2)
