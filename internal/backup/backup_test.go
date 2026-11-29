@@ -1,0 +1,252 @@
+package backup
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/agm650/TrainPilot-server/internal/config"
+	"github.com/agm650/TrainPilot-server/internal/instance"
+	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/sqlite"
+	"github.com/agm650/TrainPilot-server/internal/station"
+	"github.com/agm650/TrainPilot-server/internal/store"
+)
+
+func fixture(t *testing.T) (string, string) {
+	t.Helper()
+	root := t.TempDir()
+	path := filepath.Join(root, "source.db")
+	db, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SeedDemo(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	layout, err := db.ExportLayout(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	layout.Turnouts[0].InitializationSequence = []model.TurnoutInitializationStep{{EndpointID: layout.Turnouts[0].Endpoints[0].ID, Position: station.AccessoryPosition1}}
+	layout.SignalProfiles = []model.SignalProfile{model.SNCFBAL3Profile()}
+	layout.SignalDecoderProfiles = []model.SignalDecoderProfile{model.ATtiny85TargetAProfile()}
+	if err := db.ImportLayout(context.Background(), layout, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateUser(context.Background(), model.User{ID: "backup-user", Username: "operator", Role: model.RoleAdministrator, Enabled: true, CreatedAt: time.Now(), UpdatedAt: time.Now()}, "test-hash"); err != nil {
+		t.Fatal(err)
+	}
+	bindings, err := db.SyncDCCEXTurnoutBindings(context.Background(), "bench", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range bindings {
+		if err := db.ConfirmDCCEXTurnoutDeclaration(context.Background(), b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(root, "config.json")
+	data, _ := json.Marshal(map[string]any{"database": map[string]string{"path": path}, "station": map[string]string{"driver": "dccex", "address": "127.0.0.1", "dccexTurnoutMode": "declared", "dccexTurnoutIdentity": "bench"}})
+	if err := os.WriteFile(cfg, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return cfg, path
+}
+
+func TestOfflineBackupRestoresLocalBindingsWithoutOverwriting(t *testing.T) {
+	cfg, source := fixture(t)
+	output := filepath.Join(t.TempDir(), "backup.tar.gz")
+	unlock, err := instance.Lock(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Create(cfg, output); err == nil {
+		t.Fatal("running instance was backed up")
+	}
+	unlock()
+	if err := Create(cfg, output); err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Create(cfg, output); err == nil {
+		t.Fatal("backup overwritten")
+	}
+	unchanged, _ := os.ReadFile(output)
+	if !bytes.Equal(unchanged, original) {
+		t.Fatal("backup changed after refused overwrite")
+	}
+	destination := filepath.Join(t.TempDir(), "restored")
+	if err := Restore(output, destination); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := config.Load(filepath.Join(destination, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restored.Database.Path != filepath.Join(destination, "database.db") || restored.Station.DCCEXTurnoutIdentity != "bench" {
+		t.Fatal(restored)
+	}
+	db, err := store.Open(restored.Database.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	bindings, err := db.ListDCCEXTurnoutBindings(context.Background(), "bench")
+	if err != nil || len(bindings) == 0 || bindings[0].CreatedAddress == 0 {
+		t.Fatal(bindings, err)
+	}
+	user, err := db.GetUserByUsername(context.Background(), "operator")
+	if err != nil || user.PasswordHash != "test-hash" {
+		t.Fatal(user, err)
+	}
+	layout, err := db.ExportLayout(context.Background())
+	if err != nil || len(layout.SignalProfiles) != 1 || len(layout.SignalDecoderProfiles) != 1 || len(layout.Turnouts[0].InitializationSequence) != 1 {
+		t.Fatal(layout, err)
+	}
+	if err := Restore(output, destination); err == nil {
+		t.Fatal("existing restored data overwritten")
+	}
+	mode, err := os.Stat(output)
+	if err != nil || mode.Mode().Perm() != 0o600 {
+		t.Fatal(mode, err)
+	}
+}
+
+func TestRestoredLegacySchemaMigratesOnOpen(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "legacy.db")
+	db, err := sqlite.Open(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.ExecContext(context.Background(), `CREATE TABLE locomotives (id TEXT PRIMARY KEY,name TEXT NOT NULL,dcc_address INTEGER NOT NULL UNIQUE,address_kind TEXT NOT NULL DEFAULT 'short',speed_steps INTEGER NOT NULL DEFAULT 128,manufacturer TEXT NOT NULL DEFAULT '',model TEXT NOT NULL DEFAULT '')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(context.Background(), `INSERT INTO locomotives(id,name,dcc_address) VALUES('old','Legacy',3)`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	cfg := filepath.Join(root, "config.json")
+	data, _ := json.Marshal(map[string]any{"database": map[string]string{"path": source}})
+	os.WriteFile(cfg, data, 0o600)
+	archive := filepath.Join(root, "legacy.tar.gz")
+	if err := Create(cfg, archive); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(root, "restored")
+	if err := Restore(archive, destination); err != nil {
+		t.Fatal(err)
+	}
+	migrated, err := store.Open(filepath.Join(destination, "database.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer migrated.Close()
+	locos, err := migrated.ListLocomotives(context.Background())
+	if err != nil || len(locos) != 1 || locos[0].Name != "Legacy" || len(locos[0].Functions) != 0 {
+		t.Fatal(locos, err)
+	}
+}
+
+func TestRestoreRejectsUnsafeMembersAndCleansDestination(t *testing.T) {
+	root := t.TempDir()
+	archive := filepath.Join(root, "unsafe.tar.gz")
+	f, err := os.Create(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := gzip.NewWriter(f)
+	tarball := tar.NewWriter(z)
+	payload := []byte("bad")
+	if err := tarball.WriteHeader(&tar.Header{Name: "../escaped", Size: int64(len(payload)), Mode: 0o600}); err != nil {
+		t.Fatal(err)
+	}
+	tarball.Write(payload)
+	tarball.Close()
+	z.Close()
+	f.Close()
+	destination := filepath.Join(root, "restored")
+	if err := Restore(archive, destination); err == nil {
+		t.Fatal("path traversal accepted")
+	}
+	if _, err := os.Stat(filepath.Join(root, "escaped")); !os.IsNotExist(err) {
+		t.Fatal("unsafe output created")
+	}
+	if _, err := os.Stat(destination); !os.IsNotExist(err) {
+		t.Fatal("failed restore left a partial directory")
+	}
+}
+
+func TestRestoreRejectsModifiedDatabaseChecksum(t *testing.T) {
+	cfg, _ := fixture(t)
+	root := t.TempDir()
+	original := filepath.Join(root, "good.tar.gz")
+	if err := Create(cfg, original); err != nil {
+		t.Fatal(err)
+	}
+	input, err := os.Open(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	z, err := gzip.NewReader(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	reader := tar.NewReader(z)
+	corrupt := filepath.Join(root, "corrupt.tar.gz")
+	output, err := os.Create(corrupt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compressed := gzip.NewWriter(output)
+	writer := tar.NewWriter(compressed)
+	for {
+		h, err := reader.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.Name == "database.db" {
+			data[0] ^= 1
+		}
+		if err := writer.WriteHeader(h); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := writer.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writer.Close()
+	compressed.Close()
+	output.Close()
+	destination := filepath.Join(root, "restore")
+	if err := Restore(corrupt, destination); err == nil {
+		t.Fatal("modified database accepted")
+	}
+	if _, err := os.Stat(destination); !os.IsNotExist(err) {
+		t.Fatal("partial restore retained", err)
+	}
+}

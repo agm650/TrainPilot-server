@@ -100,7 +100,7 @@ au groupe du socket ; ne pas le rendre accessible à tous.
 
 ## Mise à jour
 
-Arrêter le service, sauvegarder la base et sa configuration, vérifier la nouvelle
+Arrêter le service, [sauvegarder la base et sa configuration](BACKUP_RESTORE.md), vérifier la nouvelle
 archive puis relancer l’installation. Le fichier de configuration existant reste
 inchangé : comparer avec le nouvel exemple et intégrer les nouveaux paramètres
 voulus. Vérifier les chemins admin/logs des anciennes installations.

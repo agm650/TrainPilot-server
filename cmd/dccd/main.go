@@ -22,6 +22,7 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/config"
 	"github.com/agm650/TrainPilot-server/internal/events"
+	"github.com/agm650/TrainPilot-server/internal/instance"
 	"github.com/agm650/TrainPilot-server/internal/logfile"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
@@ -45,6 +46,8 @@ func main() {
 	}
 	var err error
 	switch os.Args[1] {
+	case "backup":
+		err = backupCommand(os.Args[2:])
 	case "serve":
 		err = serve(os.Args[2:])
 	case "user":
@@ -65,7 +68,7 @@ func main() {
 	}
 }
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: dccd serve [--config file] [--log-feedback] | dccd user <bootstrap|add|list|enable|disable|role|passwd> [options] | dccd diagnostic extended-accessory [options]")
+	fmt.Fprintln(os.Stderr, "usage: dccd backup <create|restore> [options] | dccd --version | dccd serve [--config file] [--log-feedback] | dccd user <bootstrap|add|list|enable|disable|role|passwd> [options] | dccd diagnostic extended-accessory [options]")
 }
 func loadServeConfig(args []string) (config.Config, error) {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
@@ -107,6 +110,11 @@ func serve(args []string) (result error) {
 			_ = fileLog.Close()
 		}()
 	}
+	releaseDatabase, err := instance.Lock(cfg.Database.Path)
+	if err != nil {
+		return err
+	}
+	defer releaseDatabase()
 	db, err := store.OpenWithJournalMode(cfg.Database.Path, cfg.Database.JournalMode)
 	if err != nil {
 		return err

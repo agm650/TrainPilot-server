@@ -31,6 +31,12 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- REL-004: offline checksummed backups through `dccd backup create`, with
+  configuration, SQLite/WAL files and configured TLS material. Database instance
+  locks reject maintenance while the server runs. Restore verifies checksums,
+  archive limits and SQLite integrity into a new private directory, preserves
+  original configuration and rewrites local paths without starting any hardware.
+
 - REL-003: production configuration with persistent paths and demo/test APIs
   disabled, explicit Linux installation and systemd, SysVinit and OpenRC services.
   Installation preserves existing configuration and never starts a central.
