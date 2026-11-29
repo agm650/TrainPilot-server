@@ -1,6 +1,8 @@
 package model
 
 import (
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -46,7 +48,7 @@ const SignalRuleSetDirection3 = "direction-3"
 const SignalRuleSetProtectedBAL4 = "bal-protected-4"
 
 func (p SignalProfile) SupportsAutomatic() bool {
-	return p.RuleSetID == SignalRuleSetBAL3 || p.RuleSetID == SignalRuleSetDirection3 || p.RuleSetID == SignalRuleSetProtectedBAL4
+	return p.RuleSetID == SignalRuleSetBAL3 || p.RuleSetID == SignalRuleSetDirection3 || p.RuleSetID == SignalRuleSetProtectedBAL4 || p.RuleSetID == SignalRuleSetDeclarative
 }
 
 // The protective stop and the block-occupancy stop remain distinct. This is
@@ -96,13 +98,21 @@ type SignalAspect struct {
 }
 
 type SignalProfile struct {
-	ID             string                  `json:"id"`
-	Name           string                  `json:"name"`
-	RuleSetID      string                  `json:"ruleSetId,omitempty"`
-	FallbackAspect SignalAspectID          `json:"fallbackAspect"`
-	Targets        []SignalTarget          `json:"targets"`
-	Lights         []SignalLightDefinition `json:"lights"`
-	Aspects        []SignalAspect          `json:"aspects"`
+	OwnerSignalID      string                    `json:"ownerSignalId,omitempty"`
+	SourceProfileID    string                    `json:"sourceProfileId,omitempty"`
+	SelectionRules     *SignalSelectionRules     `json:"selectionRules,omitempty"`
+	ClientPresentation *SignalClientPresentation `json:"clientPresentation,omitempty"`
+	ID                 string                    `json:"id"`
+	Name               string                    `json:"name"`
+	RuleSetID          string                    `json:"ruleSetId,omitempty"`
+	FallbackAspect     SignalAspectID            `json:"fallbackAspect"`
+	Targets            []SignalTarget            `json:"targets"`
+	Lights             []SignalLightDefinition   `json:"lights"`
+	Aspects            []SignalAspect            `json:"aspects"`
+}
+
+func SignalInstanceProfileID(signalID string) string {
+	return "signal-instance:" + hex.EncodeToString([]byte(signalID))
 }
 
 func (p SignalProfile) Aspect(id SignalAspectID) (SignalAspect, bool) {
@@ -132,6 +142,17 @@ func (p SignalProfile) AspectForRole(role SignalAspectRole) (SignalAspect, bool)
 
 // NormalizeSignalProfile owns its slices and supplies JSON [] for empty lists.
 func NormalizeSignalProfile(p SignalProfile) SignalProfile {
+	if p.SelectionRules != nil {
+		data, _ := json.Marshal(p.SelectionRules)
+		var rules SignalSelectionRules
+		_ = json.Unmarshal(data, &rules)
+		p.SelectionRules = &rules
+	}
+	if p.ClientPresentation != nil {
+		visual := *p.ClientPresentation
+		visual.Data = append(json.RawMessage(nil), visual.Data...)
+		p.ClientPresentation = &visual
+	}
 	p.Targets = append([]SignalTarget{}, p.Targets...)
 	p.Lights = append([]SignalLightDefinition{}, p.Lights...)
 	for i, light := range p.Lights {
@@ -158,7 +179,17 @@ func ValidateSignalProfile(p SignalProfile) error {
 	if !validSignalID(p.ID) || strings.TrimSpace(p.Name) == "" {
 		return invalid("id and name are required")
 	}
-	if len(p.Targets) == 0 || len(p.Lights) == 0 || len(p.Lights) > MaxSignalLights {
+	if p.OwnerSignalID != "" && (!validSignalID(p.OwnerSignalID) || p.ID != SignalInstanceProfileID(p.OwnerSignalID)) || p.OwnerSignalID == "" && strings.HasPrefix(p.ID, "signal-instance:") {
+		return invalid("invalid owned profile identity")
+	}
+	if p.SourceProfileID != "" && (!validSignalID(p.SourceProfileID) || p.OwnerSignalID == "") {
+		return invalid("source profile requires an owner")
+	}
+	if p.ClientPresentation != nil && (!validSignalID(p.ClientPresentation.Schema) || len(p.ClientPresentation.Schema) > 128 || len(p.ClientPresentation.Data) > 65536 || !json.Valid(p.ClientPresentation.Data)) {
+		return invalid("invalid client presentation envelope")
+	}
+	businessOnly := len(p.Targets) == 0 && len(p.Lights) == 0
+	if !businessOnly && (len(p.Targets) == 0 || len(p.Lights) == 0 || len(p.Lights) > MaxSignalLights) {
 		return invalid("a profile requires targets and 1..%d lights", MaxSignalLights)
 	}
 	targets := make(map[string]bool, len(p.Targets))
@@ -206,6 +237,10 @@ func ValidateSignalProfile(p SignalProfile) error {
 	}
 	switch p.RuleSetID {
 	case "": // Custom manual profiles do not inherit an automatic ruleset.
+	case SignalRuleSetDeclarative:
+		if err := ValidateSignalSelectionRules(p); err != nil {
+			return err
+		}
 	case SignalRuleSetProtectedBAL4:
 		stops := 0
 		for _, aspect := range p.Aspects {
@@ -271,6 +306,9 @@ func ValidateSignalProfile(p SignalProfile) error {
 		}
 	default:
 		return invalid("unsupported ruleset %q", p.RuleSetID)
+	}
+	if p.RuleSetID != SignalRuleSetDeclarative && p.SelectionRules != nil {
+		return invalid("selectionRules require declarative-v1")
 	}
 	return nil
 }

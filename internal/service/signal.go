@@ -21,6 +21,7 @@ var ErrSignalUnavailable = errors.New("signal is unavailable")
 const signalCommandTimeout = 2 * time.Second
 
 type signalRuntime struct {
+	ruleStable      map[string]time.Time
 	journal         []model.SignalJournalEntry
 	definition      model.SignalDefinition
 	profile         model.SignalProfile
@@ -72,6 +73,7 @@ type SignalService struct {
 	routingUnavailable          bool
 	turnoutDefinitions          map[string]model.Turnout
 	turnoutBlocks               map[string]bool
+	ruleGraph                   *topology.Graph
 	turnoutBlockIDs             map[string]string
 	turnoutEpoch                uint64
 	freshTurnouts               map[string]string
@@ -213,8 +215,13 @@ func (s *SignalService) reloadLocked(ctx context.Context) error {
 		s.Invalidate("configuration_unavailable")
 		return err
 	}
-	if len(layout.Routes) > 0 {
-		graph, err := topology.Build(layout)
+	var graph *topology.Graph
+	needsGraph := len(layout.Routes) > 0
+	for _, p := range profiles {
+		needsGraph = needsGraph || p.SelectionRules != nil
+	}
+	if needsGraph {
+		graph, err = topology.Build(layout)
 		if err != nil {
 			s.Invalidate("invalid_configuration")
 			return err
@@ -263,6 +270,7 @@ func (s *SignalService) reloadLocked(ctx context.Context) error {
 		}
 	}
 	s.entries = next
+	s.ruleGraph = graph
 	s.turnoutBlocks = map[string]bool{}
 	s.turnoutBlockIDs = map[string]string{}
 	for _, block := range layout.Blocks {
@@ -444,6 +452,7 @@ func (s *SignalService) Invalidate(reason string) {
 }
 
 func (s *SignalService) invalidateLocked(r *signalRuntime, reason string) {
+	r.ruleStable = map[string]time.Time{}
 	if r.cancel != nil {
 		r.cancel()
 		r.cancel = nil
@@ -573,7 +582,7 @@ func (s *SignalService) dispatchSignal(ctx context.Context, id string, r *signal
 	}
 	s.mu.RLock()
 	var activeCancel context.CancelFunc
-	needsRouting := !restrictive || r.profile.RuleSetID == model.SignalRuleSetProtectedBAL4 && target != r.definition.FallbackAspect
+	needsRouting := !restrictive || (r.profile.RuleSetID == model.SignalRuleSetProtectedBAL4 || r.profile.RuleSetID == model.SignalRuleSetDeclarative) && target != r.definition.FallbackAspect
 	if s.entries[id] == r && r.generation == generation {
 		activeCancel = r.cancel
 	}

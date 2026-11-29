@@ -34,7 +34,7 @@ func (s *SignalService) calculateLocked(snapshot OccupancySnapshot) {
 		}
 		available := s.usableLocked() && !s.emergencyStop && s.signalCommandErrorLocked(r, r.definition.FallbackAspect) == nil && !r.stopRequired
 		protectionFree := true
-		if r.profile.RuleSetID == model.SignalRuleSetProtectedBAL4 {
+		if r.profile.RuleSetID == model.SignalRuleSetProtectedBAL4 || r.profile.RuleSetID == model.SignalRuleSetDeclarative && route != nil {
 			protectionFree = s.routeProtectionFreeLocked(r, route, snapshot)
 		}
 		occupancyKnown := r.profile.RuleSetID == model.SignalRuleSetDirection3 || knownSignalOccupancy(snapshot, r.definition.ProtectedBlockID)
@@ -50,10 +50,21 @@ func (s *SignalService) calculateLocked(snapshot OccupancySnapshot) {
 		}
 		inputs[id] = BALSignalInput{Definition: r.definition, Profile: r.profile, Occupancy: snapshot.Blocks[r.definition.ProtectedBlockID].State, Available: available, State: state, Route: route, RouteBlocksFree: routeBlocksFree, ProtectionBlocksFree: protectionFree}
 	}
+	now := time.Now()
+	for id, r := range s.entries {
+		if r.profile.SelectionRules != nil {
+			ctx := s.signalRuleContextLocked(r, snapshot)
+			input := inputs[id]
+			input.RuleFacts = ctx.facts
+			decision := s.calculateDeclarativeLocked(r, input, ctx, now)
+			input.DeclarativeDecision = &decision
+			inputs[id] = input
+		}
+	}
 	unchanged := reflect.DeepEqual(inputs, s.lastCalculationInputs)
 	waiting := false
 	for _, r := range s.entries {
-		waiting = waiting || r.opening.candidate != ""
+		waiting = waiting || r.opening.candidate != "" || r.profile.SelectionRules != nil
 	}
 	if unchanged && !waiting {
 		return

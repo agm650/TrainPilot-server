@@ -1,5 +1,9 @@
 # Signalisation — spécification SIG-001
 
+Le [contrat des aspects personnalisés](SIGNAL_RULES.md) étend cette base avec
+les profils propres à chaque signal et les règles déclaratives côté serveur.
+Le rendu et les animations appartiennent aux clients et aux décodeurs.
+
 Le [suivi du lot E](SIGNALLING_LOT_E.md) décrit les quatre extensions livrées
 côté serveur : manœuvre, TID, carré rouge et cibles complexes. Les recettes
 physiques et SIG-019 restent ouvertes.

@@ -24,7 +24,16 @@ type signalResource[T any] struct {
 
 func (s *Server) registerSignalConfigurationRoutes() {
 	signals := signalResourceHandlers(s, signalResource[model.SignalDefinition]{path: "signals", id: func(v model.SignalDefinition) string { return v.ID }, get: s.store.Signal, create: s.store.CreateSignal, update: s.store.UpdateSignal, remove: s.store.DeleteSignal, prepare: s.prepareSignal, signal: func(v model.SignalDefinition) *model.SignalDefinition { return &v }})
-	profiles := signalResourceHandlers(s, signalResource[model.SignalProfile]{path: "signal-profiles", id: func(v model.SignalProfile) string { return v.ID }, get: s.store.SignalProfile, create: s.store.CreateSignalProfile, update: s.store.UpdateSignalProfile, remove: s.store.DeleteSignalProfile, prepare: func(_ context.Context, v model.SignalProfile) (model.SignalProfile, error) {
+	profiles := signalResourceHandlers(s, signalResource[model.SignalProfile]{path: "signal-profiles", id: func(v model.SignalProfile) string { return v.ID }, get: s.store.SignalProfile, create: s.store.CreateSignalProfile, update: s.store.UpdateSignalProfile, remove: s.store.DeleteSignalProfile, prepare: func(ctx context.Context, v model.SignalProfile) (model.SignalProfile, error) {
+		old, lookupErr := s.store.SignalProfile(ctx, v.ID)
+		if lookupErr == nil && old.OwnerSignalID != "" {
+			if v.OwnerSignalID != "" && old.OwnerSignalID != v.OwnerSignalID || v.SourceProfileID != "" && old.SourceProfileID != v.SourceProfileID {
+				return v, fmt.Errorf("%w: profile ownership is server managed", model.ErrInvalidSignalProfile)
+			}
+			v.OwnerSignalID, v.SourceProfileID = old.OwnerSignalID, old.SourceProfileID
+		} else if v.OwnerSignalID != "" {
+			return v, fmt.Errorf("%w: profile ownership is server managed", model.ErrInvalidSignalProfile)
+		}
 		v = model.NormalizeSignalProfile(v)
 		return v, model.ValidateSignalProfile(v)
 	}})
@@ -68,6 +77,19 @@ func (s *Server) prepareSignal(ctx context.Context, v model.SignalDefinition) (m
 	}
 	for _, p := range profiles {
 		if p.ID == v.ProfileID {
+			if v.ProfileConfiguration != nil {
+				configured := model.NormalizeSignalProfile(*v.ProfileConfiguration)
+				if p.OwnerSignalID == v.ID {
+					if configured.OwnerSignalID != "" && configured.OwnerSignalID != p.OwnerSignalID || configured.SourceProfileID != "" && configured.SourceProfileID != p.SourceProfileID {
+						return v, fmt.Errorf("%w: profile ownership is server managed", model.ErrInvalidSignalProfile)
+					}
+					configured.OwnerSignalID, configured.SourceProfileID = p.OwnerSignalID, p.SourceProfileID
+				} else if configured.OwnerSignalID != "" || configured.SourceProfileID != "" {
+					return v, fmt.Errorf("%w: profile ownership is server managed", model.ErrInvalidSignalProfile)
+				}
+				p = configured
+				v.ProfileConfiguration = &configured
+			}
 			for _, decoder := range decoders {
 				if decoder.ID == v.Endpoint.DecoderProfileID {
 					if err := model.ValidateSignalDecoderCompatibility(p, decoder); err != nil {
@@ -77,6 +99,12 @@ func (s *Server) prepareSignal(ctx context.Context, v model.SignalDefinition) (m
 			}
 			return model.NormalizeSignalDefinition(v, p)
 		}
+	}
+	if v.ProfileConfiguration != nil {
+		if v.ProfileConfiguration.OwnerSignalID != "" || v.ProfileConfiguration.SourceProfileID != "" {
+			return v, fmt.Errorf("%w: profile ownership is server managed", model.ErrInvalidSignalProfile)
+		}
+		return model.NormalizeSignalDefinition(v, *v.ProfileConfiguration)
 	}
 	return v, fmt.Errorf("%w: unknown signal profile", model.ErrInvalidSignal)
 }
@@ -101,13 +129,51 @@ func (s *Server) signalConfigureAllowed(w http.ResponseWriter, r *http.Request) 
 	return true
 }
 
-func (s *Server) applySignalConfiguration(ctx context.Context, id string, next *model.SignalDefinition, apply func() error) error {
+func (s *Server) applySignalConfiguration(ctx context.Context, id string, next *model.SignalDefinition, resource, resourceID string, candidate any, apply func() error) error {
 	s.configurationMu.Lock()
 	defer s.configurationMu.Unlock()
+	if resource != "signals" {
+		definitions, err := s.store.ListSignals(ctx)
+		if err != nil {
+			return err
+		}
+		used := false
+		for _, d := range definitions {
+			used = used || resource == "signal-profiles" && d.ProfileID == resourceID || resource == "signal-decoder-profiles" && d.Endpoint.DecoderProfileID == resourceID
+		}
+		if !used {
+			return apply()
+		}
+		if p, ok := candidate.(model.SignalProfile); ok {
+			old, err := s.store.SignalProfile(ctx, resourceID)
+			if err == nil && signalPresentationOnlyChange(old, p) {
+				return apply()
+			}
+		}
+	} else if d, ok := candidate.(model.SignalDefinition); ok && d.ProfileConfiguration != nil {
+		old, err := s.store.Signal(ctx, resourceID)
+		if err == nil && old.ProfileID == d.ProfileID {
+			p, err := s.store.SignalProfile(ctx, old.ProfileID)
+			comparison := d
+			comparison.ProfileConfiguration = nil
+			a, _ := json.Marshal(old)
+			b, _ := json.Marshal(comparison)
+			if err == nil && p.OwnerSignalID == d.ID && bytes.Equal(a, b) && signalPresentationOnlyChange(p, *d.ProfileConfiguration) {
+				return apply()
+			}
+		}
+	}
 	if runtime := s.signals.Load(); runtime != nil {
 		return runtime.ApplySignalConfiguration(ctx, id, next, apply)
 	}
 	return apply()
+}
+
+func signalPresentationOnlyChange(a, b model.SignalProfile) bool {
+	a.ClientPresentation, b.ClientPresentation = nil, nil
+	x, errA := json.Marshal(a)
+	y, errB := json.Marshal(b)
+	return errA == nil && errB == nil && bytes.Equal(x, y)
 }
 
 type signalHandlers struct{ get, create, update, remove http.HandlerFunc }
@@ -155,7 +221,7 @@ func signalResourceHandlers[T any](s *Server, ops signalResource[T]) signalHandl
 				retireID = id
 				next = ops.signal(value)
 			}
-			err = s.applySignalConfiguration(r.Context(), retireID, next, func() error {
+			err = s.applySignalConfiguration(r.Context(), retireID, next, ops.path, id, value, func() error {
 				changed := true
 				if !create {
 					old, err := ops.get(r.Context(), id)
@@ -185,6 +251,9 @@ func signalResourceHandlers[T any](s *Server, ops signalResource[T]) signalHandl
 					}
 					s.events.Publish("signal.configuration.changed", model.SignalConfigurationChanged{Resource: ops.path, ID: id, Operation: operation})
 				}
+				if err == nil {
+					value, err = ops.get(r.Context(), id)
+				}
 				return err
 			})
 			if err != nil {
@@ -211,7 +280,7 @@ func signalResourceHandlers[T any](s *Server, ops signalResource[T]) signalHandl
 		if ops.signal != nil {
 			retireID = id
 		}
-		if err := s.applySignalConfiguration(r.Context(), retireID, nil, func() error {
+		if err := s.applySignalConfiguration(r.Context(), retireID, nil, ops.path, id, nil, func() error {
 			if err := ops.remove(r.Context(), id); err != nil {
 				return err
 			}

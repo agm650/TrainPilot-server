@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: DCC Control Server API
-  version: 1.32.0
+  version: 1.33.0
   description: >-
     Contract for native DCC clients. User administration is deliberately absent
     from this public API and is available only over the local administration socket.
@@ -801,7 +801,7 @@ paths:
       description: >-
         Dispatcher or administrator. Persists mode configuration and resets the
         runtime target on transition. Automatic activation currently returns
-        409 signal_automatic_unavailable for profiles without a supported automatic ruleset (bal-3, bal-protected-4 or direction-3).
+        409 signal_automatic_unavailable for profiles without a supported automatic ruleset (bal-3, bal-protected-4, direction-3 or declarative-v1).
       requestBody:
         required: true
         content:
@@ -1270,7 +1270,7 @@ components:
           required: [manualControl, automaticControl]
           properties:
             manualControl: { type: boolean, description: Server has a signal controller; check station.extendedAccessoryControl separately. }
-            automaticControl: { type: boolean, description: Server supports automatic bal-3, bal-protected-4 and direction-3 rules; check profile ruleset and station capability separately. }
+            automaticControl: { type: boolean, description: Server supports automatic bal-3, bal-protected-4, direction-3 and declarative-v1 rules; check profile ruleset and station capability separately. }
         serverVersion: { type: string }
         build:
           type: object
@@ -1765,7 +1765,7 @@ components:
     SignalAspect:
       type: "object"
       additionalProperties: false
-      required: ["id", "name", "role", "indications"]
+      required: ["id", "name", "role"]
       properties:
         manualOnly:
           type: boolean
@@ -1797,8 +1797,21 @@ components:
     SignalProfile:
       type: "object"
       additionalProperties: false
-      required: ["id", "name", "fallbackAspect", "targets", "lights", "aspects"]
+      required: ["id", "name", "fallbackAspect", "aspects"]
+      description: Business aspects and optional client presentation. An API signal creation or reassignment copies a template to an exclusive owned profile. Legacy archive references retain their historical sharing. Targets/lights/indications are legacy presentation metadata and may be empty together. The server never renders or animates them.
       properties:
+        ownerSignalId:
+          type: string
+          readOnly: true
+          description: Signal owning this instance; ownership cannot be changed by clients.
+        sourceProfileId:
+          type: string
+          readOnly: true
+          description: Informational source template; not an operational reference and may no longer exist.
+        selectionRules:
+          $ref: '#/components/schemas/SignalSelectionRules'
+        clientPresentation:
+          $ref: '#/components/schemas/SignalClientPresentation'
         id:
           type: "string"
           minLength: 1
@@ -1807,7 +1820,7 @@ components:
           minLength: 1
         ruleSetId:
           type: "string"
-          enum: ["bal-3", "shunting-2", "direction-3", "bal-protected-4"]
+          enum: ["bal-3", "shunting-2", "direction-3", "bal-protected-4", "declarative-v1"]
         fallbackAspect:
           type: "string"
           minLength: 1
@@ -1847,7 +1860,7 @@ components:
                 properties:
                   x: { type: number }
                   y: { type: number }
-          minItems: 1
+          minItems: 0
           maxItems: 9
         aspects:
           type: "array"
@@ -2009,6 +2022,11 @@ components:
           properties:
             downstream: { type: object, maxProperties: 0 }
       properties:
+        profileConfiguration:
+          allOf:
+            - $ref: '#/components/schemas/SignalProfile'
+          writeOnly: true
+          description: Atomic inline profile plus endpoint update. ID must match profileId. The server saves an exclusive profile and returns its ID in profileId; this input field is never persisted or exported.
         id:
           type: "string"
           minLength: 1
@@ -2158,3 +2176,79 @@ components:
         aspect: { type: string }
         reason: { type: string }
         state: { $ref: '#/components/schemas/SignalState' }
+
+    SignalClientPresentation:
+      type: object
+      additionalProperties: false
+      required: [schema, data]
+      description: Optional opaque client metadata. The server validates the bounded envelope, stores and synchronizes it; it does not interpret colors, animation, timing or themes. Data is limited to 65536 UTF-8 JSON bytes. Updating only this metadata does not reset occupancy or send DCC commands.
+      properties:
+        schema: { type: string, minLength: 1, maxLength: 128 }
+        data: {}
+    SignalSelectionRules:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, fallbackAspectId, rules]
+      description: Requires declarative-v1. First true rule wins after mandatory station, synchronization, occupancy and route protections. False and unknown are distinct; NOT unknown remains unknown. A proceed result requires all facts in its matching rule to be known and no earlier rule to be unknown. Pending stability is unknown. The fallback must match the profile stop fallback. No scripts are accepted. Total expression budget is 256 nodes, depth 8, offsets 0..16.
+      properties:
+        schemaVersion: { type: integer, const: 1 }
+        fallbackAspectId: { type: string, minLength: 1 }
+        rules:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, when, aspectId]
+            properties:
+              id: { type: string, minLength: 1 }
+              aspectId: { type: string, minLength: 1 }
+              when: { $ref: '#/components/schemas/SignalCondition' }
+    SignalCondition:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [all]
+          properties:
+            all:
+              type: array
+              minItems: 1
+              items: { $ref: '#/components/schemas/SignalCondition' }
+        - type: object
+          additionalProperties: false
+          required: [any]
+          properties:
+            any:
+              type: array
+              minItems: 1
+              items: { $ref: '#/components/schemas/SignalCondition' }
+        - type: object
+          additionalProperties: false
+          required: [not]
+          properties:
+            not: { $ref: '#/components/schemas/SignalCondition' }
+        - $ref: '#/components/schemas/SignalPredicate'
+    SignalPredicate:
+      type: object
+      additionalProperties: false
+      required: [type]
+      description: Predicates have strict type-specific target/value validation. Boolean comparisons use the strings true/false. Stable wraps condition and durationMs instead of equals; operator.request must stay outside stable. See docs/SIGNAL_RULES.md for the complete catalogue and reference rules.
+      properties:
+        type:
+          type: string
+          enum: [block.occupancy, data.validity, route.state, route.established, route.conflict, turnout.position, signal.aspect, signal.role, path.direction, path.end, station.availability, operation.mode, operator.request, condition.stable]
+        target: { $ref: '#/components/schemas/SignalConditionTarget' }
+        equals: { type: string }
+        durationMs: { type: integer, minimum: 1, maximum: 60000 }
+        condition: { $ref: '#/components/schemas/SignalCondition' }
+    SignalConditionTarget:
+      type: object
+      additionalProperties: false
+      maxProperties: 1
+      properties:
+        offset: { type: integer, minimum: 0, maximum: 16, description: Block offset on the unambiguous oriented path; zero is the protected block. Uncovered track or an unselected branch does not get skipped. }
+        blockId: { type: string, minLength: 1 }
+        routeId: { type: string, minLength: 1 }
+        turnoutId: { type: string, minLength: 1 }
+        signalId: { type: string, minLength: 1 }

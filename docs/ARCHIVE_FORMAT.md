@@ -1,7 +1,7 @@
 # Format des archives DCC Control
 
-Versions actuelles : **14** pour `.dcclayout`, **7** pour `.dcclib`.
-Les archives de circuit versions 1 à 13 restent importables.
+Versions actuelles : **15** pour `.dcclayout`, **7** pour `.dcclib`.
+Les archives de circuit versions 1 à 14 restent importables.
 Les bibliothèques de matériel versions 1 à 6 restent également importables.
 
 Les extensions recommandées sont :
@@ -17,7 +17,7 @@ Chaque archive contient obligatoirement `manifest.json` :
 ```json
 {
   "format": "org.dcc-control.package",
-  "version": 14,
+  "version": 15,
   "packageType": "layout",
   "createdAt": "2026-07-29T20:00:00Z"
 }
@@ -27,7 +27,7 @@ Chaque `linearAddress` d'endpoint doit être compris entre `1` et `2040`.
 Les adresses `2041..2044` sont exclues de la plage portable TrainPilot.
 
 `packageType` vaut `rolling-stock` ou `layout`. La version maximale est 7 pour
-`rolling-stock` et 14 pour `layout`.
+`rolling-stock` et 15 pour `layout`.
 
 Depuis la version 8, un fournisseur d'occupation peut déclarer le booléen
 optionnel `trackPowerDependent`. `true` exige une alimentation de voie ON et
@@ -332,3 +332,19 @@ des observations valides. Voir [le lot E](SIGNALLING_LOT_E.md).
 `signals[].routes[].indication` associe une direction à un itinéraire.
 Les associations et mappings sont validés dans la transaction et conservés
 par les archives. Ils sont refusés sous un manifeste de version 1..13.
+
+### Aspects métier et règles dans le format 15
+
+Les profils peuvent omettre toute définition de lampes. Ils conservent les IDs,
+noms et rôles des aspects, avec leur repli. `selectionRules` ajoute le ruleset
+`declarative-v1`. `clientPresentation` conserve les données visuelles opaques
+des clients. `ownerSignalId` et `sourceProfileId` décrivent les profils copiés
+dans une instance exclusive. Les signaux référencent cette instance par
+`profileId`. La provenance ne requiert pas la présence du modèle source.
+
+Ces informations sont refusées sous un manifeste 1..14. Les profils historiques
+restent lisibles avec leurs règles et références partagées existantes.
+Le champ HTTP `profileConfiguration` est refusé dans toutes les archives.
+Les temporisations, demandes manuelles et observations restent des données
+runtime non exportées. Les règles et leurs références sont validées avant
+publication. Voir [le contrat détaillé](SIGNAL_RULES.md).

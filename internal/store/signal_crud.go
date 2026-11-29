@@ -50,8 +50,58 @@ func (s *Store) writeSignal(ctx context.Context, value model.SignalDefinition, c
 		if err != nil {
 			return err
 		}
+		value, profiles, err = instantiateSignalProfile(ctx, tx, value, profiles)
+		if err != nil {
+			return err
+		}
 		return upsertSignal(ctx, tx, value, profiles)
 	})
+}
+
+// Public signal writes copy templates once. Legacy imports keep their original
+// shared references until the signal is explicitly edited through this API.
+func instantiateSignalProfile(ctx context.Context, tx *sqlite.Tx, value model.SignalDefinition, profiles []model.SignalProfile) (model.SignalDefinition, []model.SignalProfile, error) {
+	var p model.SignalProfile
+	for _, candidate := range profiles {
+		if candidate.ID == value.ProfileID {
+			p = candidate
+			break
+		}
+	}
+	if value.ProfileConfiguration != nil {
+		configured := model.NormalizeSignalProfile(*value.ProfileConfiguration)
+		if configured.ID != value.ProfileID {
+			return value, profiles, fmt.Errorf("%w: profileConfiguration ID must match profileId", model.ErrInvalidSignal)
+		}
+		p = configured
+	}
+	if p.ID == "" {
+		return value, profiles, fmt.Errorf("%w: missing signal profile", ErrNotFound)
+	}
+	if p.OwnerSignalID != "" && p.OwnerSignalID != value.ID {
+		return value, profiles, fmt.Errorf("%w: another signal owns this profile", ErrConflict)
+	}
+	source := p.SourceProfileID
+	if p.OwnerSignalID == "" {
+		for _, original := range profiles {
+			if original.ID == p.ID {
+				if original.OwnerSignalID == value.ID {
+					source = original.SourceProfileID
+				} else {
+					source = original.ID
+				}
+				break
+			}
+		}
+	}
+	p = model.NormalizeSignalProfile(p)
+	p.ID, p.OwnerSignalID, p.SourceProfileID = model.SignalInstanceProfileID(value.ID), value.ID, source
+	if err := upsertSignalProfile(ctx, tx, p); err != nil {
+		return value, profiles, err
+	}
+	value.ProfileID, value.ProfileConfiguration = p.ID, nil
+	profiles, err := readSignalProfiles(ctx, tx)
+	return value, profiles, err
 }
 func (s *Store) CreateSignalProfile(ctx context.Context, p model.SignalProfile) error {
 	return s.writeSignalProfile(ctx, p, true)

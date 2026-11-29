@@ -152,6 +152,9 @@ func (s *SignalService) routeOpeningAllowedLocked(r *signalRuntime) bool {
 	if r.profile.RuleSetID == model.SignalRuleSetProtectedBAL4 {
 		return s.routeProtectionFreeLocked(r, selection, s.occupancySnapshot())
 	}
+	if r.profile.RuleSetID == model.SignalRuleSetDeclarative && selection != nil {
+		return s.routeProtectionFreeLocked(r, selection, s.occupancySnapshot())
+	}
 	return r.profile.RuleSetID != model.SignalRuleSetShunting2 || s.routeBlocksFreeLocked(selection, s.occupancySnapshot())
 }
 

@@ -28,9 +28,9 @@ un mécanisme de migration explicite.
 | Élément | Version |
 | --- | --- |
 | Application | Injectée à la construction ; `dev` hors release |
-| HTTP | 1.32.0 ; minimum client 1.0.0 |
-| Événements | 1.24.0 ; minimum client 1.3.0 |
-| Archive de circuit | 14 ; formats 1 à 13 lisibles |
+| HTTP | 1.33.0 ; minimum client 1.0.0 |
+| Événements | 1.25.0 ; minimum client 1.3.0 |
+| Archive de circuit | 15 ; formats 1 à 14 lisibles |
 | Matériel roulant | 7 |
 
 Les sections de livraison ci-dessous conservent leurs versions historiques.
@@ -245,3 +245,19 @@ HTTP 1.32.0 et Events 1.24.0 ajoutent le preset SNCF_BAL_4 et le ruleset
 bal-protected-4. Les deux arrêts sont distincts, C pour la protection du chemin
 et S pour un canton occupé sur un chemin établi. Les minima clients et le format
 layout 14 restent inchangés. Les anciens profils BAL gardent leurs règles.
+
+## Aspects personnalisés et règles déclaratives
+
+HTTP **1.33.0**, Events **1.25.0** et layout **15** ajoutent `declarative-v1`,
+`selectionRules`, `clientPresentation`, `ownerSignalId` et `sourceProfileId`.
+Les nouveaux profils peuvent décrire uniquement les aspects métier.
+Les écritures HTTP de signal copient le modèle dans un profil exclusif et
+retournent son `profileId`. Les références historiques importées restent
+compatibles. `profileConfiguration` permet d'écrire le profil et ses codes DCC
+atomiquement ; ce champ HTTP d'entrée n'est jamais exporté.
+
+Les minima clients et les types d'événements existants restent inchangés.
+Le serveur choisit l'ID d'aspect ; les clients et décodeurs gèrent le rendu.
+Les clients relisent le profil après `signal.configuration.changed`.
+Voir [le contrat des règles](SIGNAL_RULES.md) pour les conditions, limites,
+inconnues et protections prioritaires.

@@ -6,6 +6,8 @@ import "github.com/agm650/TrainPilot-server/internal/model"
 // includes station, power, configuration and endpoint validity. State must be
 // from the current synchronization generation, never restored from persistence.
 type BALSignalInput struct {
+	RuleFacts            map[string]signalFact
+	DeclarativeDecision  *BALDecision
 	Definition           model.SignalDefinition
 	Profile              model.SignalProfile
 	Occupancy            model.OccupancyState
@@ -69,6 +71,8 @@ func CalculateBAL(inputs map[string]BALSignalInput) map[string]BALDecision {
 			decision.Reason = "command_failed"
 		case routeReason != "":
 			decision.Reason = routeReason
+		case input.Profile.RuleSetID == model.SignalRuleSetDeclarative && input.DeclarativeDecision != nil:
+			decision = *input.DeclarativeDecision
 		case input.Profile.RuleSetID == model.SignalRuleSetProtectedBAL4 && !input.ProtectionBlocksFree:
 			decision.Reason = "route_protection_not_free"
 		case input.Profile.RuleSetID == model.SignalRuleSetDirection3:
@@ -107,7 +111,7 @@ func CalculateBAL(inputs map[string]BALSignalInput) map[string]BALDecision {
 	for id, decision := range base {
 		input, valid := normalized[id]
 		aspect, _ := input.Profile.Aspect(decision.Aspect)
-		if !valid || aspect.Role != model.SignalRoleCaution {
+		if !valid || aspect.Role != model.SignalRoleCaution || (input.Profile.RuleSetID != model.SignalRuleSetBAL3 && input.Profile.RuleSetID != model.SignalRuleSetProtectedBAL4) {
 			result[id] = decision
 			continue
 		}

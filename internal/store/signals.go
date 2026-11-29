@@ -269,6 +269,11 @@ func deleteSignalRow(ctx context.Context, tx *sqlite.Tx, table, id string) error
 	if count == 0 {
 		return ErrNotFound
 	}
+	if table == "signals" {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM signal_profiles WHERE id=? AND json_extract(definition_json,'$.ownerSignalId')=?`, model.SignalInstanceProfileID(id), id); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 func (s *Store) DeleteSignal(ctx context.Context, id string) error {

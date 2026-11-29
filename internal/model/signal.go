@@ -66,17 +66,19 @@ type SignalRouteBinding struct {
 // SignalDefinition contains configuration only. Cross-resource references
 // and oriented continuity are validated by the layout layer in SIG-006.
 type SignalDefinition struct {
-	ID               string               `json:"id"`
-	Name             string               `json:"name"`
-	ProfileID        string               `json:"profileId"`
-	MainSignalID     string               `json:"mainSignalId,omitempty"`
-	Mode             SignalMode           `json:"mode,omitempty"`
-	Placement        SignalPlacement      `json:"placement"`
-	ProtectedBlockID string               `json:"protectedBlockId"`
-	Downstream       SignalDownstream     `json:"downstream"`
-	Routes           []SignalRouteBinding `json:"routes,omitempty"`
-	FallbackAspect   SignalAspectID       `json:"fallbackAspect,omitempty"`
-	Endpoint         SignalEndpoint       `json:"endpoint"`
+	// Write-only atomic configuration input. Stored configurations reference their owned profile.
+	ProfileConfiguration *SignalProfile       `json:"profileConfiguration,omitempty"`
+	ID                   string               `json:"id"`
+	Name                 string               `json:"name"`
+	ProfileID            string               `json:"profileId"`
+	MainSignalID         string               `json:"mainSignalId,omitempty"`
+	Mode                 SignalMode           `json:"mode,omitempty"`
+	Placement            SignalPlacement      `json:"placement"`
+	ProtectedBlockID     string               `json:"protectedBlockId"`
+	Downstream           SignalDownstream     `json:"downstream"`
+	Routes               []SignalRouteBinding `json:"routes,omitempty"`
+	FallbackAspect       SignalAspectID       `json:"fallbackAspect,omitempty"`
+	Endpoint             SignalEndpoint       `json:"endpoint"`
 }
 
 var ErrInvalidSignal = errors.New("invalid signal definition")

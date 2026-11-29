@@ -56,12 +56,18 @@ func ValidateSignalDefinitions(layout LayoutDefinition) error {
 	}]bool{}
 	placements := map[SignalPlacement][]SignalDefinition{}
 	for _, value := range layout.Signals {
+		if value.ProfileConfiguration != nil {
+			return invalid(value.ID, "profileConfiguration is API input only")
+		}
 		if _, found := signals[value.ID]; found {
 			return invalid(value.ID, "duplicate signal id")
 		}
 		p, found := profiles[value.ProfileID]
 		if !found {
 			return invalid(value.ID, "unknown profile")
+		}
+		if p.OwnerSignalID != "" && p.OwnerSignalID != value.ID {
+			return invalid(value.ID, "profile belongs to another signal")
 		}
 		if decoder, found := decoders[value.Endpoint.DecoderProfileID]; found {
 			if err := ValidateSignalDecoderCompatibility(p, decoder); err != nil {
@@ -94,6 +100,14 @@ func ValidateSignalDefinitions(layout LayoutDefinition) error {
 		placements[value.Placement] = append(placements[value.Placement], value)
 		signals[value.ID] = value
 	}
+	for _, p := range layout.SignalProfiles {
+		if p.OwnerSignalID != "" {
+			owner, found := signals[p.OwnerSignalID]
+			if !found || owner.ProfileID != p.ID {
+				return invalid(p.OwnerSignalID, "owned profile requires its exclusive signal")
+			}
+		}
+	}
 	for _, group := range placements {
 		mainCount := 0
 		for _, d := range group {
@@ -124,6 +138,12 @@ func ValidateSignalDefinitions(layout LayoutDefinition) error {
 				return err
 			}
 		}
+		if err := validateSignalRuleReferences(layout, value, profiles[value.ProfileID], signals, profiles); err != nil {
+			return invalid(value.ID, err.Error())
+		}
+	}
+	if err := validateSignalRuleCycles(signals, profiles); err != nil {
+		return err
 	}
 	return nil
 }

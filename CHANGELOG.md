@@ -43,6 +43,13 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- Custom business aspects and server-side declarative selection rules, including
+  N+1/N+2 occupancy, route/turnout guards, signal dependencies and stable-time
+  conditions. Signal API writes copy presets into exclusive instances and can
+  update aspects and DCC mappings atomically. Opaque client presentation metadata
+  is persisted and synchronized without affecting DCC when edited alone.
+  HTTP 1.33.0, Events 1.25.0 and layout 15; legacy rules remain compatible.
+
 - SIG-023: SNCF_BAL_4 separates the protective two-red C from block-stop S.
   Established routes, fresh turnout states and free turnout protection zones
   gate less restrictive aspects, including queued S commands. Conflicting route

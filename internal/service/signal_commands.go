@@ -39,8 +39,11 @@ func (s *SignalService) aspectAllowedLocked(r *signalRuntime, target model.Signa
 		return false
 	}
 	if aspect.Role == model.SignalRoleStop {
-		if r.profile.RuleSetID != model.SignalRuleSetProtectedBAL4 || target == r.definition.FallbackAspect {
+		if r.profile.RuleSetID != model.SignalRuleSetProtectedBAL4 && r.profile.RuleSetID != model.SignalRuleSetDeclarative || target == r.definition.FallbackAspect {
 			return true
+		}
+		if r.profile.RuleSetID == model.SignalRuleSetDeclarative && target != r.state.ComputedAspect {
+			return false
 		}
 		// S is less protective than C. It still needs an established path and
 		// known occupancy, even though it has stop priority in the command queue.
@@ -49,7 +52,10 @@ func (s *SignalService) aspectAllowedLocked(r *signalRuntime, target model.Signa
 	if !s.openingAllowedLocked(r, target) {
 		return false
 	}
-	if r.profile.RuleSetID == model.SignalRuleSetProtectedBAL4 {
+	if r.profile.RuleSetID == model.SignalRuleSetProtectedBAL4 || r.profile.RuleSetID == model.SignalRuleSetDeclarative {
+		if r.profile.RuleSetID == model.SignalRuleSetDeclarative {
+			return target == r.state.ComputedAspect
+		}
 		return signalAspectRank(r.profile, target) <= signalAspectRank(r.profile, r.state.ComputedAspect)
 	}
 	return true
@@ -122,7 +128,16 @@ func (s *SignalService) CommandAspect(ctx context.Context, user model.User, id s
 		s.mu.Unlock()
 		return ErrSignalUnavailable
 	}
-	if !s.aspectAllowedLocked(r, target) {
+	allowed := s.aspectAllowedLocked(r, target)
+	computedForRequest := r.state.ComputedAspect
+	if r.profile.SelectionRules != nil && target != r.definition.FallbackAspect {
+		computedForRequest = s.requestedRuleAspectLocked(r, target)
+		allowed = computedForRequest == target
+		if !restrictive {
+			allowed = allowed && s.openingAllowedLocked(r, target)
+		}
+	}
+	if !allowed {
 		s.mu.Unlock()
 		return ErrSignalUnsafe
 	}
@@ -141,6 +156,9 @@ func (s *SignalService) CommandAspect(ctx context.Context, user model.User, id s
 	generation := r.generation
 	r.fence = time.Now()
 	r.state.DesiredAspect = target
+	if r.profile.SelectionRules != nil {
+		r.state.ComputedAspect = computedForRequest
+	}
 	r.state.Pending = true
 	r.state.Error = nil
 	r.state.ReportedAspect = nil
