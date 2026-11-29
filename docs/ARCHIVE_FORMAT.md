@@ -1,7 +1,7 @@
 # Format des archives DCC Control
 
-Versions actuelles : **9** pour `.dcclayout`, **7** pour `.dcclib`.
-Les archives de circuit versions 1 à 8 restent importables.
+Versions actuelles : **12** pour `.dcclayout`, **7** pour `.dcclib`.
+Les archives de circuit versions 1 à 11 restent importables.
 Les bibliothèques de matériel versions 1 à 6 restent également importables.
 
 Les extensions recommandées sont :
@@ -17,7 +17,7 @@ Chaque archive contient obligatoirement `manifest.json` :
 ```json
 {
   "format": "org.dcc-control.package",
-  "version": 9,
+  "version": 12,
   "packageType": "layout",
   "createdAt": "2026-07-29T20:00:00Z"
 }
@@ -27,7 +27,7 @@ Chaque `linearAddress` d'endpoint doit être compris entre `1` et `2040`.
 Les adresses `2041..2044` sont exclues de la plage portable TrainPilot.
 
 `packageType` vaut `rolling-stock` ou `layout`. La version maximale est 7 pour
-`rolling-stock` et 9 pour `layout`.
+`rolling-stock` et 12 pour `layout`.
 
 Depuis la version 8, un fournisseur d'occupation peut déclarer le booléen
 optionnel `trackPowerDependent`. `true` exige une alimentation de voie ON et
@@ -57,6 +57,18 @@ Les anciennes archives sans signaux restent importables. En fusion, une
 collection omise conserve les définitions et symboles existants. Un remplacement
 complet par un ancien circuit produit un circuit sans signalisation. Le format
 matériel roulant reste **7**. Voir [la spécification](SIGNALLING.md).
+
+### Formats 10, 11 et 12
+
+Le format 10 ajoute les profils matériels réutilisables et leurs associations
+aux aspects ; le format 11 ajoute les itinéraires par signal et leurs avals.
+Le format 12 exporte explicitement `initializationSequence` pour chaque
+aiguillage, avec `[]` lorsqu’aucune séquence n’est configurée. Les étapes
+contiennent `endpointId`, la position logique et l’éventuel `waitAfterMs`.
+Voir [l’initialisation](DCCEX_DECLARED_TURNOUTS.md#explicit-initialization-007).
+Les anciens imports omettant ce réglage préservent la configuration existante ;
+un tableau vide explicite la retire. Les associations/provenances DCC-EX restent
+locales à l’installation et ne sont jamais transférées dans le layout.
 
 ## Bibliothèque de matériel
 

@@ -651,3 +651,12 @@ TTLs.
 
 This tool receives passwords as command-line arguments. Only use dedicated
 test accounts.
+
+
+## Identification, maintenance et installation
+
+Les quatre exécutables acceptent `--version` sans session ni connexion.
+`dccd backup create --config FILE --output NEW_ARCHIVE` sauvegarde une instance
+arrêtée. `dccd backup restore --input ARCHIVE --destination NEW_DIRECTORY`
+restaure une copie isolée sans remplacer une installation existante.
+Voir [installation et services](INSTALLATION.md), [sauvegarde et retour arrière](BACKUP_RESTORE.md).

@@ -31,6 +31,11 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- REL-005: prepared 2.0.0 release notes and coherent installation, backup,
+  command and compatibility guides. Current summaries identify HTTP 1.28.0,
+  Events 1.20.0, layout 12 and rolling-stock 7 while preserving delivery history
+  and outstanding physical acceptance limits.
+
 - REL-004: offline checksummed backups through `dccd backup create`, with
   configuration, SQLite/WAL files and configured TLS material. Database instance
   locks reject maintenance while the server runs. Restore verifies checksums,

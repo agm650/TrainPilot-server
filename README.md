@@ -4,6 +4,12 @@ TrainPilot Server is the foundation for controlling a digital DCC railway from
 multiple native clients. This repository intentionally contains no graphical
 macOS, iOS, or Linux client.
 
+Installation and updates: [Linux/macOS guide](docs/INSTALLATION.md).
+Data protection: [backup and rollback](docs/BACKUP_RESTORE.md).
+Prepared 2.0.0 changes: [release notes](docs/RELEASE_NOTES_2.0.0.md).
+Current development contracts: HTTP **1.28.0**, Events **1.20.0**,
+layout **12**, rolling-stock **7**. The application version comes from the build.
+
 ## Current release status
 
 This release is a **functional and testable MVP**. Its purpose is to stabilize
@@ -513,7 +519,7 @@ BAL/manual-DARK and ATtiny85 presets. See the
 runtime invalidation and generic report quality. macOS integration is deferred.
 The existing WebSocket publishes `signal.configuration.changed` after committed
 CRUD changes; snapshots include `signalDecoderProfiles` with coherent signal
-configuration. Event API version 1.19.0 retains sequence-gap snapshot recovery.
+configuration. Event API version 1.20.0 retains sequence-gap snapshot recovery.
 
 Extended signal diagnostics support z21, DCC-EX and simulator in two modes:
 
@@ -618,10 +624,11 @@ revision.
 ## Import and export
 
 Exports are ZIP archives containing `manifest.json` and a JSON document.
-Layout archives use version 11 and include signal route bindings, reusable signal decoder profiles,
+Layout archives use version 12 and include turnout initialization sequences,
+signal route bindings, reusable signal decoder profiles,
 graphical presentation, occupancy
 provider power dependencies, configurable signal profiles and definitions.
-Rolling-stock archives remain version 7. Layout versions 1 through 10 remain importable.
+Rolling-stock archives remain version 7. Layout versions 1 through 11 remain importable.
 Imports use `merge` by default. `--replace` replaces the corresponding library
 after validation. Layout merge updates graphical resources by ID; replace
 replaces the entire presentation.
@@ -864,7 +871,8 @@ change is inferred without a reliable feedback source. Other systems may show
 the same output as a decoder/subaddress group of four; the diagnostic procedure
 is documented in `docs/TURNOUTS.md`.
 
-The opt-in `declared` mode is being implemented in separate steps. Its
+The opt-in `declared` mode is implemented and software-tested; physical
+qualification remains pending. Its
 configuration, strict initialization policy and current availability are described
 in [DCC-EX declared turnouts](docs/DCCEX_DECLARED_TURNOUTS.md).
 

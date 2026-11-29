@@ -347,7 +347,7 @@ not mechanical travel or timing: actual waits must be qualified on the bench.
 The sequence is layout configuration, never command-station ownership. Omitted
 sequences in legacy imports preserve existing settings; explicit empty arrays
 clear them. Layout 12 exports sequences explicitly. Old formats remain readable.
-Current versions: HTTP 1.27.0, Events 1.20.0, layout 12. Failed/canceled actions
+Current versions: HTTP 1.28.0, Events 1.20.0, layout 12. Failed/canceled actions
 retain unknown initialization and a failed command status. Track power is never
 enabled implicitly. Physical qualification remains pending.
 

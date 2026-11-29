@@ -1,0 +1,51 @@
+# TrainPilot-server 2.0.0 — notes préparatoires
+
+**Version non publiée.** Ce document décrit le périmètre logiciel préparé.
+Le CHANGELOG sera figé et daté lors de la décision de publication.
+
+## Fonctionnalités principales
+
+- Signalisation configurable : profils logiques et matériels séparés, codes
+  DCC étendus personnalisables, DARK manuel et BAL automatique à trois aspects.
+- Plusieurs itinéraires par signal, arbitrage et verrouillages, stabilité avant
+  ouverture, repli sur données inconnues, reprises et journal causal.
+- Aiguillages DCC-EX déclarés : associations locales stables, inventaire et
+  réconciliation ciblés, lectures natives, initialisation explicite protégée,
+  séquences composées et diagnostics REST/CLI.
+- Identification commune des exécutables et du serveur par version/commit/date.
+- Distributions complètes contrôlées, configuration d’exploitation et choix
+  entre SysVinit, OpenRC et systemd. Fichiers de logs et réouverture sur SIGHUP.
+- Sauvegarde à l’arrêt, restauration vérifiée et procédure de retour arrière.
+
+## Compatibilité et migration
+
+HTTP **1.28.0**, Events **1.20.0**, layout **12**, matériel roulant **7**.
+Les minimums clients restent HTTP 1.0.0 et Events 1.3.0. Les anciennes archives
+layout 1 à 11 restent lisibles ; un client doit tolérer les nouveaux champs
+optionnels et consulter les capacités courantes de la centrale.
+
+Avant mise à jour, suivre la [sauvegarde](BACKUP_RESTORE.md). Les migrations
+s’appliquent à l’ouverture de la base. Un retour à l’ancien binaire exige la
+copie pré-migration, pas la base déjà modifiée. L’installateur conserve le JSON
+existant ; comparer ses chemins admin/logs avec l’exemple d’exploitation.
+
+## Mise en service DCC-EX
+
+Le mode brut reste le défaut. Le mode déclaré est explicite et exige une identité
+stable d’installation ainsi que le firmware DCC-EX 5.6.6 vérifié par le pilote.
+Une reconnexion ou perte de continuité impose une initialisation opérateur :
+la lecture de l’état initial d’un objet ne suffit pas. Aucun flush ou mouvement
+ne doit être induit par la seule réconciliation. Qualité `station` signifie état
+logique central, sans confirmation des lames.
+
+Les accessoires étendus z21 exigent le firmware 1.40 ou supérieur. Les limites
+de codes propres aux pilotes restent applicables. Voir les guides de
+[signalisation](SIGNALLING.md) et [DCC-EX déclaré](DCCEX_DECLARED_TURNOUTS.md).
+
+## Limites conservées
+
+Les recettes DEX-TURN-010, z21/R-BUS et SIG-019 restent à consigner. Le prototype
+ATtiny85 fonctionnel ne qualifie pas à lui seul toute la chaîne serveur/réseau.
+SIG-020 et le client macOS restent différés selon les décisions utilisateur.
+L’endurance n’est pas comprise dans la préparation de livraison demandée.
+Les validations locales ou CI ne constituent pas une preuve mécanique.

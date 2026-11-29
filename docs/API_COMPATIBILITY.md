@@ -23,6 +23,18 @@ Le préfixe `/api/v1` représente la version majeure HTTP. Une rupture HTTP
 nécessitera donc un nouveau préfixe, une période de coexistence documentée ou
 un mécanisme de migration explicite.
 
+## Versions courantes de la préparation 2.0.0
+
+| Élément | Version |
+| --- | --- |
+| Application | Injectée à la construction ; `dev` hors release |
+| HTTP | 1.28.0 ; minimum client 1.0.0 |
+| Événements | 1.20.0 ; minimum client 1.3.0 |
+| Archive de circuit | 12 ; formats 1 à 11 lisibles |
+| Matériel roulant | 7 |
+
+Les sections de livraison ci-dessous conservent leurs versions historiques.
+
 ## Négociation côté client
 
 Avant d'ouvrir une session, un client lit `/api/v1/system/info`. Il doit
