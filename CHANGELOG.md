@@ -43,6 +43,12 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- SIG-021: SNCF_MANOEUVRE_2 (Cv/M), using the existing manual aspect command
+  and permissions. M requires an explicit request; routed shunting also checks
+  the established path and every route block continuously and before dispatch.
+  Restrictions and recovery discard old requests. HTTP 1.30.0, Events 1.22.0.
+  Two-LED bench acceptance remains pending; flashing white is deferred.
+
 - SIG-024: configurable nine-light decorative preset, local lamp positions and
   optional decoder light/target/flashing capabilities. Reject incompatible
   bindings and changes to capabilities of in-use decoders. Complex profiles

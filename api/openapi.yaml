@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: DCC Control Server API
-  version: 1.29.0
+  version: 1.30.0
   description: >-
     Contract for native DCC clients. User administration is deliberately absent
     from this public API and is available only over the local administration socket.
@@ -1807,7 +1807,7 @@ components:
           minLength: 1
         ruleSetId:
           type: "string"
-          enum: ["bal-3"]
+          enum: ["bal-3", "shunting-2"]
         fallbackAspect:
           type: "string"
           minLength: 1

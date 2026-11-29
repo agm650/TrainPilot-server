@@ -48,3 +48,35 @@ et archive. Recette électronique : hors périmètre serveur, non exécutée.
 Validation SIG-024 : `go test ./...` et `go test -race ./...` réussis,
 1 501 tests dans 37 packages. `go vet ./...` et `git diff --check` réussis.
 Les cinq archives de benchmark sont régénérées au format 13.
+
+## SIG-021 — manœuvre blanc/violet
+
+Le preset `SNCF_MANOEUVRE_2` fournit Cv (violet, repli) et M (blanc fixe).
+Le ruleset `shunting-2` impose deux rôles : `stop` et `proceed`. Le profil reste
+manuel : une zone libre ne suffit jamais à ouvrir le signal.
+
+La commande existante `PUT /signals/{id}/aspect` avec `M` constitue la demande
+explicite. La même commande avec `Cv` retire cette demande. Les droits restent
+ceux des autres signaux : dispatcher et administrateur. Viewer reste en lecture.
+Il n'y a ni nouvel endpoint d'autorisation ni autorisation persistante.
+
+Hors itinéraire, une demande manuelle exige un canton libre et fiable. Si un
+itinéraire est configuré ou contraint le signal, il doit être actif, correctement
+orienté et sans conflit. Chaque aiguillage doit être connu et frais. Tous les
+cantons de cet itinéraire doivent être libres et fiables, y compris après
+l'admission et au contrôle final avant envoi. Ces conditions sont maintenues
+pendant l'ouverture.
+
+Occupation, inconnue, libération/changement d'itinéraire, coupure réseau/DCC et
+redémarrage ramènent à Cv. Le retour à des conditions favorables ne rejoue pas
+M : une nouvelle commande est nécessaire. Un paquet déjà transmis ne peut pas
+être retiré ; le repli est envoyé dès que le transport le permet. Sans DCC,
+l'aspect physique reste inconnu. Le blanc clignotant est hors de cette version.
+
+HTTP 1.30.0 et Events 1.22.0 ajoutent ce preset et son ruleset. Le format layout
+reste 13. Tests : matrice autorisation/occupation/aiguillage/conflit/inconnue,
+protection des autres zones, retrait, reprise sans rejeu, API et droits existants.
+Le banc deux LED reste à réaliser, avec SIG-019 toujours ouvert.
+
+Validation SIG-021 : suites standard et `-race` réussies, 1 507 tests dans
+37 packages. `go vet ./...` et `git diff --check` réussis.

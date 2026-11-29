@@ -142,7 +142,27 @@ func (s *SignalService) routeSelectionLocked(r *signalRuntime) *SignalRouteSelec
 
 func (s *SignalService) routeOpeningAllowedLocked(r *signalRuntime) bool {
 	selection := s.routeSelectionLocked(r)
-	return selection == nil || selection.Reason == ""
+	if selection != nil && selection.Reason != "" {
+		return false
+	}
+	return r.profile.RuleSetID != model.SignalRuleSetShunting2 || s.routeBlocksFreeLocked(selection, s.occupancySnapshot())
+}
+
+// Shunting protects every zone of its selected path, not only the first block.
+func (s *SignalService) routeBlocksFreeLocked(selection *SignalRouteSelection, snapshot OccupancySnapshot) bool {
+	if selection == nil {
+		return true // Standalone manual signal; its protected block is checked separately.
+	}
+	route, found := s.routing.Definitions[selection.RouteID]
+	if !found || len(route.BlockIDs) == 0 {
+		return false
+	}
+	for _, id := range route.BlockIDs {
+		if snapshot.Blocks[id].State != model.OccupancyFree {
+			return false
+		}
+	}
+	return true
 }
 
 // Lock ordering: routingReadMu -> store routing lease -> signal mu. All

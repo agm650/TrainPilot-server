@@ -39,7 +39,11 @@ func (s *SignalService) calculateLocked(snapshot OccupancySnapshot) {
 		state.InhibitedReason = ""
 		state.CalculationRevision = 0
 		state.OccupancyRevision = 0
-		inputs[id] = BALSignalInput{Definition: r.definition, Profile: r.profile, Occupancy: snapshot.Blocks[r.definition.ProtectedBlockID].State, Available: available, State: state, Route: route}
+		routeBlocksFree := true
+		if r.profile.RuleSetID == model.SignalRuleSetShunting2 {
+			routeBlocksFree = s.routeBlocksFreeLocked(route, snapshot)
+		}
+		inputs[id] = BALSignalInput{Definition: r.definition, Profile: r.profile, Occupancy: snapshot.Blocks[r.definition.ProtectedBlockID].State, Available: available, State: state, Route: route, RouteBlocksFree: routeBlocksFree}
 	}
 	unchanged := reflect.DeepEqual(inputs, s.lastCalculationInputs)
 	waiting := false

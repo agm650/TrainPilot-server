@@ -6,12 +6,13 @@ import "github.com/agm650/TrainPilot-server/internal/model"
 // includes station, power, configuration and endpoint validity. State must be
 // from the current synchronization generation, never restored from persistence.
 type BALSignalInput struct {
-	Definition model.SignalDefinition
-	Profile    model.SignalProfile
-	Occupancy  model.OccupancyState
-	Available  bool
-	State      model.SignalState
-	Route      *SignalRouteSelection
+	Definition      model.SignalDefinition
+	Profile         model.SignalProfile
+	Occupancy       model.OccupancyState
+	Available       bool
+	State           model.SignalState
+	Route           *SignalRouteSelection
+	RouteBlocksFree bool
 }
 
 type BALDecision struct {
@@ -73,6 +74,14 @@ func CalculateBAL(inputs map[string]BALSignalInput) map[string]BALDecision {
 			decision.Synchronized = true
 		case input.Occupancy != model.OccupancyFree:
 			decision.Reason = "protected_block_unknown"
+		case input.Profile.RuleSetID == model.SignalRuleSetShunting2:
+			decision.Reason = "manual_authorization_required"
+			requested, found := input.Profile.Aspect(input.State.DesiredAspect)
+			if input.Route != nil && !input.RouteBlocksFree {
+				decision.Reason = "route_blocks_not_free"
+			} else if found && requested.Role == model.SignalRoleProceed {
+				decision = BALDecision{Aspect: requested.ID, Reason: "manual_authorization", Synchronized: true}
+			}
 		case input.Profile.RuleSetID != model.SignalRuleSetBAL3:
 			decision.Reason = "unsupported_ruleset"
 		default:

@@ -113,6 +113,9 @@ func validateSignalDefinition(s SignalDefinition, profile SignalProfile) error {
 	if s.Mode == SignalModeAutomatic && profile.RuleSetID == "" {
 		return invalid("automatic mode requires an explicit supported ruleset")
 	}
+	if s.Mode == SignalModeAutomatic && profile.RuleSetID == SignalRuleSetShunting2 {
+		return invalid("shunting requires an explicit manual aspect command")
+	}
 	if !validSignalID(s.Placement.TrackSectionID) || !validSignalID(s.Placement.EntryNodeID) || !validSignalID(s.ProtectedBlockID) {
 		return invalid("oriented placement and protected block are required")
 	}

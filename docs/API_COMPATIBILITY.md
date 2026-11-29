@@ -28,8 +28,8 @@ un mécanisme de migration explicite.
 | Élément | Version |
 | --- | --- |
 | Application | Injectée à la construction ; `dev` hors release |
-| HTTP | 1.29.0 ; minimum client 1.0.0 |
-| Événements | 1.21.0 ; minimum client 1.3.0 |
+| HTTP | 1.30.0 ; minimum client 1.0.0 |
+| Événements | 1.22.0 ; minimum client 1.3.0 |
 | Archive de circuit | 13 ; formats 1 à 12 lisibles |
 | Matériel roulant | 7 |
 
@@ -226,3 +226,9 @@ lampes et les capacités optionnelles des décodeurs. Les minima sont conservés
 Le preset DECORATIVE_9 reste manuel. Layout 13 conserve ces informations ;
 les formats 1..12 restent lisibles sans les nouveaux champs. Voir
 [SIGNALLING_LOT_E.md](SIGNALLING_LOT_E.md).
+
+## SIG-021 — manœuvre
+
+HTTP 1.30.0 et Events 1.22.0 ajoutent le preset SNCF_MANOEUVRE_2 et le ruleset
+manuel shunting-2. M et Cv utilisent la commande existante et les mêmes droits.
+Les minima clients et le format layout 13 restent inchangés.

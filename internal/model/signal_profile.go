@@ -38,6 +38,9 @@ func (s SignalLightState) Valid() bool {
 // The BAL ruleset uses roles, never country-specific aspect identifiers.
 const SignalRuleSetBAL3 = "bal-3"
 
+// Shunting requires a new explicit manual request after any restriction.
+const SignalRuleSetShunting2 = "shunting-2"
+
 type SignalTarget struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
@@ -182,6 +185,15 @@ func ValidateSignalProfile(p SignalProfile) error {
 	}
 	switch p.RuleSetID {
 	case "": // Custom manual profiles do not inherit an automatic ruleset.
+	case SignalRuleSetShunting2:
+		if len(p.Aspects) != 2 {
+			return invalid("shunting-2 requires exactly two aspects")
+		}
+		for _, role := range []SignalAspectRole{SignalRoleStop, SignalRoleProceed} {
+			if _, found := p.AspectForRole(role); !found {
+				return invalid("shunting-2 requires one unambiguous %q aspect", role)
+			}
+		}
 	case SignalRuleSetBAL3:
 		automatic := 0
 		for _, aspect := range p.Aspects {
