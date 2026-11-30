@@ -81,6 +81,12 @@ Les tests des pilotes individuels DCC-EX et simulateur restent applicables.
 La simultanéité entre deux groupes distincts n'est pas garantie. Les événements
 publics restent individuels, même si l'état serveur est recalculé en un lot.
 
+### Contrôle IN1/IN9 — RBU-002
+
+Résultat : **PASS**. Validation rapportée par l'utilisateur le **30 novembre 2026**.
+
+> Validation matérielle et logicielle effectuée avec TrainPilot-server et TrainPilot-macOS
+
 ## RBUS-003 — Alimentation de voie
 
 Correction logicielle : déclaration persistante `trackPowerDependent`, défaut
@@ -112,8 +118,9 @@ Recette physique après correction : **à effectuer sur le nouveau binaire**.
 5. Vérifier qu'un fournisseur indépendant conserve sa validité et ses états.
 6. Conserver les traces de puissance, de feedback et les réponses REST/WS.
 
-Ces corrections ne constituent pas encore une recette physique réussie. Les
-résultats matériels rapportés plus haut caractérisent la version antérieure.
+Les recettes de reprise Ethernet (RBUS-001) et d'alimentation de voie
+(RBUS-003) restent à effectuer sur le nouveau binaire. Le contrôle IN1/IN9
+de RBU-002 est consigné séparément ci-dessus.
 
 ## Validation logicielle
 

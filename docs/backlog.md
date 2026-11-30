@@ -1,6 +1,6 @@
 # Todo — TrainPilot-server
 
-Dernière réconciliation : **29 novembre 2026**. Version cible : **2.0.0**.
+Dernière mise à jour : **30 novembre 2026**. Version cible : **2.0.0**.
 
 Cette liste distingue le logiciel livré, les essais matériels non réalisés et
 les extensions futures. L’historique est dans le [CHANGELOG](../CHANGELOG.md)
@@ -12,7 +12,7 @@ une recette matérielle ni le travail d’un autre dépôt.
 | Domaine | État vérifié |
 | --- | --- |
 | Simulateur SIM-001 à 008 | Livré, scénarios déterministes et défauts simulés |
-| Occupation OCC et R-BUS RBUS-001 à 003 | Livré ; recettes physiques après correction encore ouvertes |
+| Occupation OCC et R-BUS RBUS-001 à 003 | Livré ; contrôle IN1/IN9 de RBU-002 PASS ; reprises Ethernet/DCC à qualifier |
 | Topologie TOP-001 à 009 | Livrée, graphes et validation des itinéraires |
 | Aiguillages AIG-001 à 010 | Implémentation et tests logiciels livrés ; campagne AIG-009 ouverte |
 | Signalisation SIG-001 à 018 | Livrée côté serveur, profils configurables, commandes, BAL, sécurité et reprises |
@@ -55,8 +55,14 @@ perte de continuité. La préparation documentaire ne clôture pas DEX-TURN-010.
 ### R-BUS — Réessais du correctif sur z21 / Roco 10819
 
 Le retour de banc du 19 novembre montre une récupération, avec des anomalies
-corrigées ensuite dans le logiciel. Aucun réessai complet du nouveau binaire
-n’est consigné. [Protocole et observations](hardware-tests/rbus/lot-A.md).
+corrigées ensuite dans le logiciel. Les réessais complets de reprise Ethernet
+et d'alimentation de voie restent à consigner.
+[Protocole et observations](hardware-tests/rbus/lot-A.md).
+
+Le contrôle **IN1/IN9 de RBU-002 est PASS**, selon la confirmation de
+l'utilisateur du **30 novembre 2026** :
+
+> Validation matérielle et logicielle effectuée avec TrainPilot-server et TrainPilot-macOS
 
 - [ ] Relever les versions serveur, z21, 10819 et les mappings utilisés.
 - [ ] Retirer Ethernet, déplacer le train pendant la coupure, reconnecter et
