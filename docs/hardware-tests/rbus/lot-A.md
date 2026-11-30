@@ -122,6 +122,18 @@ Les recettes de reprise Ethernet (RBUS-001) et d'alimentation de voie
 (RBUS-003) restent à effectuer sur le nouveau binaire. Le contrôle IN1/IN9
 de RBU-002 est consigné séparément ci-dessus.
 
+## Essais matériels complémentaires — 30 novembre 2026
+
+Résultats rapportés par l'utilisateur avec TrainPilot-server et TrainPilot-macOS.
+Le fonctionnement des trois essais est également vérifié visuellement dans
+le client macOS.
+
+| Essai | Résultat |
+| --- | --- |
+| Trois zones détectées contiguës A/B/C | **PASS** |
+| Transitions A → A+B → B → B+C → C | **PASS** |
+| Redémarrage avec zones déjà occupées | **PASS** |
+
 ## Validation logicielle
 
 Chaque ticket a été vérifié avant son commit dédié.

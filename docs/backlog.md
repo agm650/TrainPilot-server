@@ -12,7 +12,7 @@ une recette matérielle ni le travail d’un autre dépôt.
 | Domaine | État vérifié |
 | --- | --- |
 | Simulateur SIM-001 à 008 | Livré, scénarios déterministes et défauts simulés |
-| Occupation OCC et R-BUS RBUS-001 à 003 | Livré ; contrôle IN1/IN9 de RBU-002 PASS ; reprises Ethernet/DCC à qualifier |
+| Occupation OCC et R-BUS RBUS-001 à 003 | Livré ; IN1/IN9, zones A/B/C, transitions et redémarrage occupé PASS ; reprises Ethernet/DCC à qualifier |
 | Topologie TOP-001 à 009 | Livrée, graphes et validation des itinéraires |
 | Aiguillages AIG-001 à 010 | Implémentation et tests logiciels livrés ; campagne AIG-009 ouverte |
 | Signalisation SIG-001 à 018 | Livrée côté serveur, profils configurables, commandes, BAL, sécurité et reprises |
@@ -71,7 +71,10 @@ l'utilisateur du **30 novembre 2026** :
   l’invalidation dès `degraded` et l’absence de boucle de resynchronisation.
 - [ ] Couper uniquement le DCC, puis rétablir la voie : train immobile et train
   déplacé hors tension. Vérifier les observations fraîches après rétablissement.
-- [ ] Redémarrer le serveur avec des cantons déjà occupés, centrale conservée.
+- [x] Trois zones détectées contiguës A/B/C : **PASS**, vérifié visuellement
+  dans TrainPilot-macOS, selon le retour utilisateur du 30 novembre 2026.
+- [x] Transitions A → A+B → B → B+C → C : **PASS**, même vérification.
+- [x] Redémarrage avec zones déjà occupées : **PASS**, même vérification.
 - [ ] Vérifier les occupations successives/simultanées du petit réseau, dont
   les trois zones rouges extérieures et les deux zones rouges intérieures.
 - [ ] Conserver les captures de statut, occupation et logs de génération.
