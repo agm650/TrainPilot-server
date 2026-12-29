@@ -11,6 +11,8 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
+var ErrStorageUnavailable = errors.New("required persistent state is unavailable")
+
 type TokenPair struct {
 	AccessToken      string     `json:"accessToken"`
 	RefreshToken     string     `json:"refreshToken"`
@@ -58,6 +60,9 @@ func (a *AuthService) Authenticate(ctx context.Context, token string) (model.Use
 		return model.User{}, model.Session{}, ErrInvalidAccessToken
 	}
 	sess, err := a.store.SessionByAccessHash(ctx, auth.HashToken(token))
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return model.User{}, model.Session{}, ErrStorageUnavailable
+	}
 	if err != nil {
 		return model.User{}, model.Session{}, ErrInvalidAccessToken
 	}
@@ -69,6 +74,9 @@ func (a *AuthService) Authenticate(ctx context.Context, token string) (model.Use
 		return model.User{}, model.Session{}, ErrAccessTokenExpired
 	}
 	found, err := a.store.GetUserByID(ctx, sess.UserID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return model.User{}, model.Session{}, ErrStorageUnavailable
+	}
 	if err != nil || !found.User.Enabled {
 		return model.User{}, model.Session{}, ErrInvalidAccessToken
 	}

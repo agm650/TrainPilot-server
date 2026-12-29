@@ -723,3 +723,38 @@ func assertStatus(t *testing.T, baseURL, method, path, authorization string, bod
 		t.Fatalf("%s %s status=%d want=%d body=%v", method, path, resp.StatusCode, want, problemBody)
 	}
 }
+
+func TestStorageLossDeniesHTTPAndStopsSimulator(t *testing.T) {
+	ctx := context.Background()
+	f := newDetailedHTTPFixture(t)
+	if err := f.dispatcher.SetTrackPower(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	l, err := f.dispatcher.Acquire(ctx, "loco-bb26001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.dispatcher.Throttle(ctx, l.LocomotiveID, l.ID, 40, station.Forward); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, err := range []error{f.dispatcher.EmergencyStop(ctx), f.dispatcher.SetTrackPower(ctx, false)} {
+		var problem *client.HTTPError
+		if !errors.As(err, &problem) || problem.StatusCode != http.StatusServiceUnavailable {
+			t.Fatalf("HTTP error = %v", err)
+		}
+	}
+	if f.simulator.Loco(2601).Speed != 0.4 {
+		t.Fatal("unverified HTTP command reached simulator")
+	}
+	started := time.Now()
+	if err := f.control.Sweep(ctx); !errors.Is(err, service.ErrStorageUnavailable) {
+		t.Fatalf("sweep result = %v", err)
+	}
+	t.Logf("lease inventory failure to simulator STOP: %s", time.Since(started))
+	if !f.simulator.Snapshot().EmergencyStop || f.simulator.Loco(2601).Speed != 0 {
+		t.Fatal("automatic STOP missing")
+	}
+}

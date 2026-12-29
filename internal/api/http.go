@@ -216,6 +216,10 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 		}
 		user, sess, err := s.auth.Authenticate(r.Context(), parts[1])
 		if err != nil {
+			if errors.Is(err, service.ErrStorageUnavailable) {
+				writeProblem(w, http.StatusServiceUnavailable, "storage_unavailable", "authentication is temporarily unavailable")
+				return
+			}
 			code := "invalid_token"
 			detail := "authentication failed"
 			if errors.Is(err, service.ErrAccessTokenExpired) {
@@ -232,6 +236,8 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 }
 func statusFor(err error) int {
 	switch {
+	case errors.Is(err, service.ErrStorageUnavailable):
+		return http.StatusServiceUnavailable
 	case errors.Is(err, station.ErrAccessoryInitializationRequired):
 		return http.StatusConflict
 	case errors.Is(err, service.ErrSignalUnavailable):

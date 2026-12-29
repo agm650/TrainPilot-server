@@ -77,6 +77,15 @@ secure the locomotive, and restore communication under operator supervision.
 Check that the pending commands completed before reassigning control. Driver
 acceptance does not establish a physical standstill.
 
+If the monitor cannot read the live leases, the server inhibits new driving and
+requests a station-wide emergency stop. The inventory probe has a 250 ms budget
+per monitor cycle. The STOP attempt has its own two-second deadline. A failed
+transmission remains pending for the next cycle. HTTP control requires a
+verifiable session, including for emergency stop and power OFF. When SQLite
+cannot verify it, the API returns HTTP 503. Use the local station control.
+After connectivity and SQLite recover, the monitor reconciles the leases and
+pending OFF commands. Restoring power requires an explicit operator command.
+
 
 ## Repository layout
 

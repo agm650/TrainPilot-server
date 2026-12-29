@@ -251,3 +251,53 @@ func TestControlStartAndCloseAreSafe(t *testing.T) {
 	control.Close()
 	control.Close()
 }
+
+func TestStorageStopRetriesOfflineAndReconcilesLiveLease(t *testing.T) {
+	ctx := context.Background()
+	c, db, sim, clk, user, sess := newControlFixture(t)
+	l, err := c.Acquire(ctx, user, sess, "loco-bb26001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Rename on the disposable DB to exercise the actual read error and recovery.
+	if _, err := db.DB.ExecContext(ctx, "ALTER TABLE control_leases RENAME TO inaccessible_leases"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sim.Close(); err != nil {
+		t.Fatal(err)
+	}
+	err = c.Sweep(ctx)
+	if !errors.Is(err, ErrStorageUnavailable) || !errors.Is(err, station.ErrOffline) {
+		t.Fatalf("offline sweep = %v", err)
+	}
+	if sim.Snapshot().EmergencyStop {
+		t.Fatal("untransmitted STOP reported")
+	}
+	if _, err := db.DB.ExecContext(ctx, "ALTER TABLE inaccessible_leases RENAME TO control_leases"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Heartbeat(ctx, l.ID, sess); !errors.Is(err, ErrStorageUnavailable) {
+		t.Fatalf("heartbeat during recovery = %v", err)
+	}
+	if err := sim.Connect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Sweep(ctx); !errors.Is(err, ErrStorageUnavailable) || !sim.Snapshot().EmergencyStop {
+		t.Fatalf("retry = %v", err)
+	}
+	if err := c.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := db.GetLease(ctx, l.ID)
+	if err != nil || stored.State != model.LeaseStopping {
+		t.Fatalf("reconciled lease = %s, %v", stored.State, err)
+	}
+	clk.Advance(c.stopGrace)
+	if err := c.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	stored, err = db.GetLease(ctx, l.ID)
+	if err != nil || stored.State != model.LeaseReleased || !sim.Snapshot().EmergencyStop {
+		t.Fatal("lease release or emergency interlock incorrect")
+	}
+}

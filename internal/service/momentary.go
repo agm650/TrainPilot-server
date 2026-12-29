@@ -86,7 +86,7 @@ func (c *ControlService) stopMomentaryLocked(ctx context.Context, matches func(m
 	})
 	var failures []error
 	if recoveryErr != nil {
-		failures = append(failures, recoveryErr)
+		failures = append(failures, ErrStorageUnavailable, recoveryErr)
 	}
 	for _, key := range keys {
 		c.momentaryMu.Lock()
@@ -97,7 +97,9 @@ func (c *ControlService) stopMomentaryLocked(ctx context.Context, matches func(m
 			err = c.observeStationCommand("function", func() error { return c.station.SetLocoFunction(ctx, held.Address, key.Number, false) })
 		}
 		if err == nil {
-			err = c.store.CompleteFunctionOff(ctx, held.LeaseID, key.Number)
+			if recordErr := c.store.CompleteFunctionOff(ctx, held.LeaseID, key.Number); recordErr != nil {
+				err = errors.Join(ErrStorageUnavailable, recordErr)
+			}
 		}
 		if err != nil {
 			failures = append(failures, err)
@@ -148,14 +150,14 @@ func (c *ControlService) restoreFunctionOffsLocked(ctx context.Context) error {
 	return nil
 }
 
-func (c *ControlService) sweepMomentaryFunctions(ctx context.Context) {
+func (c *ControlService) sweepMomentaryFunctions(ctx context.Context) error {
 	release, err := c.commands.acquire(ctx, true)
 	if err != nil {
-		return
+		return err
 	}
 	defer release()
 	if err := c.restoreFunctionOffsLocked(ctx); err != nil {
-		return
+		return errors.Join(ErrStorageUnavailable, err)
 	}
 
 	c.momentaryMu.Lock()
@@ -164,18 +166,19 @@ func (c *ControlService) sweepMomentaryFunctions(ctx context.Context) {
 		heldFunctions[key] = held
 	}
 	c.momentaryMu.Unlock()
+	var result error
 	for key, held := range heldFunctions {
 		pending := held.PendingOff
 		if !pending {
 			lease, err := c.store.GetLease(ctx, held.LeaseID)
 			if err != nil && !errors.Is(err, store.ErrNotFound) {
-				continue
+				return errors.Join(ErrStorageUnavailable, err)
 			}
 			pending = err != nil || lease.State != model.LeaseActive || lease.SessionID != held.SessionID || !lease.ExpiresAt.After(c.clock.Now())
 			if !pending {
 				active, err := c.momentarySessionActive(ctx, held.SessionID)
 				if err != nil {
-					continue
+					return errors.Join(ErrStorageUnavailable, err)
 				}
 				pending = !active
 			}
@@ -185,9 +188,11 @@ func (c *ControlService) sweepMomentaryFunctions(ctx context.Context) {
 			pending = pending || (known && connections == 0)
 		}
 		if pending {
-			_ = c.stopMomentaryLocked(ctx, func(candidateKey momentaryKey, _ heldMomentaryFunction) bool {
+			err := c.stopMomentaryLocked(ctx, func(candidateKey momentaryKey, _ heldMomentaryFunction) bool {
 				return candidateKey == key
 			})
+			result = errors.Join(result, err)
 		}
 	}
+	return result
 }

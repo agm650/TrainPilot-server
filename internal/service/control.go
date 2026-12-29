@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/clock"
@@ -23,6 +25,10 @@ var (
 )
 
 type ControlService struct {
+	sweepMu                      sync.Mutex
+	storageFault                 atomic.Uint64 // Nonzero while the live lease inventory is uncertain.
+	faultMu                      sync.Mutex
+	faultStopSent                bool
 	recoveredOffs                bool // Protected by the command gate.
 	store                        *store.Store
 	station                      station.CommandStation
@@ -224,6 +230,9 @@ func (c *ControlService) checkDriveAllowed(allowStop bool) error {
 	if allowStop {
 		return nil
 	}
+	if c.storageFault.Load() != 0 {
+		return ErrStorageUnavailable
+	}
 	if emergencyStop {
 		return ErrEmergencyStopActive
 	}
@@ -245,6 +254,20 @@ func (c *ControlService) validateCommandLease(ctx context.Context, leaseID, loco
 		return store.ErrNotFound
 	}
 	return nil
+}
+
+func (c *ControlService) renewCommandLease(ctx context.Context, id, loco, session string) error {
+	now := c.clock.Now()
+	return c.store.RenewActiveLeaseForCommand(ctx, id, loco, session, now, now.Add(c.leaseTTL))
+}
+
+// The command gate orders dispatch with takeover. A safety command still
+// needs a current owner but must reach the driver before any renewal write.
+func (c *ControlService) admitLeaseCommand(ctx context.Context, id, loco, session string, safety bool) error {
+	if safety {
+		return c.validateCommandLease(ctx, id, loco, session)
+	}
+	return c.renewCommandLease(ctx, id, loco, session)
 }
 
 func (c *ControlService) publishStationStatusChanges(status station.Status) {
@@ -359,6 +382,9 @@ func (c *ControlService) SetTrackPower(ctx context.Context, user model.User, ena
 		return err
 	}
 	defer release()
+	if enabled && c.storageFault.Load() != 0 {
+		return ErrStorageUnavailable
+	}
 	if !enabled {
 		c.preemptOrdinaryCommands()
 	} else if c.currentSafetyEpoch() != epoch {
@@ -466,10 +492,13 @@ func (c *ControlService) StationStatus(ctx context.Context) (station.Status, err
 }
 
 func (c *ControlService) EmergencyStop(ctx context.Context, user model.User) error {
-	started := time.Now()
 	if !Allowed(user.Role, PermissionDrive) {
 		return ErrPermissionDenied
 	}
+	return c.dispatchEmergencyStop(ctx, user.ID)
+}
+func (c *ControlService) dispatchEmergencyStop(ctx context.Context, userID string) error {
+	started := time.Now()
 	if c.signals != nil {
 		c.signals.SetEmergencyStop(true)
 	}
@@ -492,7 +521,11 @@ func (c *ControlService) EmergencyStop(ctx context.Context, user model.User) err
 	c.rememberEmergencyStop(true)
 	c.metrics.SafetyStop("emergency_stop")
 
-	c.events.Publish("track.emergency_stop", map[string]any{"active": true, "userId": user.ID})
+	payload := map[string]any{"active": true}
+	if userID != "" {
+		payload["userId"] = userID
+	}
+	c.events.Publish("track.emergency_stop", payload)
 	return nil
 }
 func (c *ControlService) Acquire(ctx context.Context, user model.User, sess model.Session, locoID string) (lease model.ControlLease, err error) {
@@ -504,6 +537,9 @@ func (c *ControlService) Acquire(ctx context.Context, user model.User, sess mode
 	}()
 	if !Allowed(user.Role, PermissionDrive) {
 		return model.ControlLease{}, ErrPermissionDenied
+	}
+	if c.storageFault.Load() != 0 {
+		return model.ControlLease{}, ErrStorageUnavailable
 	}
 	if _, err := c.store.GetLocomotive(ctx, locoID); err != nil {
 		return model.ControlLease{}, err
@@ -518,6 +554,9 @@ func (c *ControlService) Acquire(ctx context.Context, user model.User, sess mode
 }
 func (c *ControlService) Heartbeat(ctx context.Context, id string, sess model.Session) (lease model.ControlLease, err error) {
 	defer func() { c.metrics.ObserveLeaseOperation("heartbeat", metricResult(err)) }()
+	if c.storageFault.Load() != 0 {
+		return model.ControlLease{}, ErrStorageUnavailable
+	}
 	now := c.clock.Now()
 	if err := c.store.HeartbeatLease(ctx, id, sess.ID, now, now.Add(c.leaseTTL)); err != nil {
 		return model.ControlLease{}, err
@@ -570,6 +609,9 @@ func (c *ControlService) TakeoverLease(ctx context.Context, user model.User, cur
 	defer func() { c.metrics.ObserveLeaseOperation("takeover", metricResult(err)) }()
 	if !Allowed(user.Role, PermissionDrive) {
 		return model.ControlLease{}, ErrPermissionDenied
+	}
+	if c.storageFault.Load() != 0 {
+		return model.ControlLease{}, ErrStorageUnavailable
 	}
 	lease, err = c.store.GetLease(ctx, leaseID)
 	if err != nil {
@@ -657,12 +699,19 @@ func (c *ControlService) Release(ctx context.Context, id string, sess model.Sess
 	defer func() { c.metrics.ObserveLeaseOperation("release", metricResult(err)) }()
 	lease, err := c.store.GetLease(ctx, id)
 	if err != nil {
+		if ctx.Err() == nil && !errors.Is(err, store.ErrNotFound) {
+			return errors.Join(ErrStorageUnavailable, err, c.storageStop(ctx))
+		}
 		return err
 	}
 	if lease.SessionID != sess.ID {
 		return ErrLeaseNotOwned
 	}
-	return c.stopAndScheduleRelease(ctx, lease, "client_release")
+	err = c.stopAndScheduleRelease(ctx, lease, "client_release")
+	if errors.Is(err, ErrStorageUnavailable) {
+		return errors.Join(err, c.storageStop(ctx))
+	}
+	return err
 }
 func (c *ControlService) Throttle(ctx context.Context, user model.User, sess model.Session, locoID, leaseID string, speed int, direction station.Direction) (err error) {
 	defer func() { c.metrics.ObserveControlCommand("throttle", metricResult(err)) }()
@@ -702,14 +751,18 @@ func (c *ControlService) Throttle(ctx context.Context, user model.User, sess mod
 	if err := c.checkDriveAllowed(safety); err != nil {
 		return err
 	}
-	now := c.clock.Now()
-	if err := c.store.RenewActiveLeaseForCommand(ctx, leaseID, locoID, sess.ID, now, now.Add(c.leaseTTL)); err != nil {
+	if err := c.admitLeaseCommand(ctx, leaseID, locoID, sess.ID, safety); err != nil {
 		return err
 	}
 	if err := c.observeStationCommand("throttle", func() error {
 		return c.station.SetLocoSpeed(ctx, loco.DCCAddress, float64(speed)/100, direction)
 	}); err != nil {
 		return err
+	}
+	if safety {
+		if err := c.renewCommandLease(ctx, leaseID, locoID, sess.ID); err != nil {
+			return err
+		}
 	}
 	c.rememberLocoDirection(locoID, direction)
 	c.events.Publish("locomotive.speed.changed", map[string]any{"locomotiveId": locoID, "speed": speed, "direction": direction, "userId": user.ID})
@@ -781,8 +834,7 @@ func (c *ControlService) Function(ctx context.Context, sess model.Session, locoI
 			return err
 		}
 	}
-	now := c.clock.Now()
-	if err := c.store.RenewActiveLeaseForCommand(ctx, leaseID, locoID, sess.ID, now, now.Add(c.leaseTTL)); err != nil {
+	if err := c.admitLeaseCommand(ctx, leaseID, locoID, sess.ID, safety); err != nil {
 		return err
 	}
 	key := momentaryKey{LocomotiveID: locoID, Number: fn}
@@ -801,6 +853,11 @@ func (c *ControlService) Function(ctx context.Context, sess model.Session, locoI
 	if err := c.observeStationCommand("function", func() error { return c.station.SetLocoFunction(ctx, loco.DCCAddress, fn, on) }); err != nil {
 		return err
 	}
+	if safety {
+		if err := c.renewCommandLease(ctx, leaseID, locoID, sess.ID); err != nil {
+			return err
+		}
+	}
 	if momentary && !on {
 		if err := c.store.CompleteFunctionOff(ctx, leaseID, fn); err != nil {
 			return err
@@ -818,30 +875,89 @@ func (c *ControlService) Function(ctx context.Context, sess model.Session, locoI
 	c.events.Publish("locomotive.function.changed", map[string]any{"locomotiveId": locoID, "function": fn, "enabled": on})
 	return nil
 }
-func (c *ControlService) Sweep(ctx context.Context) {
-	c.sweepMomentaryFunctions(ctx)
+
+// A failed safety read must not consume the deadline for the station STOP.
+func (c *ControlService) storageStop(ctx context.Context) error {
+	c.faultMu.Lock()
+	defer c.faultMu.Unlock()
+	if c.storageFault.Add(1) == 1 {
+		slog.Error("control lease inventory unavailable; requesting emergency stop")
+	}
+	if c.faultStopSent {
+		return nil
+	}
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	err := c.dispatchEmergencyStop(stopCtx, "")
+	c.metrics.ObserveLeaseOperation("storage_stop", metricResult(err))
+	c.faultStopSent = err == nil
+	return err
+}
+
+func (c *ControlService) Sweep(ctx context.Context) (result error) {
+	c.sweepMu.Lock()
+	defer c.sweepMu.Unlock()
+	defer func() { c.metrics.ObserveLeaseOperation("sweep", metricResult(result)) }()
 	now := c.clock.Now()
-	leases, err := c.store.LiveLeases(ctx, now)
+	generation := c.storageFault.Load()
+	probe, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	leases, err := c.store.LiveLeases(probe, now)
+	cancel()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
-		return
+		stopErr := c.storageStop(ctx)
+		// Release known momentaries even if SQLite cannot record the OFF.
+		offCtx, end := context.WithTimeout(ctx, 2*time.Second)
+		defer end()
+		release, gateErr := c.commands.acquire(offCtx, true)
+		if gateErr == nil {
+			gateErr = c.stopMomentaryLocked(offCtx, func(momentaryKey, heldMomentaryFunction) bool { return true })
+			release()
+		}
+		return errors.Join(ErrStorageUnavailable, err, stopErr, gateErr)
+	}
+	if generation != 0 {
+		c.faultMu.Lock()
+		sent := c.faultStopSent
+		c.faultMu.Unlock()
+		if !sent {
+			return errors.Join(ErrStorageUnavailable, c.storageStop(ctx))
+		}
+	}
+	result = c.sweepMomentaryFunctions(ctx)
+	if errors.Is(result, ErrStorageUnavailable) {
+		return errors.Join(result, c.storageStop(ctx))
 	}
 	for _, l := range leases {
 		if l.State == model.LeaseActive {
-			if !l.ExpiresAt.After(now) {
-				err := c.stopAndScheduleRelease(ctx, l, "heartbeat_timeout")
+			if generation != 0 || !l.ExpiresAt.After(now) {
+				reason := "heartbeat_timeout"
+				if generation != 0 {
+					reason = "storage_unavailable"
+				}
+				err := c.stopAndScheduleRelease(ctx, l, reason)
 				c.metrics.ObserveLeaseOperation("expire", metricResult(err))
+				if err != nil && !errors.Is(err, store.ErrNotFound) {
+					result = errors.Join(result, err)
+				}
 			}
 			continue
 		}
 		if l.ReleaseAfter == nil {
 			err := c.sendLeaseStop(ctx, l, l.ReleaseReason)
 			c.metrics.ObserveLeaseOperation("stop_retry", metricResult(err))
+			if err != nil {
+				result = errors.Join(result, err)
+			}
 			continue
 		}
 		if l.ReleaseAfter.After(now) {
 			continue
 		}
 		if err := c.stopLeaseMomentaryFunctions(ctx, l.ID); err != nil {
+			result = errors.Join(result, err)
 			continue
 		}
 		if err := c.store.ReleaseLease(ctx, l.ID, "", l.ReleaseReason); err == nil {
@@ -854,12 +970,29 @@ func (c *ControlService) Sweep(ctx context.Context) {
 				c.metrics.ObserveLeaseStop("release", delay)
 			}
 			c.events.Publish("locomotive.control.released", l)
+		} else if !errors.Is(err, store.ErrNotFound) {
+			result = errors.Join(result, ErrStorageUnavailable, err)
 		}
 	}
+	if errors.Is(result, ErrStorageUnavailable) {
+		return errors.Join(result, c.storageStop(ctx))
+	}
+	if generation != 0 && result == nil {
+		c.faultMu.Lock()
+		if c.storageFault.CompareAndSwap(generation, 0) {
+			c.faultStopSent = false
+			slog.Info("control lease inventory reconciled")
+		}
+		c.faultMu.Unlock()
+	}
+	return result
 }
 func (c *ControlService) stopAndScheduleRelease(ctx context.Context, l model.ControlLease, reason string) error {
 	if err := c.store.BeginLeaseStop(ctx, l, reason); err != nil {
-		return err
+		if errors.Is(err, store.ErrNotFound) || ctx.Err() != nil {
+			return err
+		}
+		return errors.Join(ErrStorageUnavailable, err)
 	}
 	return c.sendLeaseStop(ctx, l, reason)
 }
@@ -871,14 +1004,14 @@ func (c *ControlService) sendLeaseStop(ctx context.Context, l model.ControlLease
 	defer release()
 	current, err := c.store.GetLease(ctx, l.ID)
 	if err != nil {
-		return err
+		return errors.Join(ErrStorageUnavailable, err)
 	}
 	if current.State != model.LeaseStopping || current.ReleaseAfter != nil {
 		return nil
 	}
 	loco, err := c.store.GetLocomotive(ctx, l.LocomotiveID)
 	if err != nil {
-		return err
+		return errors.Join(ErrStorageUnavailable, err)
 	}
 	c.preemptOrdinaryCommands()
 	functionErr := c.stopMomentaryLocked(ctx, func(_ momentaryKey, held heldMomentaryFunction) bool { return held.LeaseID == l.ID })
@@ -892,7 +1025,7 @@ func (c *ControlService) sendLeaseStop(ctx context.Context, l model.ControlLease
 	c.rememberLocoDirection(l.LocomotiveID, direction)
 	releaseAt := c.clock.Now().Add(c.stopGrace)
 	if err := c.store.RecordLeaseStop(ctx, l.ID, releaseAt); err != nil {
-		return err
+		return errors.Join(ErrStorageUnavailable, err)
 	}
 	if functionErr != nil {
 		return fmt.Errorf("stop momentary functions: %w", functionErr)
