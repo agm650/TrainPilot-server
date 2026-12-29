@@ -9,10 +9,12 @@ permissions:
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os:
           - ubuntu-latest
           - macos-15-intel
+          - macos-15
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -47,7 +49,21 @@ jobs:
       # Le race detector Go exige CGO, même si l'application et modernc.org/sqlite
       # sont construits sans CGO pour les distributions.
       - name: Race detector
-        run: go test -race ./...
+        shell: bash
+        env:
+          RACE_TIMEOUT: ${{ matrix.os == 'macos-15-intel' && '30m' || '10m' }}
+        run: |
+          set -o pipefail
+          go test -race -count=1 -timeout="$RACE_TIMEOUT" ./... 2>&1 | tee "$RUNNER_TEMP/race.log"
+
+      - name: Save race detector output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: race-${{ matrix.os }}
+          path: ${{ runner.temp }}/race.log
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Vet
         run: go vet ./...

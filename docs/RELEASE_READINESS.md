@@ -180,3 +180,18 @@ Traiter REL-001/002/003, puis REL-004/005, et verrouiller REL-006 avant publicat
 Finaliser REL-007 pour le mode d’exploitation retenu. Les preuves d’endurance
 restent une campagne séparée ; leur omission ne vaut pas validation de capacité
 ou de stabilité prolongée.
+
+## Diagnostic REF-000 du 29 décembre 2026
+
+Le [journal du job Intel du 15 décembre](https://github.com/agm650/TrainPilot-server/actions/runs/49629812676/job/152847512405)
+montre que Go 1.26.11 darwin/amd64 a interrompu le binaire de test
+`internal/api` après dix minutes sous `-race`. À cet instant,
+`TestReferenceSimulatorScenarios` tournait depuis 21 secondes et son sous-test
+`feedback_event_loss` depuis deux secondes. Le journal ne rapporte aucune
+`DATA RACE`. Le délai est celui du package entier.
+
+Le job Intel accorde désormais 30 minutes par package sous `-race`.
+Les délais internes des scénarios et les paramètres de production sont conservés.
+La matrice exécute aussi les tests sur macOS ARM64 et Ubuntu, et conserve la
+sortie de chaque race detector pendant 14 jours. La qualification de chaque
+architecture dépend du résultat de son propre job.
