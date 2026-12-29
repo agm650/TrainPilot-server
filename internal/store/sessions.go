@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/sqlite"
 )
 
 // SessionTouchInterval bounds the precision of last_seen_at. Authentication
@@ -74,12 +75,25 @@ func (s *Store) SessionByRefreshHash(ctx context.Context, hash string) (model.Se
 	return sess, err
 }
 
-func (s *Store) RotateSessionTokens(ctx context.Context, id, accessHash, refreshHash string, accessExp, refreshExp, now time.Time) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE sessions SET access_token_hash=?,refresh_token_hash=?,access_expires_at=?,refresh_expires_at=?,last_seen_at=? WHERE id=? AND revoked_at IS NULL`, accessHash, refreshHash, timeText(accessExp), timeText(refreshExp), timeText(now), id)
-	if err != nil {
-		return err
-	}
-	return requireAffected(res)
+var ErrSessionExpired = errors.New("session expired before rotation")
+
+// Sample the clock after acquiring the SQLite writer. A refresh waiting for
+// another writer must still be valid when its rotation is admitted.
+func (s *Store) RotateSessionTokens(ctx context.Context, expected model.Session, accessHash, refreshHash string, accessExp, refreshExp time.Time, now func() time.Time) error {
+	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
+		at := now()
+		if !at.Before(expected.RefreshExpiry) {
+			return ErrSessionExpired
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE sessions SET access_token_hash=?,refresh_token_hash=?,access_expires_at=?,refresh_expires_at=?,last_seen_at=?
+          WHERE id=? AND refresh_token_hash=? AND refresh_expires_at=? AND revoked_at IS NULL
+          AND EXISTS (SELECT 1 FROM users WHERE id=sessions.user_id AND enabled=1)`,
+			accessHash, refreshHash, timeText(accessExp), timeText(refreshExp), timeText(at), expected.ID, expected.RefreshHash, timeText(expected.RefreshExpiry))
+		if err != nil {
+			return err
+		}
+		return requireAffected(res)
+	})
 }
 
 func (s *Store) TouchSession(ctx context.Context, id string, now time.Time) (err error) {

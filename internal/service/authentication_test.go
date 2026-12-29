@@ -39,7 +39,7 @@ func TestAuthenticationLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	if pair.AccessToken == "" || pair.RefreshToken == "" || pair.SessionID == "" || pair.User.Username != "alice" {
-		t.Fatalf("token pair=%+v", pair)
+		t.Fatal("incomplete token pair")
 	}
 	if _, _, err := authSvc.Authenticate(ctx, ""); err == nil {
 		t.Fatal("empty token accepted")
@@ -49,11 +49,11 @@ func TestAuthenticationLifecycle(t *testing.T) {
 	}
 	user, sess, err := authSvc.Authenticate(ctx, pair.AccessToken)
 	if err != nil || user.Username != "alice" || sess.ID != pair.SessionID {
-		t.Fatalf("authenticate user=%+v session=%+v err=%v", user, sess, err)
+		t.Fatalf("unexpected authentication result, error = %v", err)
 	}
 	stored, err := db.SessionByAccessHash(ctx, auth.HashToken(pair.AccessToken))
 	if err != nil || !stored.LastSeenAt.Equal(clk.Now()) {
-		t.Fatalf("stored session=%+v err=%v", stored, err)
+		t.Fatalf("session last seen = %v, error = %v", stored.LastSeenAt, err)
 	}
 
 	refreshed, err := authSvc.Refresh(ctx, pair.RefreshToken)
@@ -61,7 +61,7 @@ func TestAuthenticationLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	if refreshed.AccessToken == pair.AccessToken || refreshed.RefreshToken == pair.RefreshToken || refreshed.SessionID != pair.SessionID {
-		t.Fatalf("refresh did not rotate tokens: old=%+v new=%+v", pair, refreshed)
+		t.Fatal("refresh did not rotate both tokens on the same session")
 	}
 	if _, err := authSvc.Refresh(ctx, pair.RefreshToken); !errors.Is(err, ErrInvalidRefreshToken) {
 		t.Fatalf("old refresh token error=%v", err)
@@ -135,5 +135,88 @@ func TestAuthenticateCoalescesSessionActivityWrites(t *testing.T) {
 	session, err = db.SessionByID(ctx, pair.SessionID)
 	if err != nil || !session.LastSeenAt.Equal(clk.Now()) {
 		t.Fatalf("stale activity was not recorded: %v, %v", session.LastSeenAt, err)
+	}
+}
+
+func TestRefreshSingleConsumption(t *testing.T) {
+	ctx := context.Background()
+	svc, _, db, clk := newAuthFixture(t, time.Minute, time.Hour)
+	original, err := svc.Login(ctx, "alice", "correct-horse-1", "client", "Client", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := db.SessionByID(ctx, original.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		pair TokenPair
+		err  error
+	}
+	results := make(chan result, 16)
+	start := make(chan struct{})
+	for i := 0; i < cap(results); i++ {
+		go func() { <-start; p, e := svc.Refresh(ctx, original.RefreshToken); results <- result{p, e} }()
+	}
+	close(start)
+	successes := 0
+	var winner TokenPair
+	for i := 0; i < cap(results); i++ {
+		r := <-results
+		if r.err == nil {
+			successes++
+			winner = r.pair
+		} else if !errors.Is(r.err, ErrInvalidRefreshToken) {
+			t.Fatal(r.err)
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("successful rotations = %d", successes)
+	}
+	// A caller which had already read the original row must also lose at the write.
+	if err := db.RotateSessionTokens(ctx, expected, "unused-access", "unused-refresh", expected.AccessExpiry, expected.RefreshExpiry, clk.Now); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("stale rotation = %v", err)
+	}
+	if _, _, err := svc.Authenticate(ctx, original.AccessToken); !errors.Is(err, ErrInvalidAccessToken) {
+		t.Fatal("original access token accepted")
+	}
+	if _, _, err := svc.Authenticate(ctx, winner.AccessToken); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Refresh(ctx, winner.RefreshToken); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRotationRechecksPreviouslyReadSession(t *testing.T) {
+	for _, change := range []string{"logout", "disable", "expire"} {
+		t.Run(change, func(t *testing.T) {
+			ctx := context.Background()
+			svc, users, db, clk := newAuthFixture(t, time.Minute, time.Hour)
+			p, err := svc.Login(ctx, "alice", "correct-horse-1", "client", "Client", "test")
+			if err != nil {
+				t.Fatal(err)
+			}
+			snapshot, err := db.SessionByID(ctx, p.SessionID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := store.ErrNotFound
+			switch change {
+			case "logout":
+				err = svc.Logout(ctx, p.SessionID)
+			case "disable":
+				err = users.SetEnabled(ctx, "alice", false)
+			case "expire":
+				clk.Set(snapshot.RefreshExpiry)
+				want = store.ErrSessionExpired
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.RotateSessionTokens(ctx, snapshot, "unused-access", "unused-refresh", clk.Now().Add(time.Minute), clk.Now().Add(time.Hour), clk.Now); !errors.Is(err, want) {
+				t.Fatalf("rotation after %s returned %v", change, err)
+			}
+		})
 	}
 }

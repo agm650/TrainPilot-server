@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/auth"
@@ -102,7 +103,13 @@ func (a *AuthService) Refresh(ctx context.Context, token string) (TokenPair, err
 	}
 	accessExp := now.Add(a.accessTTL)
 	refreshExp := now.Add(a.refreshTTL)
-	if err := a.store.RotateSessionTokens(ctx, sess.ID, ah, rh, accessExp, refreshExp, now); err != nil {
+	if err := a.store.RotateSessionTokens(ctx, sess, ah, rh, accessExp, refreshExp, a.clock.Now); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return TokenPair{}, ErrInvalidRefreshToken
+		}
+		if errors.Is(err, store.ErrSessionExpired) {
+			return TokenPair{}, ErrRefreshTokenExpired
+		}
 		return TokenPair{}, err
 	}
 	return TokenPair{AccessToken: at, RefreshToken: rt, AccessExpiresAt: accessExp, RefreshExpiresAt: refreshExp, SessionID: sess.ID, User: found.User}, nil
