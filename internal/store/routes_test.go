@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 )
 
@@ -129,5 +130,51 @@ func addRouteConflictForValidation(t *testing.T, store *Store, state string) {
 	}
 	if _, err := store.DB.ExecContext(ctx, `INSERT INTO route_conflicts(route_id,conflict_route_id) VALUES('route-a-b','route-conflict')`); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestIndependentRouteReservations(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "routes.db")
+	first, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	if err := first.SeedDemo(ctx); err != nil {
+		t.Fatal(err)
+	}
+	second, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	if _, err := first.DB.ExecContext(ctx, "INSERT INTO routes(id,name,state) VALUES('other','Other','idle')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.DB.ExecContext(ctx, "INSERT INTO route_blocks(route_id,block_id) VALUES('other','block-a')"); err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for id, db := range map[string]*Store{"route-a-b": first, "other": second} {
+		go func() { <-start; results <- db.ReserveRoute(ctx, id, "owner") }()
+	}
+	close(start)
+	successes := 0
+	for range 2 {
+		err := <-results
+		if err == nil {
+			successes++
+		} else if !errors.Is(err, ErrConflict) {
+			t.Fatal(err)
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("successful incompatible reservations = %d", successes)
+	}
+	var count int
+	if err := second.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM routes WHERE state='reserved'").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("reserved routes = %d, err = %v", count, err)
 	}
 }
