@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/agm650/TrainPilot-server/internal/sqlite"
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
@@ -185,7 +186,7 @@ func (s *Store) StoppingLeasesReady(ctx context.Context, now time.Time) ([]model
 func (s *Store) ReleaseLease(ctx context.Context, id, sessionID, reason string) (err error) {
 	started := time.Now()
 	defer func() { s.observe("release_lease", started, err) }()
-	q := `UPDATE control_leases SET state='released',release_reason=?,release_after=NULL WHERE id=? AND state IN ('active','stopping')`
+	q := `UPDATE control_leases SET state='released',release_reason=?,release_after=NULL WHERE id=? AND (state='active' OR (state='stopping' AND release_after IS NOT NULL)) AND NOT EXISTS(SELECT 1 FROM lease_function_offs WHERE lease_id=control_leases.id)`
 	args := []any{reason, id}
 	if sessionID != "" {
 		q += ` AND session_id=?`
@@ -196,5 +197,89 @@ func (s *Store) ReleaseLease(ctx context.Context, id, sessionID, reason string) 
 		return err
 	}
 	err = requireAffected(res)
+	return err
+}
+
+// Older stopping leases carried a grace deadline even when STOP failed.
+// Invalidate those deadlines exactly once and conservatively recover any
+// configured momentary function on a pre-upgrade live lease.
+func (s *Store) migrateLeaseStops(ctx context.Context) error {
+	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='lease_function_offs'")
+		if err != nil {
+			return err
+		}
+		exists := rows.Next()
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		if err := rows.Err(); err != nil || exists {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE lease_function_offs (
+            lease_id TEXT NOT NULL REFERENCES control_leases(id) ON DELETE CASCADE,
+            address INTEGER NOT NULL, number INTEGER NOT NULL,
+            PRIMARY KEY(lease_id,number))`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE control_leases SET release_after=NULL WHERE state='stopping'`); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO lease_function_offs SELECT l.id,c.dcc_address,json_extract(f.value,'$.number')
+            FROM control_leases l JOIN locomotives c ON c.id=l.locomotive_id,json_each(c.functions_json) f
+            WHERE l.state IN ('active','stopping') AND json_extract(f.value,'$.momentary')=1`)
+		return err
+	})
+}
+
+func (s *Store) BeginLeaseStop(ctx context.Context, l model.ControlLease, reason string) error {
+	query := `UPDATE control_leases SET state='stopping',release_reason=?,release_after=NULL WHERE id=? AND session_id=? AND state='active'`
+	args := []any{reason, l.ID, l.SessionID}
+	if reason == "heartbeat_timeout" {
+		query += " AND expires_at=?"
+		args = append(args, timeText(l.ExpiresAt))
+	}
+	res, err := s.DB.ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	return requireAffected(res)
+}
+
+func (s *Store) RecordLeaseStop(ctx context.Context, id string, after time.Time) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE control_leases SET release_after=? WHERE id=? AND state='stopping' AND release_after IS NULL`, timeText(after), id)
+	if err != nil {
+		return err
+	}
+	return requireAffected(res)
+}
+
+type FunctionOff struct {
+	LeaseID, SessionID, LocomotiveID string
+	Address, Number                  int
+}
+
+func (s *Store) PendingFunctionOffs(ctx context.Context) ([]FunctionOff, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT l.id,l.session_id,l.locomotive_id,f.address,f.number FROM lease_function_offs f JOIN control_leases l ON l.id=f.lease_id ORDER BY l.id,f.number`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []FunctionOff
+	for rows.Next() {
+		var f FunctionOff
+		if err := rows.Scan(&f.LeaseID, &f.SessionID, &f.LocomotiveID, &f.Address, &f.Number); err != nil {
+			return nil, err
+		}
+		result = append(result, f)
+	}
+	return result, rows.Err()
+}
+func (s *Store) RequireFunctionOff(ctx context.Context, leaseID string, address, number int) error {
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO lease_function_offs(lease_id,address,number) VALUES(?,?,?) ON CONFLICT(lease_id,number) DO NOTHING`, leaseID, address, number)
+	return err
+}
+func (s *Store) CompleteFunctionOff(ctx context.Context, leaseID string, number int) error {
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM lease_function_offs WHERE lease_id=? AND number=?`, leaseID, number)
 	return err
 }

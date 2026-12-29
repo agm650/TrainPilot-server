@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -168,8 +169,79 @@ func TestControlReleaseErrorsAndStopFailure(t *testing.T) {
 	if getErr != nil {
 		t.Fatal(getErr)
 	}
-	if stored.State != model.LeaseStopping || stored.ReleaseReason != "client_release" || stored.ReleaseAfter == nil {
+	if stored.State != model.LeaseStopping || stored.ReleaseReason != "client_release" || stored.ReleaseAfter != nil {
 		t.Fatalf("lease after failed stop=%+v", stored)
+	}
+}
+
+type rejectZeroSpeed struct {
+	*simulator.Simulator
+	fail bool
+}
+
+func (d *rejectZeroSpeed) SetLocoSpeed(ctx context.Context, address int, speed float64, dir station.Direction) error {
+	if speed == 0 && d.fail {
+		return errors.New("injected STOP failure")
+	}
+	return d.Simulator.SetLocoSpeed(ctx, address, speed, dir)
+}
+
+func TestFailedStopSurvivesSweepAndRestart(t *testing.T) {
+	for _, expiry := range []bool{false, true} {
+		ctx := context.Background()
+		d := &rejectZeroSpeed{Simulator: simulator.New(), fail: true}
+		if err := d.Connect(ctx); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(t.TempDir(), "control.db")
+		c, db, clk, user, sess := newControlFixtureWithDatabase(t, d, path)
+		if err := c.SetTrackPower(ctx, user, true); err != nil {
+			t.Fatal(err)
+		}
+		l, err := c.Acquire(ctx, user, sess, "loco-bb26001")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Throttle(ctx, user, sess, l.LocomotiveID, l.ID, 40, station.Forward); err != nil {
+			t.Fatal(err)
+		}
+		if expiry {
+			clk.Advance(c.leaseTTL)
+			c.Sweep(ctx)
+		} else if err := c.Release(ctx, l.ID, sess); err == nil {
+			t.Fatal("failed STOP accepted")
+		}
+		clk.Advance(c.stopGrace + time.Second)
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		db, err = store.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		c = NewControlService(db, d, c.events, clk, c.leaseTTL, c.stopGrace, c.monitor)
+		c.Sweep(ctx)
+		if _, err := c.Acquire(ctx, user, sess, l.LocomotiveID); !errors.Is(err, store.ErrConflict) {
+			t.Fatalf("reacquisition after failed STOP = %v", err)
+		}
+		if d.Loco(2601).Speed != 0.4 {
+			t.Fatal("expected locomotive still moving")
+		}
+		d.fail = false
+		c.Sweep(ctx)
+		if d.Loco(2601).Speed != 0 {
+			t.Fatal("STOP was not retried")
+		}
+		stored, err := db.GetLease(ctx, l.ID)
+		if err != nil || stored.State != model.LeaseStopping || stored.ReleaseAfter == nil || !stored.ReleaseAfter.Equal(clk.Now().Add(c.stopGrace)) {
+			t.Fatalf("after STOP: %+v, %v", stored, err)
+		}
+		clk.Advance(c.stopGrace)
+		c.Sweep(ctx)
+		if _, err := c.Acquire(ctx, user, sess, l.LocomotiveID); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

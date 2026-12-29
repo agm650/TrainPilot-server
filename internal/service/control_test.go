@@ -28,8 +28,13 @@ func newControlFixture(t *testing.T) (*ControlService, *store.Store, *simulator.
 
 func newControlFixtureWithStation(t *testing.T, commandStation station.CommandStation) (*ControlService, *store.Store, *clock.Fake, model.User, model.Session) {
 	t.Helper()
+	return newControlFixtureWithDatabase(t, commandStation, ":memory:")
+}
+
+func newControlFixtureWithDatabase(t *testing.T, commandStation station.CommandStation, database string) (*ControlService, *store.Store, *clock.Fake, model.User, model.Session) {
+	t.Helper()
 	ctx := context.Background()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(database)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -223,6 +223,7 @@ func TestMomentaryFailedOffRetriesAndBlocksLeaseRelease(t *testing.T) {
 	if err != nil || stored.State != model.LeaseStopping {
 		t.Fatalf("lease released before OFF succeeded: %+v err=%v", stored, err)
 	}
+	c = NewControlService(db, st, c.events, clk, c.leaseTTL, c.stopGrace, c.monitor)
 	st.failOff.Store(false)
 	c.Sweep(ctx)
 	stored, err = db.GetLease(ctx, lease.ID)

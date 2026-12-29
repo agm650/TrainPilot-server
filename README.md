@@ -68,6 +68,16 @@ Known MVP limitations:
   implementation isolates password hashing so it can later migrate to Argon2id
   with progressive rehashing.
 
+A locomotive in `stopping` remains exclusively held while its STOP is pending.
+The grace period begins when the driver accepts the zero-speed command. Track
+power OFF or lost connectivity alone cannot satisfy that obligation. The
+monitor retries pending STOP and momentary OFF commands each cycle, including
+after restart. During a persistent failure, use the station's local stop,
+secure the locomotive, and restore communication under operator supervision.
+Check that the pending commands completed before reassigning control. Driver
+acceptance does not establish a physical standstill.
+
+
 ## Repository layout
 
 ```text

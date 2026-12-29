@@ -67,6 +67,7 @@ func (c *ControlService) stopLeaseMomentaryFunctions(ctx context.Context, leaseI
 // The command gate must be held throughout selection, OFF writes and removal.
 // Failed OFF writes remain pending and are retried by Sweep, even after expiry.
 func (c *ControlService) stopMomentaryLocked(ctx context.Context, matches func(momentaryKey, heldMomentaryFunction) bool) error {
+	recoveryErr := c.restoreFunctionOffsLocked(ctx)
 	c.momentaryMu.Lock()
 	keys := make([]momentaryKey, 0)
 	for key, held := range c.momentary {
@@ -84,6 +85,9 @@ func (c *ControlService) stopMomentaryLocked(ctx context.Context, matches func(m
 		return keys[i].Number < keys[j].Number
 	})
 	var failures []error
+	if recoveryErr != nil {
+		failures = append(failures, recoveryErr)
+	}
 	for _, key := range keys {
 		c.momentaryMu.Lock()
 		held := c.momentary[key]
@@ -91,6 +95,9 @@ func (c *ControlService) stopMomentaryLocked(ctx context.Context, matches func(m
 		err := station.CheckCommandAllowed(c.station)
 		if err == nil {
 			err = c.observeStationCommand("function", func() error { return c.station.SetLocoFunction(ctx, held.Address, key.Number, false) })
+		}
+		if err == nil {
+			err = c.store.CompleteFunctionOff(ctx, held.LeaseID, key.Number)
 		}
 		if err != nil {
 			failures = append(failures, err)
@@ -122,18 +129,35 @@ func (c *ControlService) momentarySessionActive(ctx context.Context, sessionID s
 	return err == nil && user.User.Enabled, err
 }
 
-func (c *ControlService) sweepMomentaryFunctions(ctx context.Context) {
-	c.momentaryMu.Lock()
-	if len(c.momentary) == 0 {
+func (c *ControlService) restoreFunctionOffsLocked(ctx context.Context) error {
+	if !c.recoveredOffs {
+		pending, err := c.store.PendingFunctionOffs(ctx)
+		if err != nil {
+			return err
+		}
+		c.momentaryMu.Lock()
+		for _, f := range pending {
+			key := momentaryKey{LocomotiveID: f.LocomotiveID, Number: f.Number}
+			if _, known := c.momentary[key]; !known {
+				c.momentary[key] = heldMomentaryFunction{LeaseID: f.LeaseID, SessionID: f.SessionID, Address: f.Address, PendingOff: true}
+			}
+		}
 		c.momentaryMu.Unlock()
-		return
+		c.recoveredOffs = true
 	}
-	c.momentaryMu.Unlock()
+	return nil
+}
+
+func (c *ControlService) sweepMomentaryFunctions(ctx context.Context) {
 	release, err := c.commands.acquire(ctx, true)
 	if err != nil {
 		return
 	}
 	defer release()
+	if err := c.restoreFunctionOffsLocked(ctx); err != nil {
+		return
+	}
+
 	c.momentaryMu.Lock()
 	heldFunctions := make(map[momentaryKey]heldMomentaryFunction, len(c.momentary))
 	for key, held := range c.momentary {

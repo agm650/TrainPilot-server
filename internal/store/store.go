@@ -346,6 +346,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 	if err := s.migrateOccupancySchema(ctx); err != nil {
 		return err
 	}
+	if err := s.migrateLeaseStops(ctx); err != nil {
+		return err
+	}
 	return s.migrateSignalSchema(ctx)
 }
 

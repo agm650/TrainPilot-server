@@ -493,7 +493,7 @@ func (m *Metrics) AddActiveLeases(delta float64) {
 
 func (m *Metrics) ObserveLeaseOperation(operation, result string) {
 	if m != nil {
-		m.leaseOperations.WithLabelValues(bounded(operation, "acquire", "heartbeat", "takeover", "release", "expire"), boundedResult(result)).Inc()
+		m.leaseOperations.WithLabelValues(bounded(operation, "acquire", "heartbeat", "takeover", "release", "expire", "stop_retry"), boundedResult(result)).Inc()
 	}
 }
 

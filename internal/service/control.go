@@ -23,6 +23,7 @@ var (
 )
 
 type ControlService struct {
+	recoveredOffs                bool // Protected by the command gate.
 	store                        *store.Store
 	station                      station.CommandStation
 	events                       *events.Bus
@@ -785,6 +786,11 @@ func (c *ControlService) Function(ctx context.Context, sess model.Session, locoI
 		return err
 	}
 	key := momentaryKey{LocomotiveID: locoID, Number: fn}
+	if momentary && on {
+		if err := c.store.RequireFunctionOff(ctx, leaseID, loco.DCCAddress, fn); err != nil {
+			return err
+		}
+	}
 	if momentary {
 		// A failed write may still have reached the station. Retain the
 		// obligation to send OFF until a later write succeeds.
@@ -794,6 +800,11 @@ func (c *ControlService) Function(ctx context.Context, sess model.Session, locoI
 	}
 	if err := c.observeStationCommand("function", func() error { return c.station.SetLocoFunction(ctx, loco.DCCAddress, fn, on) }); err != nil {
 		return err
+	}
+	if momentary && !on {
+		if err := c.store.CompleteFunctionOff(ctx, leaseID, fn); err != nil {
+			return err
+		}
 	}
 	if momentary {
 		c.momentaryMu.Lock()
@@ -810,13 +821,26 @@ func (c *ControlService) Function(ctx context.Context, sess model.Session, locoI
 func (c *ControlService) Sweep(ctx context.Context) {
 	c.sweepMomentaryFunctions(ctx)
 	now := c.clock.Now()
-	expired, _ := c.store.ExpiredActiveLeases(ctx, now)
-	for _, l := range expired {
-		err := c.stopAndScheduleRelease(ctx, l, "heartbeat_timeout")
-		c.metrics.ObserveLeaseOperation("expire", metricResult(err))
+	leases, err := c.store.LiveLeases(ctx, now)
+	if err != nil {
+		return
 	}
-	ready, _ := c.store.StoppingLeasesReady(ctx, now)
-	for _, l := range ready {
+	for _, l := range leases {
+		if l.State == model.LeaseActive {
+			if !l.ExpiresAt.After(now) {
+				err := c.stopAndScheduleRelease(ctx, l, "heartbeat_timeout")
+				c.metrics.ObserveLeaseOperation("expire", metricResult(err))
+			}
+			continue
+		}
+		if l.ReleaseAfter == nil {
+			err := c.sendLeaseStop(ctx, l, l.ReleaseReason)
+			c.metrics.ObserveLeaseOperation("stop_retry", metricResult(err))
+			continue
+		}
+		if l.ReleaseAfter.After(now) {
+			continue
+		}
 		if err := c.stopLeaseMomentaryFunctions(ctx, l.ID); err != nil {
 			continue
 		}
@@ -834,19 +858,28 @@ func (c *ControlService) Sweep(ctx context.Context) {
 	}
 }
 func (c *ControlService) stopAndScheduleRelease(ctx context.Context, l model.ControlLease, reason string) error {
-	loco, err := c.store.GetLocomotive(ctx, l.LocomotiveID)
-	if err != nil {
+	if err := c.store.BeginLeaseStop(ctx, l, reason); err != nil {
 		return err
 	}
-	releaseAt := c.clock.Now().Add(c.stopGrace)
-	if err := c.store.MarkLeaseStoppingForSession(ctx, l.ID, l.SessionID, reason, releaseAt); err != nil {
-		return err
-	}
+	return c.sendLeaseStop(ctx, l, reason)
+}
+func (c *ControlService) sendLeaseStop(ctx context.Context, l model.ControlLease, reason string) error {
 	release, err := c.commands.acquire(ctx, true)
 	if err != nil {
 		return fmt.Errorf("stop command failed: %w", err)
 	}
 	defer release()
+	current, err := c.store.GetLease(ctx, l.ID)
+	if err != nil {
+		return err
+	}
+	if current.State != model.LeaseStopping || current.ReleaseAfter != nil {
+		return nil
+	}
+	loco, err := c.store.GetLocomotive(ctx, l.LocomotiveID)
+	if err != nil {
+		return err
+	}
 	c.preemptOrdinaryCommands()
 	functionErr := c.stopMomentaryLocked(ctx, func(_ momentaryKey, held heldMomentaryFunction) bool { return held.LeaseID == l.ID })
 	if err := station.CheckCommandAllowed(c.station); err != nil {
@@ -857,6 +890,10 @@ func (c *ControlService) stopAndScheduleRelease(ctx context.Context, l model.Con
 		return fmt.Errorf("stop command failed: %w", err)
 	}
 	c.rememberLocoDirection(l.LocomotiveID, direction)
+	releaseAt := c.clock.Now().Add(c.stopGrace)
+	if err := c.store.RecordLeaseStop(ctx, l.ID, releaseAt); err != nil {
+		return err
+	}
 	if functionErr != nil {
 		return fmt.Errorf("stop momentary functions: %w", functionErr)
 	}
