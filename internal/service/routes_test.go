@@ -9,6 +9,7 @@ import (
 
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/station/simulator"
 	"github.com/agm650/TrainPilot-server/internal/store"
 )
@@ -131,6 +132,74 @@ func TestRouteActivateRejectsLateOccupancy(t *testing.T) {
 	assertRouteState(t, db, "reserved", sess.ID)
 	assertNoAccessoryCommand(t, beforeAccessories, sim.Snapshot().Accessories)
 	assertNoRouteActivated(t, events)
+}
+
+type routeAccessoryHook struct {
+	*simulator.Simulator
+	after func()
+}
+
+func (d *routeAccessoryHook) SetBasicAccessory(ctx context.Context, command station.AccessoryCommand) error {
+	if err := d.Simulator.SetBasicAccessory(ctx, command); err != nil {
+		return err
+	}
+	d.after()
+	return nil
+}
+
+func TestRouteOccupancyDuringTurnoutCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		state model.OccupancyState
+		want  error
+	}{
+		{"occupied", model.OccupancyOccupied, ErrRouteOccupied},
+		{"unknown", model.OccupancyUnknown, ErrRouteOccupancyUnknown},
+		{"cancelled", model.OccupancyFree, context.Canceled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			db, err := store.Open(":memory:")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if err := db.SeedDemo(ctx); err != nil {
+				t.Fatal(err)
+			}
+			d := &routeAccessoryHook{Simulator: simulator.New()}
+			if err := d.Connect(ctx); err != nil {
+				t.Fatal(err)
+			}
+			defer d.Close()
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			bus := events.New()
+			railway := NewRailwayService(db, d, bus)
+			d.after = func() {
+				if tc.want == context.Canceled {
+					cancel()
+					return
+				}
+				setBlockAOccupancy(t, railway, tc.state, 2)
+			}
+			railway.StartFeedback(ctx)
+			routes := NewRouteService(db, railway, bus)
+			setRouteOccupancy(t, railway, model.OccupancyFree, 1)
+			setRouteTurnoutRequirement(t, db, "diverging")
+			user, sess := model.User{Role: model.RoleDispatcher}, model.Session{ID: "owner"}
+			if err := routes.Reserve(ctx, user, sess, "route-a-b"); err != nil {
+				t.Fatal(err)
+			}
+			ch, unsub := bus.Subscribe(32)
+			defer unsub()
+			if err := routes.Activate(ctx, user, sess, "route-a-b"); !errors.Is(err, tc.want) {
+				t.Fatalf("activate = %v, want %v", err, tc.want)
+			}
+			assertRouteState(t, db, "reserved", sess.ID)
+			assertNoRouteActivated(t, ch)
+		})
+	}
 }
 
 func TestRouteRejectsUnknownOccupancyWithoutTurnoutCommand(t *testing.T) {
@@ -391,6 +460,10 @@ func TestRouteActivationAndRelease(t *testing.T) {
 	}
 
 activated:
+	setBlockAOccupancy(t, railway, model.OccupancyOccupied, 2)
+	if event := <-ch; event.Type != "block.occupancy.changed" {
+		t.Fatalf("expected train entering active route, got %v", event.Type)
+	}
 	stored, err = db.GetRoute(ctx, "route-a-b")
 	if err != nil || stored.State != "active" {
 		t.Fatalf("active route=%+v err=%v", stored, err)

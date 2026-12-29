@@ -102,32 +102,44 @@ func (s *Store) ValidateRouteActivation(ctx context.Context, id, sessionID strin
 	return nil
 }
 func (s *Store) ReserveRoute(ctx context.Context, id, sessionID string) (err error) {
+	return s.ReserveRouteWithAdmission(ctx, id, sessionID, func(write func() error) error { return write() })
+}
+
+func (s *Store) ReserveRouteWithAdmission(ctx context.Context, id, sessionID string, admit func(write func() error) error) (err error) {
 	unlockRouting := s.lockSignalRoutingMutation()
 	defer unlockRouting()
 	started := time.Now()
 	defer func() { s.observe("reserve_route", started, err) }()
-	res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='reserved',reserved_by_session=? WHERE id=? AND state='idle' AND NOT EXISTS(SELECT 1 FROM route_turnouts rt JOIN turnouts t ON t.id=rt.turnout_id WHERE rt.route_id=routes.id AND t.pending=1) AND NOT `+routeConflictPredicate, sessionID, id)
-	if err != nil {
-		return err
-	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		err = ErrConflict
-		return err
-	}
-	return nil
+	return admit(func() error {
+		res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='reserved',reserved_by_session=? WHERE id=? AND state='idle' AND NOT EXISTS(SELECT 1 FROM route_turnouts rt JOIN turnouts t ON t.id=rt.turnout_id WHERE rt.route_id=routes.id AND t.pending=1) AND NOT `+routeConflictPredicate, sessionID, id)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		if n == 0 {
+			err = ErrConflict
+			return err
+		}
+		return nil
+	})
 }
 func (s *Store) ActivateRoute(ctx context.Context, id, sessionID string) (err error) {
+	return s.ActivateRouteWithAdmission(ctx, id, sessionID, func(write func() error) error { return write() })
+}
+
+func (s *Store) ActivateRouteWithAdmission(ctx context.Context, id, sessionID string, admit func(write func() error) error) (err error) {
 	unlockRouting := s.lockSignalRoutingMutation()
 	defer unlockRouting()
 	started := time.Now()
 	defer func() { s.observe("activate_route", started, err) }()
-	res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='active' WHERE id=? AND state='reserved' AND reserved_by_session=? AND NOT EXISTS(SELECT 1 FROM route_turnouts rt JOIN turnouts t ON t.id=rt.turnout_id WHERE rt.route_id=routes.id AND t.pending=1) AND NOT `+routeConflictPredicate, id, sessionID)
-	if err != nil {
+	return admit(func() error {
+		res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='active' WHERE id=? AND state='reserved' AND reserved_by_session=? AND NOT EXISTS(SELECT 1 FROM route_turnouts rt JOIN turnouts t ON t.id=rt.turnout_id WHERE rt.route_id=routes.id AND t.pending=1) AND NOT `+routeConflictPredicate, id, sessionID)
+		if err != nil {
+			return err
+		}
+		err = requireAffected(res)
 		return err
-	}
-	err = requireAffected(res)
-	return err
+	})
 }
 func (s *Store) ReleaseRoute(ctx context.Context, id, sessionID string) (err error) {
 	unlockRouting := s.lockSignalRoutingMutation()

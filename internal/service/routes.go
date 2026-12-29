@@ -52,11 +52,7 @@ func (r *RouteService) Reserve(ctx context.Context, user model.User, sess model.
 		result = "conflict"
 		return store.ErrConflict
 	}
-	if err := r.store.ReserveRoute(ctx, id, sess.ID); err != nil {
-		return err
-	}
-	r.events.Publish("route.reserved", map[string]any{"routeId": id, "sessionId": sess.ID})
-	return nil
+	return r.store.ReserveRouteWithAdmission(ctx, id, sess.ID, r.admission(ctx, id, "route.reserved", map[string]any{"routeId": id, "sessionId": sess.ID}))
 }
 func (r *RouteService) Activate(ctx context.Context, user model.User, sess model.Session, id string) (err error) {
 	defer func() { r.metrics.ObserveRoute("activate", routeMetricResult(err)) }()
@@ -78,11 +74,25 @@ func (r *RouteService) Activate(ctx context.Context, user model.User, sess model
 			return err
 		}
 	}
-	if err := r.store.ActivateRoute(ctx, id, sess.ID); err != nil {
-		return err
+	return r.store.ActivateRouteWithAdmission(ctx, id, sess.ID, r.admission(ctx, id, "route.activated", map[string]any{"routeId": id}))
+}
+
+// The store acquires the routing writer before entering this callback. No
+// turnout command or wait for an opening signal holds the occupancy guard.
+func (r *RouteService) admission(ctx context.Context, id, event string, payload map[string]any) func(func() error) error {
+	return func(write func() error) error {
+		occ := r.railway.OccupancyService()
+		occ.updateMu.Lock()
+		defer occ.updateMu.Unlock()
+		if err := r.validateRouteOccupancy(ctx, id); err != nil {
+			return err
+		}
+		if err := write(); err != nil {
+			return err
+		}
+		r.events.Publish(event, payload)
+		return nil
 	}
-	r.events.Publish("route.activated", map[string]any{"routeId": id})
-	return nil
 }
 
 func (r *RouteService) validateRouteOccupancy(ctx context.Context, routeID string) error {
@@ -90,12 +100,22 @@ func (r *RouteService) validateRouteOccupancy(ctx context.Context, routeID strin
 	if err != nil {
 		return err
 	}
+	occ := r.railway.OccupancyService()
+	configs, err := occ.resolvedMappings(ctx)
+	if err != nil {
+		return err
+	}
+	occ.mu.RLock()
+	defer occ.mu.RUnlock()
+	now := occ.clock.Now().UTC()
 	unknown := false
-	for _, blockID := range blockIDs {
-		switch r.railway.OccupancyService().BlockState(blockID).State {
+	for _, id := range blockIDs {
+		block, _ := aggregateBlock(id, configs, occ.observations, occ.availability, now, occ.trackPowerAvailable)
+		switch block.State {
 		case model.OccupancyOccupied:
-			return fmt.Errorf("route block %q is occupied: %w", blockID, ErrRouteOccupied)
-		case model.OccupancyUnknown:
+			return fmt.Errorf("route block %q is occupied: %w", id, ErrRouteOccupied)
+		case model.OccupancyFree:
+		default:
 			unknown = true
 		}
 	}
