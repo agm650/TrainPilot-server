@@ -26,7 +26,7 @@ import (
 func TestRunAgainstSimulatorWithFiftyWebSockets(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	database, err := store.Open(":memory:")
+	database, err := store.Open(filepath.Join(t.TempDir(), "benchmark.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,12 +58,14 @@ func TestRunAgainstSimulatorWithFiftyWebSockets(t *testing.T) {
 	defer server.Close()
 
 	profile := bench.Profile{
-		SchemaVersion:    bench.ProfileSchemaVersion,
-		Name:             "integration",
-		Warmup:           bench.Duration{Duration: time.Duration(raceTimeScale) * 50 * time.Millisecond},
-		Duration:         bench.Duration{Duration: time.Duration(raceTimeScale)*500*time.Millisecond + time.Second},
-		Seed:             650,
-		OperationTimeout: bench.Duration{Duration: time.Duration(raceTimeScale) * 3 * time.Second},
+		SchemaVersion: bench.ProfileSchemaVersion,
+		Name:          "integration",
+		Warmup:        bench.Duration{Duration: time.Duration(raceTimeScale) * 50 * time.Millisecond},
+		Duration:      bench.Duration{Duration: time.Duration(raceTimeScale)*500*time.Millisecond + time.Second},
+		Seed:          650,
+		// All fifty initial snapshots share the fixture's single SQLite
+		// connection. Allow startup to complete on race-instrumented runners.
+		OperationTimeout: bench.Duration{Duration: time.Duration(raceTimeScale) * 10 * time.Second},
 		Clients:          bench.ClientProfile{Users: 2, WebSockets: 50, ActiveLocomotives: 1, Workers: 8},
 		Rates: bench.RateProfile{
 			RefreshPerSecond: 2, LeaseHeartbeatPerSecond: 5,
