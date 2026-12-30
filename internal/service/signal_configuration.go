@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/station"
 )
 
@@ -73,8 +74,10 @@ func (s *SignalService) retireSignalEndpoint(ctx context.Context, d model.Signal
 	if !ok {
 		return ErrSignalUnavailable
 	}
+	_, finishLog := observability.BeginOperation(ctx, s.logger, "station", "retire_signal_endpoint")
 	started := time.Now()
 	err = station.SendExtendedAccessory(ctx, s.station, station.ExtendedAccessoryCommand{Address: d.Endpoint.LinearAddress, Aspect: code})
+	finishLog(metricResult(err))
 	s.mu.Lock()
 	s.metrics.ObserveStationCommand("extended_accessory", err, time.Since(started))
 	result := "ok"

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"reflect"
 	"sort"
 	"sync"
@@ -43,6 +44,7 @@ type signalRuntime struct {
 // SignalService owns runtime state. No aspect or observation is persisted.
 // Status is fed by ControlService; it never competes for its status channel.
 type SignalService struct {
+	logger                      *slog.Logger
 	initializingBlocks          map[string]int
 	metrics                     *observability.Metrics
 	store                       *store.Store
@@ -91,6 +93,8 @@ type SignalService struct {
 func NewSignalService(db *store.Store, st station.CommandStation, bus *events.Bus, occupancy *OccupancyService) *SignalService {
 	return &SignalService{openingDelay: DefaultSignalOpeningDelay, resyncInterval: DefaultSignalResyncInterval, store: db, station: st, events: bus, occupancy: occupancy, entries: map[string]*signalRuntime{}, wake: make(chan struct{}, 1), gate: newPriorityCommandGate()}
 }
+
+func (s *SignalService) SetLogger(logger *slog.Logger) { s.logger = logger }
 
 func (s *SignalService) Start(ctx context.Context) error {
 	s.lifecycle.Lock()
@@ -608,12 +612,14 @@ func (s *SignalService) dispatchSignal(ctx context.Context, id string, r *signal
 			if !valid {
 				return ErrSignalUnavailable
 			}
+			_, finishLog := observability.BeginOperation(writeCtx, s.logger, "station", "extended_accessory")
 			started := time.Now()
 			err := station.SendExtendedAccessory(writeCtx, s.station, command)
 			s.mu.RLock()
 			metrics := s.metrics
 			s.mu.RUnlock()
 			metrics.ObserveStationCommand("extended_accessory", err, time.Since(started))
+			finishLog(metricResult(err))
 			return err
 		}
 		if !needsRouting {
@@ -677,6 +683,9 @@ func (s *SignalService) dispatchSignal(ctx context.Context, id string, r *signal
 }
 
 func (s *SignalService) observeReport(e station.ExtendedAccessoryStateEvent) {
+	if s.logger != nil {
+		s.logger.Debug("signal feedback", "component", "signals", "operation", "extended_accessory", "phase", "observation", "result", e.State, "reason", "asynchronous", "address", e.Address, "quality", e.Quality)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	defer s.publishAllLocked()

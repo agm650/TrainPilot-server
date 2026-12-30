@@ -32,7 +32,7 @@ func scanLease(scanner interface{ Scan(...any) error }) (model.ControlLease, err
 }
 func (s *Store) CreateLease(ctx context.Context, l model.ControlLease) (err error) {
 	started := time.Now()
-	defer func() { s.observe("create_lease", started, err) }()
+	defer func() { s.observe(ctx, "create_lease", started, err) }()
 	_, err = s.DB.ExecContext(ctx, `INSERT INTO control_leases(id,locomotive_id,user_id,session_id,state,acquired_at,renewed_at,expires_at,release_after,release_reason) VALUES(?,?,?,?,?,?,?,?,?,?)`, l.ID, l.LocomotiveID, l.UserID, l.SessionID, l.State, timeText(l.AcquiredAt), timeText(l.RenewedAt), timeText(l.ExpiresAt), nil, l.ReleaseReason)
 	if isUnique(err) {
 		err = ErrConflict
@@ -41,7 +41,7 @@ func (s *Store) CreateLease(ctx context.Context, l model.ControlLease) (err erro
 }
 func (s *Store) GetLease(ctx context.Context, id string) (lease model.ControlLease, err error) {
 	started := time.Now()
-	defer func() { s.observe("get_lease", started, err) }()
+	defer func() { s.observe(ctx, "get_lease", started, err) }()
 	row := s.DB.QueryRowContext(ctx, `SELECT id,locomotive_id,user_id,session_id,state,acquired_at,renewed_at,expires_at,release_after,release_reason FROM control_leases WHERE id=?`, id)
 	lease, err = scanLease(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -64,7 +64,7 @@ func (s *Store) LiveLeaseForLoco(ctx context.Context, locoID string) (model.Cont
 // locomotive occupied through the live-lease unique index.
 func (s *Store) LiveLeases(ctx context.Context, _ time.Time) (leases []model.ControlLease, err error) {
 	started := time.Now()
-	defer func() { s.observe("list_live_leases", started, err) }()
+	defer func() { s.observe(ctx, "list_live_leases", started, err) }()
 	rows, err := s.DB.QueryContext(ctx, `SELECT id,locomotive_id,user_id,session_id,state,acquired_at,renewed_at,expires_at,release_after,release_reason FROM control_leases WHERE state IN ('active','stopping') ORDER BY acquired_at COLLATE trainpilot_instant,id`)
 	if err != nil {
 		return nil, err
@@ -100,7 +100,7 @@ func (s *Store) LiveLeasesForSession(ctx context.Context, sessionID string) ([]m
 }
 func (s *Store) HeartbeatLease(ctx context.Context, id, sessionID string, renewed, expires time.Time) (err error) {
 	started := time.Now()
-	defer func() { s.observe("heartbeat_lease", started, err) }()
+	defer func() { s.observe(ctx, "heartbeat_lease", started, err) }()
 	res, err := s.DB.ExecContext(ctx, `UPDATE control_leases SET renewed_at=?,expires_at=? WHERE id=? AND session_id=? AND state='active' AND expires_at COLLATE trainpilot_instant>?`, timeText(renewed), timeText(expires), id, sessionID, timeText(renewed))
 	if err != nil {
 		return err
@@ -127,7 +127,7 @@ func (s *Store) TransferActiveLease(ctx context.Context, leaseID, userID, fromSe
 // already reached its inactivity deadline but has not yet been swept.
 func (s *Store) RenewActiveLeaseForCommand(ctx context.Context, id, locomotiveID, sessionID string, now, expires time.Time) (err error) {
 	started := time.Now()
-	defer func() { s.observe("renew_lease", started, err) }()
+	defer func() { s.observe(ctx, "renew_lease", started, err) }()
 	res, err := s.DB.ExecContext(ctx, `UPDATE control_leases SET renewed_at=?,expires_at=? WHERE id=? AND locomotive_id=? AND session_id=? AND state='active' AND expires_at COLLATE trainpilot_instant>?`,
 		timeText(now), timeText(expires), id, locomotiveID, sessionID, timeText(now))
 	if err != nil {
@@ -185,7 +185,7 @@ func (s *Store) StoppingLeasesReady(ctx context.Context, now time.Time) ([]model
 }
 func (s *Store) ReleaseLease(ctx context.Context, id, sessionID, reason string) (err error) {
 	started := time.Now()
-	defer func() { s.observe("release_lease", started, err) }()
+	defer func() { s.observe(ctx, "release_lease", started, err) }()
 	q := `UPDATE control_leases SET state='released',release_reason=?,release_after=NULL WHERE id=? AND (state='active' OR (state='stopping' AND release_after IS NOT NULL)) AND NOT EXISTS(SELECT 1 FROM lease_function_offs WHERE lease_id=control_leases.id)`
 	args := []any{reason, id}
 	if sessionID != "" {

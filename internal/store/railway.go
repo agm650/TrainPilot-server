@@ -17,7 +17,7 @@ import (
 func (s *Store) ListLocomotives(ctx context.Context) (out []model.Locomotive, err error) {
 	started := time.Now()
 	out = make([]model.Locomotive, 0)
-	defer func() { s.observe("list_locomotives", started, err) }()
+	defer func() { s.observe(ctx, "list_locomotives", started, err) }()
 	rows, err := s.DB.QueryContext(ctx, `SELECT id,name,dcc_address,address_kind,speed_steps,manufacturer,model,functions_json FROM locomotives ORDER BY name`)
 	if err != nil {
 		return nil, err
@@ -35,7 +35,7 @@ func (s *Store) ListLocomotives(ctx context.Context) (out []model.Locomotive, er
 }
 func (s *Store) GetLocomotive(ctx context.Context, id string) (x model.Locomotive, err error) {
 	started := time.Now()
-	defer func() { s.observe("get_locomotive", started, err) }()
+	defer func() { s.observe(ctx, "get_locomotive", started, err) }()
 	x, err = scanLocomotive(s.DB.QueryRowContext(ctx, `SELECT id,name,dcc_address,address_kind,speed_steps,manufacturer,model,functions_json FROM locomotives WHERE id=?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
@@ -152,7 +152,7 @@ func (s *Store) SetBlockOccupied(ctx context.Context, id string, occupied bool) 
 
 func (s *Store) SetBlockOccupiedObserved(ctx context.Context, id string, occupied bool) (changed bool, err error) {
 	started := time.Now()
-	defer func() { s.observe("update_block", started, err) }()
+	defer func() { s.observe(ctx, "update_block", started, err) }()
 	value := boolInt(occupied)
 	res, err := s.DB.ExecContext(ctx, `UPDATE blocks SET occupied=? WHERE id=? AND occupied<>?`, value, id, value)
 	if err != nil {
@@ -176,7 +176,7 @@ func (s *Store) SetBlockOccupiedObserved(ctx context.Context, id string, occupie
 }
 func (s *Store) ListTurnouts(ctx context.Context) (out []model.Turnout, err error) {
 	started := time.Now()
-	defer func() { s.observe("list_turnouts", started, err) }()
+	defer func() { s.observe(ctx, "list_turnouts", started, err) }()
 	rows, err := s.DB.QueryContext(ctx, `SELECT id,name,kind,desired_position,reported_position,pending,reported_status,quality,command_status,dcc_address,desired_state,reported_state FROM turnouts ORDER BY name,id`)
 	if err != nil {
 		return nil, err
@@ -310,7 +310,7 @@ func loadTurnoutDefinitions(ctx context.Context, reader signalReader, turnouts [
 
 func (s *Store) GetTurnout(ctx context.Context, id string) (x model.Turnout, err error) {
 	started := time.Now()
-	defer func() { s.observe("get_turnout", started, err) }()
+	defer func() { s.observe(ctx, "get_turnout", started, err) }()
 	return readCommandTurnout(ctx, s.DB, id)
 }
 
@@ -359,7 +359,7 @@ type TurnoutRuntimeState struct {
 
 func (s *Store) GetTurnoutRuntimeState(ctx context.Context, id string) (state TurnoutRuntimeState, err error) {
 	started := time.Now()
-	defer func() { s.observe("get_turnout_state", started, err) }()
+	defer func() { s.observe(ctx, "get_turnout_state", started, err) }()
 	var pending int
 	err = s.DB.QueryRowContext(ctx, `SELECT id,desired_position,reported_position,pending,reported_status,quality,command_status FROM turnouts WHERE id=?`, id).
 		Scan(&state.ID, &state.DesiredPosition, &state.ReportedPosition, &pending, &state.ReportedStatus, &state.Quality, &state.CommandStatus)
@@ -506,7 +506,7 @@ func (s *Store) SetTurnoutDesiredPosition(ctx context.Context, id, position stri
 	unlockRouting := s.lockSignalRoutingMutation()
 	defer unlockRouting()
 	started := time.Now()
-	defer func() { s.observe("update_turnout", started, err) }()
+	defer func() { s.observe(ctx, "update_turnout", started, err) }()
 	legacy := position
 	if legacy != "straight" && legacy != "diverging" {
 		legacy = "unknown"
@@ -549,7 +549,7 @@ func (s *Store) SetTurnoutObservation(ctx context.Context, id, position string, 
 	unlockRouting := s.lockSignalRoutingMutation()
 	defer unlockRouting()
 	started := time.Now()
-	defer func() { s.observe("update_turnout", started, err) }()
+	defer func() { s.observe(ctx, "update_turnout", started, err) }()
 	legacy := position
 	if legacy != "straight" && legacy != "diverging" {
 		legacy = "unknown"
@@ -674,7 +674,7 @@ func (s *Store) SeedDemo(ctx context.Context) error {
 
 func (s *Store) BlockForFeedback(ctx context.Context, provider string, address int) (blockID string, err error) {
 	started := time.Now()
-	defer func() { s.observe("map_feedback", started, err) }()
+	defer func() { s.observe(ctx, "map_feedback", started, err) }()
 	err = s.DB.QueryRowContext(ctx, `SELECT block_id FROM occupancy_sensor_mappings WHERE (provider_id=? OR provider_id='*') AND sensor_id=? ORDER BY provider_id DESC LIMIT 1`, provider, strconv.Itoa(address)).Scan(&blockID)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound

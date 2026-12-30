@@ -33,6 +33,7 @@ func (s *SignalService) updateSignalMetricsLocked() {
 }
 
 func (s *SignalService) dispatch(ctx context.Context, id string, r *signalRuntime, generation uint64, target model.SignalAspectID, restrictive bool) error {
+	ctx, finishLog := observability.BeginOperation(ctx, s.logger, "signals", "dispatch")
 	started := time.Now()
 	kind := "normal"
 	s.mu.RLock()
@@ -56,5 +57,6 @@ func (s *SignalService) dispatch(ctx context.Context, id string, r *signalRuntim
 		result = "failed"
 	}
 	metrics.ObserveSignalCommand(kind, result, time.Since(started))
+	finishLog(result)
 	return err
 }

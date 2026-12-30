@@ -94,7 +94,7 @@ func (c *ControlService) stopMomentaryLocked(ctx context.Context, matches func(m
 		c.momentaryMu.Unlock()
 		err := station.CheckCommandAllowed(c.station)
 		if err == nil {
-			err = c.observeStationCommand("function", func() error { return c.station.SetLocoFunction(ctx, held.Address, key.Number, false) })
+			err = c.observeStationCommand(ctx, "function", func() error { return c.station.SetLocoFunction(ctx, held.Address, key.Number, false) })
 		}
 		if err == nil {
 			if recordErr := c.store.CompleteFunctionOff(ctx, held.LeaseID, key.Number); recordErr != nil {

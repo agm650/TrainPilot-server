@@ -72,7 +72,7 @@ func (s *Store) SessionByAccessHash(ctx context.Context, hash string) (model.Ses
 
 func (s *Store) SessionByID(ctx context.Context, id string) (session model.Session, err error) {
 	started := time.Now()
-	defer func() { s.observe("get_session", started, err) }()
+	defer func() { s.observe(ctx, "get_session", started, err) }()
 	row := s.DB.QueryRowContext(ctx, `SELECT id,user_id,client_id,client_name,platform,access_token_hash,refresh_token_hash,access_expires_at,refresh_expires_at,created_at,last_seen_at,revoked_at FROM sessions WHERE id=?`, id)
 	session, err = scanSession(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -113,7 +113,7 @@ func (s *Store) RotateSessionTokens(ctx context.Context, expected model.Session,
 
 func (s *Store) TouchSession(ctx context.Context, id string, now time.Time) (err error) {
 	started := time.Now()
-	defer func() { s.observe("touch_session", started, err) }()
+	defer func() { s.observe(ctx, "touch_session", started, err) }()
 	_, err = s.DB.ExecContext(ctx, `UPDATE sessions SET last_seen_at=? WHERE id=? AND revoked_at IS NULL AND last_seen_at COLLATE trainpilot_instant<=?`,
 		timeText(now), id, timeText(now.Add(-SessionTouchInterval)))
 	return err

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/station"
 )
 
@@ -94,8 +95,9 @@ func (r *RailwayService) runDeclaredTurnouts(ctx context.Context) {
 				if completed[binding.ObjectID] {
 					continue
 				}
+				operationCtx, finishLog := observability.BeginOperation(ctx, r.logger, "station", "declared_turnout_prepare")
 				started := time.Now()
-				err := r.store.WithCurrentDCCEXTurnoutBinding(ctx, binding, func(lease context.Context) error {
+				err := r.store.WithCurrentDCCEXTurnoutBinding(operationCtx, binding, func(lease context.Context) error {
 					changed, err := manager.PrepareTurnoutBinding(lease, binding)
 					if err != nil {
 						return err
@@ -106,6 +108,7 @@ func (r *RailwayService) runDeclaredTurnouts(ctx context.Context) {
 					return nil
 				})
 				r.metrics.ObserveStationCommand("declared_turnout_prepare", err, time.Since(started))
+				finishLog(metricResult(err))
 				r.recordDeclaredBindingResult(binding, err)
 				if err == nil {
 					completed[binding.ObjectID] = true

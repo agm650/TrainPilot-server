@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"github.com/agm650/TrainPilot-server/internal/observability"
+	"log/slog"
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/auth"
@@ -22,6 +24,7 @@ type TokenPair struct {
 	User             model.User `json:"user"`
 }
 type AuthService struct {
+	logger                *slog.Logger
 	store                 *store.Store
 	users                 *UserService
 	clock                 clock.Clock
@@ -31,7 +34,10 @@ type AuthService struct {
 func NewAuthService(s *store.Store, u *UserService, c clock.Clock, access, refresh time.Duration) *AuthService {
 	return &AuthService{store: s, users: u, clock: c, accessTTL: access, refreshTTL: refresh}
 }
-func (a *AuthService) Login(ctx context.Context, username, password, clientID, clientName, platform string) (TokenPair, error) {
+func (a *AuthService) SetLogger(logger *slog.Logger) { a.logger = logger }
+func (a *AuthService) Login(ctx context.Context, username, password, clientID, clientName, platform string) (pair TokenPair, err error) {
+	ctx, finishLog := observability.BeginOperation(ctx, a.logger, "auth", "login")
+	defer func() { finishLog(authLogResult(err)) }()
 	user, err := a.users.verifyCredentials(ctx, username, password)
 	if err != nil {
 		return TokenPair{}, err
@@ -56,7 +62,13 @@ func (a *AuthService) newSession(ctx context.Context, verified store.UserAuth, c
 	_ = a.store.UpdateLastLogin(ctx, user.ID, now)
 	return TokenPair{AccessToken: at, RefreshToken: rt, AccessExpiresAt: sess.AccessExpiry, RefreshExpiresAt: sess.RefreshExpiry, SessionID: sess.ID, User: user}, nil
 }
-func (a *AuthService) Authenticate(ctx context.Context, token string) (model.User, model.Session, error) {
+func (a *AuthService) Authenticate(ctx context.Context, token string) (user model.User, session model.Session, err error) {
+	started := time.Now()
+	defer func() {
+		if err != nil {
+			observability.LogOperation(ctx, a.logger, "auth", "authenticate", "result", authLogResult(err), time.Since(started))
+		}
+	}()
 	if token == "" {
 		return model.User{}, model.Session{}, ErrInvalidAccessToken
 	}
@@ -86,7 +98,9 @@ func (a *AuthService) Authenticate(ctx context.Context, token string) (model.Use
 	}
 	return found.User, sess, nil
 }
-func (a *AuthService) Refresh(ctx context.Context, token string) (TokenPair, error) {
+func (a *AuthService) Refresh(ctx context.Context, token string) (pair TokenPair, err error) {
+	ctx, finishLog := observability.BeginOperation(ctx, a.logger, "auth", "refresh")
+	defer func() { finishLog(authLogResult(err)) }()
 	sess, err := a.store.SessionByRefreshHash(ctx, auth.HashToken(token))
 	if err != nil {
 		return TokenPair{}, ErrInvalidRefreshToken
@@ -123,6 +137,25 @@ func (a *AuthService) Refresh(ctx context.Context, token string) (TokenPair, err
 	}
 	return TokenPair{AccessToken: at, RefreshToken: rt, AccessExpiresAt: accessExp, RefreshExpiresAt: refreshExp, SessionID: sess.ID, User: found.User}, nil
 }
-func (a *AuthService) Logout(ctx context.Context, sessionID string) error {
+func (a *AuthService) Logout(ctx context.Context, sessionID string) (err error) {
+	ctx, finishLog := observability.BeginOperation(ctx, a.logger, "auth", "logout")
+	defer func() { finishLog(authLogResult(err)) }()
 	return a.store.RevokeSession(ctx, sessionID, a.clock.Now())
+}
+
+func authLogResult(err error) string {
+	switch {
+	case errors.Is(err, ErrInvalidAccessToken):
+		return "invalid_access_token"
+	case errors.Is(err, ErrAccessTokenExpired):
+		return "access_token_expired"
+	case errors.Is(err, ErrInvalidRefreshToken):
+		return "invalid_refresh_token"
+	case errors.Is(err, ErrRefreshTokenExpired):
+		return "refresh_token_expired"
+	case errors.Is(err, ErrStorageUnavailable):
+		return "storage_unavailable"
+	default:
+		return metricResult(err)
+	}
 }

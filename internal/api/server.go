@@ -1,6 +1,7 @@
 package api
 
 import (
+	"log/slog"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -21,6 +22,7 @@ const (
 )
 
 type Server struct {
+	logger            *slog.Logger
 	configurationMu   sync.Mutex
 	mux               *http.ServeMux
 	auth              *service.AuthService
@@ -38,6 +40,8 @@ type Server struct {
 	metrics           *observability.Metrics
 	signals           atomic.Pointer[service.SignalService]
 }
+
+func (s *Server) SetLogger(logger *slog.Logger) { s.logger = logger }
 
 func (s *Server) SetSignalService(signals *service.SignalService) {
 	s.signals.Store(signals)
@@ -69,9 +73,9 @@ func New(auth *service.AuthService, control *service.ControlService, railway *se
 func (s *Server) Handler() http.Handler {
 	handler := securityHeaders(s.mux)
 	if s.metrics != nil {
-		return s.metrics.HTTPMiddleware(handler)
+		handler = s.metrics.HTTPMiddleware(handler)
 	}
-	return handler
+	return observability.LogHTTP(s.logger, handler)
 }
 func (s *Server) register(testAPI bool) {
 	s.mux.HandleFunc("GET /healthz", s.health)

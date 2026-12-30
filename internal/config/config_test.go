@@ -379,3 +379,30 @@ func TestSignallingResyncInterval(t *testing.T) {
 		}
 	}
 }
+
+func TestDiagnosticLoggingConfiguration(t *testing.T) {
+	defaults := Default()
+	if defaults.Logging.Format != "text" || defaults.Logging.Level != "info" {
+		t.Fatal("unexpected logging defaults")
+	}
+	for _, tc := range []struct {
+		body  string
+		valid bool
+	}{
+		{`{"logging":{"format":"json","level":"debug"}}`, true},
+		{`{"logging":{"format":"xml"}}`, false},
+		{`{"logging":{"level":"verbose"}}`, false},
+	} {
+		path := filepath.Join(t.TempDir(), "config.json")
+		if err := os.WriteFile(path, []byte(tc.body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Load(path)
+		if (err == nil) != tc.valid {
+			t.Fatalf("logging config validity=%t, err=%v", tc.valid, err)
+		}
+		if tc.valid && (cfg.Logging.Format != "json" || cfg.Logging.Level != "debug") {
+			t.Fatal("logging config ignored")
+		}
+	}
+}

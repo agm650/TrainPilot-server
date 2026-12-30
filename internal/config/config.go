@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"strings"
@@ -14,7 +15,9 @@ import (
 
 type Config struct {
 	Logging struct {
-		File string `json:"file"`
+		File   string `json:"file"`
+		Format string `json:"format,omitempty"`
+		Level  string `json:"level,omitempty"`
 	} `json:"logging"`
 	HTTP struct {
 		Listen  string `json:"listen"`
@@ -82,6 +85,8 @@ type Config struct {
 
 func Default() Config {
 	var c Config
+	c.Logging.Format = "text"
+	c.Logging.Level = "info"
 	c.HTTP.Listen = "127.0.0.1:8080"
 	c.Diagnostics.Listen = "127.0.0.1:6060"
 	c.Diagnostics.Metrics = true
@@ -116,6 +121,16 @@ func Load(path string) (Config, error) {
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
 		return c, err
+	}
+	if c.Logging.Format != "text" && c.Logging.Format != "json" {
+		return c, errors.New("logging.format must be text or json")
+	}
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(c.Logging.Level)); err != nil {
+		return c, errors.New("logging.level must be debug, info, warn or error")
+	}
+	if level != slog.LevelDebug && level != slog.LevelInfo && level != slog.LevelWarn && level != slog.LevelError {
+		return c, errors.New("logging.level must be debug, info, warn or error")
 	}
 	if !c.Station.DCCEXTurnoutMode.Valid() {
 		return c, errors.New("station.dccexTurnoutMode must be raw or declared")

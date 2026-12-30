@@ -25,6 +25,7 @@ var (
 )
 
 type ControlService struct {
+	logger                       *slog.Logger
 	sweepMu                      sync.Mutex
 	storageFault                 atomic.Uint64 // Nonzero while the live lease inventory is uncertain.
 	faultMu                      sync.Mutex
@@ -73,6 +74,7 @@ func (c *ControlService) SetSignalService(signals *SignalService) {
 func NewControlService(s *store.Store, st station.CommandStation, b *events.Bus, c clock.Clock, leaseTTL, stopGrace, monitor time.Duration) *ControlService {
 	return &ControlService{store: s, station: st, events: b, clock: c, leaseTTL: leaseTTL, stopGrace: stopGrace, monitor: monitor, stop: make(chan struct{}), commands: newPriorityCommandGate(), lastDirection: make(map[string]station.Direction), momentary: make(map[momentaryKey]heldMomentaryFunction), clientConnections: make(map[string]int), clientGenerations: make(map[string]uint64)}
 }
+func (c *ControlService) SetLogger(logger *slog.Logger)             { c.logger = logger }
 func (c *ControlService) SetMetrics(metrics *observability.Metrics) { c.metrics = metrics }
 
 // SetSafetyDispatchBudget configures the measured server-side target before
@@ -367,7 +369,13 @@ func (c *ControlService) rememberEmergencyStop(active bool) {
 	c.lastStationStatus.EmergencyStop = active
 }
 
-func (c *ControlService) SetTrackPower(ctx context.Context, user model.User, enabled bool) error {
+func (c *ControlService) SetTrackPower(ctx context.Context, user model.User, enabled bool) (err error) {
+	operation := "track_power_off"
+	if enabled {
+		operation = "track_power_on"
+	}
+	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", operation)
+	defer func() { finishLog(metricResult(err)) }()
 	started := time.Now()
 	if !Allowed(user.Role, PermissionDrive) {
 		return ErrPermissionDenied
@@ -395,7 +403,7 @@ func (c *ControlService) SetTrackPower(ctx context.Context, user model.User, ena
 	if err := station.CheckCommandAllowed(c.station); err != nil {
 		return err
 	}
-	if err := c.observeStationCommand("track_power", func() error {
+	if err := c.observeStationCommand(ctx, "track_power", func() error {
 		if !enabled {
 			c.observeSafetyDispatch("track_power_off", started)
 		}
@@ -493,7 +501,9 @@ func (c *ControlService) StationStatus(ctx context.Context) (station.Status, err
 	return status, nil
 }
 
-func (c *ControlService) EmergencyStop(ctx context.Context, user model.User) error {
+func (c *ControlService) EmergencyStop(ctx context.Context, user model.User) (err error) {
+	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", "emergency_stop")
+	defer func() { finishLog(metricResult(err)) }()
 	if !Allowed(user.Role, PermissionDrive) {
 		return ErrPermissionDenied
 	}
@@ -513,7 +523,7 @@ func (c *ControlService) dispatchEmergencyStop(ctx context.Context, userID strin
 	if err := station.CheckCommandAllowed(c.station); err != nil {
 		return err
 	}
-	if err := c.observeStationCommand("emergency_stop", func() error {
+	if err := c.observeStationCommand(ctx, "emergency_stop", func() error {
 		c.observeSafetyDispatch("emergency_stop", started)
 		return c.station.EmergencyStop(ctx)
 	}); err != nil {
@@ -531,6 +541,8 @@ func (c *ControlService) dispatchEmergencyStop(ctx context.Context, userID strin
 	return nil
 }
 func (c *ControlService) Acquire(ctx context.Context, user model.User, sess model.Session, locoID string) (lease model.ControlLease, err error) {
+	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", "acquire_lease")
+	defer func() { finishLog(metricResult(err)) }()
 	defer func() {
 		c.metrics.ObserveLeaseOperation("acquire", metricResult(err))
 		if err == nil {
@@ -558,6 +570,8 @@ func (c *ControlService) Acquire(ctx context.Context, user model.User, sess mode
 	return lease, nil
 }
 func (c *ControlService) Heartbeat(ctx context.Context, id string, sess model.Session) (lease model.ControlLease, err error) {
+	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", "heartbeat")
+	defer func() { finishLog(metricResult(err)) }()
 	defer func() { c.metrics.ObserveLeaseOperation("heartbeat", metricResult(err)) }()
 	if c.storageFault.Load() != 0 {
 		return model.ControlLease{}, ErrStorageUnavailable
@@ -611,6 +625,8 @@ func (c *ControlService) LocomotiveControlStates(ctx context.Context, sess model
 }
 
 func (c *ControlService) TakeoverLease(ctx context.Context, user model.User, currentSession model.Session, leaseID string) (lease model.ControlLease, err error) {
+	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", "takeover_lease")
+	defer func() { finishLog(metricResult(err)) }()
 	defer func() { c.metrics.ObserveLeaseOperation("takeover", metricResult(err)) }()
 	if !Allowed(user.Role, PermissionDrive) {
 		return model.ControlLease{}, ErrPermissionDenied
@@ -672,7 +688,7 @@ func (c *ControlService) TakeoverLease(ctx context.Context, user model.User, cur
 		return model.ControlLease{}, err
 	}
 	direction := c.stopDirection(lease.LocomotiveID)
-	if err := c.observeStationCommand("throttle", func() error { return c.station.SetLocoSpeed(ctx, loco.DCCAddress, 0, direction) }); err != nil {
+	if err := c.observeStationCommand(ctx, "throttle", func() error { return c.station.SetLocoSpeed(ctx, loco.DCCAddress, 0, direction) }); err != nil {
 		return model.ControlLease{}, err
 	}
 	c.rememberLocoDirection(lease.LocomotiveID, direction)
@@ -701,6 +717,8 @@ func (c *ControlService) TakeoverLease(ctx context.Context, user model.User, cur
 }
 
 func (c *ControlService) Release(ctx context.Context, id string, sess model.Session) (err error) {
+	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", "release_lease")
+	defer func() { finishLog(metricResult(err)) }()
 	defer func() { c.metrics.ObserveLeaseOperation("release", metricResult(err)) }()
 	lease, err := c.store.GetLease(ctx, id)
 	if err != nil {
@@ -719,6 +737,12 @@ func (c *ControlService) Release(ctx context.Context, id string, sess model.Sess
 	return err
 }
 func (c *ControlService) Throttle(ctx context.Context, user model.User, sess model.Session, locoID, leaseID string, speed int, direction station.Direction) (err error) {
+	operation := "throttle"
+	if speed == 0 {
+		operation = "locomotive_stop"
+	}
+	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", operation)
+	defer func() { finishLog(metricResult(err)) }()
 	defer func() { c.metrics.ObserveControlCommand("throttle", metricResult(err)) }()
 	if speed < 0 || speed > 100 {
 		return invalid("speed must be between 0 and 100")
@@ -759,7 +783,7 @@ func (c *ControlService) Throttle(ctx context.Context, user model.User, sess mod
 	if err := c.admitLeaseCommand(ctx, leaseID, locoID, sess.ID, safety); err != nil {
 		return err
 	}
-	if err := c.observeStationCommand("throttle", func() error {
+	if err := c.observeStationCommand(ctx, "throttle", func() error {
 		return c.station.SetLocoSpeed(ctx, loco.DCCAddress, float64(speed)/100, direction)
 	}); err != nil {
 		return err
@@ -772,12 +796,18 @@ func (c *ControlService) Throttle(ctx context.Context, user model.User, sess mod
 		if renewalErr != nil {
 			// The response and speed event describe the transmitted STOP.
 			// Renewal failure leaves the existing deadline and sweep obligation.
-			slog.Warn("STOP transmitted but lease renewal failed", "result", metricResult(renewalErr))
+			observability.LogOperation(ctx, c.logger, "control", "stop_lease_renewal", "result", metricResult(renewalErr), 0)
 		}
 	}
 	return nil
 }
 func (c *ControlService) Function(ctx context.Context, sess model.Session, locoID, leaseID string, fn int, on bool) (err error) {
+	operation := "function_off"
+	if on {
+		operation = "function_on"
+	}
+	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", operation)
+	defer func() { finishLog(metricResult(err)) }()
 	defer func() { c.metrics.ObserveControlCommand("function", metricResult(err)) }()
 	caps := c.station.Capabilities()
 	if caps.Functions <= 0 {
@@ -859,7 +889,7 @@ func (c *ControlService) Function(ctx context.Context, sess model.Session, locoI
 		c.momentary[key] = heldMomentaryFunction{LeaseID: leaseID, SessionID: sess.ID, Address: loco.DCCAddress, PendingOff: true}
 		c.momentaryMu.Unlock()
 	}
-	if err := c.observeStationCommand("function", func() error { return c.station.SetLocoFunction(ctx, loco.DCCAddress, fn, on) }); err != nil {
+	if err := c.observeStationCommand(ctx, "function", func() error { return c.station.SetLocoFunction(ctx, loco.DCCAddress, fn, on) }); err != nil {
 		return err
 	}
 	if safety {
@@ -896,7 +926,7 @@ func (c *ControlService) storageStop(ctx context.Context, cause error) error {
 	now := c.clock.Now()
 	if c.storageFault.Add(1) == 1 {
 		c.faultSince = now
-		slog.Warn("control lease inventory unavailable; driving inhibited")
+		observability.LogOperation(ctx, c.logger, "control", "lease_inventory", "result", "storage_unavailable", 0)
 	}
 	if !errors.Is(cause, context.DeadlineExceeded) || now.Sub(c.faultSince) >= storageTimeoutBudget {
 		c.faultStopRequired = true
@@ -912,18 +942,27 @@ func (c *ControlService) storageStop(ctx context.Context, cause error) error {
 	return err
 }
 
-func (c *ControlService) clearStorageFaultLocked(generation uint64) bool {
+func (c *ControlService) clearStorageFaultLocked(ctx context.Context, generation uint64) bool {
 	if !c.storageFault.CompareAndSwap(generation, 0) {
 		return false
 	}
 	c.faultStopSent = false
 	c.faultStopRequired = false
 	c.faultSince = time.Time{}
-	slog.Info("control lease inventory reconciled")
+	observability.LogOperation(ctx, c.logger, "control", "lease_inventory", "result", "reconciled", 0)
 	return true
 }
 
 func (c *ControlService) Sweep(ctx context.Context) (result error) {
+	started := time.Now()
+	if c.logger != nil {
+		ctx = observability.EnsureOperation(ctx)
+	}
+	defer func() {
+		if result != nil {
+			observability.LogOperation(ctx, c.logger, "control", "sweep", "result", metricResult(result), time.Since(started))
+		}
+	}()
 	c.sweepMu.Lock()
 	defer c.sweepMu.Unlock()
 	defer func() { c.metrics.ObserveLeaseOperation("sweep", metricResult(result)) }()
@@ -972,7 +1011,7 @@ func (c *ControlService) Sweep(ctx context.Context) (result error) {
 		c.faultMu.Unlock()
 		return errors.Join(result, ErrStorageUnavailable)
 	}
-	if generation != 0 && !c.faultStopRequired && c.clearStorageFaultLocked(generation) {
+	if generation != 0 && !c.faultStopRequired && c.clearStorageFaultLocked(ctx, generation) {
 		generation = 0
 	}
 	c.faultMu.Unlock()
@@ -1025,7 +1064,7 @@ func (c *ControlService) Sweep(ctx context.Context) (result error) {
 	}
 	if generation != 0 && result == nil {
 		c.faultMu.Lock()
-		c.clearStorageFaultLocked(generation)
+		c.clearStorageFaultLocked(ctx, generation)
 		c.faultMu.Unlock()
 	}
 	return result
@@ -1062,7 +1101,7 @@ func (c *ControlService) sendLeaseStop(ctx context.Context, l model.ControlLease
 		return fmt.Errorf("stop command failed: %w", err)
 	}
 	direction := c.stopDirection(l.LocomotiveID)
-	if err := c.observeStationCommand("throttle", func() error { return c.station.SetLocoSpeed(ctx, loco.DCCAddress, 0, direction) }); err != nil {
+	if err := c.observeStationCommand(ctx, "throttle", func() error { return c.station.SetLocoSpeed(ctx, loco.DCCAddress, 0, direction) }); err != nil {
 		return fmt.Errorf("stop command failed: %w", err)
 	}
 	c.rememberLocoDirection(l.LocomotiveID, direction)
@@ -1085,9 +1124,11 @@ func (c *ControlService) sendLeaseStop(ctx context.Context, l model.ControlLease
 	return nil
 }
 
-func (c *ControlService) observeStationCommand(operation string, command func() error) error {
+func (c *ControlService) observeStationCommand(ctx context.Context, operation string, command func() error) error {
+	_, finish := observability.BeginOperation(ctx, c.logger, "station", operation)
 	started := time.Now()
 	err := command()
 	c.metrics.ObserveStationCommand(operation, err, time.Since(started))
+	finish(metricResult(err))
 	return err
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"log/slog"
 	"net/http"
@@ -95,35 +96,57 @@ func serve(args []string) (result error) {
 		return err
 	}
 	var fileLog *logfile.Writer
+	var sink io.Writer = os.Stderr
 	if cfg.Logging.File != "" {
 		fileLog, err = logfile.Open(cfg.Logging.File)
 		if err != nil {
-			return err
+			return fmt.Errorf("open diagnostic log: %w", err)
 		}
-		previous := log.Writer()
-		log.SetOutput(fileLog)
-		defer func() {
-			if result != nil {
-				log.Printf("server failed: %v", result)
-			}
-			log.SetOutput(previous)
-			_ = fileLog.Close()
-		}()
+		sink = fileLog
 	}
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(cfg.Logging.Level)); err != nil {
+		if fileLog != nil {
+			_ = fileLog.Close()
+		}
+		return err
+	}
+	diagnosticLog := observability.NewDiagnosticLog(sink, cfg.Logging.Format, level)
+	logger := diagnosticLog.Logger
+	stage := "database_lock"
+	defer func() {
+		if result != nil {
+			logger.Error("server failed", "component", "server", "operation", stage, "phase", "result", "result", "error", "reason", "startup_or_shutdown_failed")
+			result = fmt.Errorf("server failed during %s", stage)
+		}
+		drain, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		drained := diagnosticLog.Close(drain) == nil
+		dropped, failed := diagnosticLog.Stats()
+		if dropped != 0 || failed != 0 || !drained {
+			fmt.Fprintf(os.Stderr, "diagnostic logs: dropped=%d write_errors=%d drained=%t\n", dropped, failed, drained)
+		}
+		if fileLog != nil && drained {
+			_ = fileLog.Close()
+		}
+	}()
 	releaseDatabase, err := instance.Lock(cfg.Database.Path)
 	if err != nil {
 		return err
 	}
 	defer releaseDatabase()
+	stage = "database_open"
 	db, err := store.OpenWithJournalMode(cfg.Database.Path, cfg.Database.JournalMode)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
+	db.SetLogger(logger)
 	var metrics *observability.Metrics
 	if cfg.Diagnostics.Enabled && cfg.Diagnostics.Metrics {
 		metrics = observability.New(cfg.Database.Path)
 		db.SetMetrics(metrics)
+		metrics.RegisterDiagnosticLog(diagnosticLog, "server")
 	}
 	if cfg.SeedDemo {
 		if err := db.SeedDemo(context.Background()); err != nil {
@@ -135,6 +158,8 @@ func serve(args []string) (result error) {
 	bus.SetMetrics(metrics)
 	userSvc := service.NewUserService(db, clk)
 	authSvc := service.NewAuthService(db, userSvc, clk, cfg.Security.AccessTokenTTL, cfg.Security.RefreshTokenTTL)
+	stage = "station_connect"
+	authSvc.SetLogger(logger)
 	st, sim, err := buildStation(cfg)
 	if err != nil {
 		return err
@@ -149,17 +174,31 @@ func serve(args []string) (result error) {
 			return err
 		}
 	}
+	railway.SetLogger(logger)
 	if cfg.Diagnostics.LogFeedback {
-		output := slog.NewTextHandler(os.Stdout, nil)
-		if fileLog != nil {
-			output = slog.NewTextHandler(fileLog, nil)
+		feedbackLogger := logger
+		if fileLog == nil {
+			feedbackLog := observability.NewDiagnosticLog(os.Stdout, cfg.Logging.Format, level)
+			feedbackLogger = feedbackLog.Logger
+			metrics.RegisterDiagnosticLog(feedbackLog, "feedback")
+			defer func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				defer cancel()
+				drained := feedbackLog.Close(ctx) == nil
+				dropped, failed := feedbackLog.Stats()
+				if dropped != 0 || failed != 0 || !drained {
+					fmt.Fprintf(os.Stderr, "feedback logs: dropped=%d write_errors=%d drained=%t\n", dropped, failed, drained)
+				}
+			}()
 		}
-		railway.SetFeedbackLogger(slog.New(output))
+		railway.SetFeedbackLogger(feedbackLogger)
 	}
 	control := service.NewControlService(db, st, bus, clk, cfg.Control.LeaseTTL, cfg.Control.StopGrace, cfg.Control.MonitorPeriod)
+	control.SetLogger(logger)
 	control.SetSafetyDispatchBudget(cfg.Signalling.SafetyDispatchBudget)
 	control.SetOccupancyProvider(railway.OccupancyService(), feedbackProviderID(st.Capabilities().Driver))
 	signals := service.NewSignalService(db, st, bus, railway.OccupancyService())
+	signals.SetLogger(logger)
 	signals.SetMetrics(metrics)
 	if err := signals.SetRefreshInterval(cfg.Signalling.RefreshInterval); err != nil {
 		return err
@@ -173,6 +212,7 @@ func serve(args []string) (result error) {
 	control.SetSignalService(signals)
 	railway.SetSignalService(signals)
 	routes := service.NewRouteService(db, railway, bus)
+	routes.SetLogger(logger)
 	railway.SetMetrics(metrics)
 	control.SetMetrics(metrics)
 	routes.SetMetrics(metrics)
@@ -188,6 +228,7 @@ func serve(args []string) (result error) {
 	}
 	defer signals.Close()
 	api := httpapi.New(authSvc, control, railway, routes, transferSvc, db, bus, st, sim, cfg.TestAPI, metrics)
+	api.SetLogger(logger)
 	api.SetSignalService(signals)
 	httpServer := &http.Server{Addr: cfg.HTTP.Listen, Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second}
 	var diagnosticsServer *http.Server
@@ -198,14 +239,17 @@ func serve(args []string) (result error) {
 			ReadHeaderTimeout: 5 * time.Second,
 		}
 	}
+	stage = "admin_start"
 	adminServer := adminapi.NewServer(cfg.Admin.Socket, os.FileMode(cfg.Admin.Mode), userSvc)
+	adminServer.SetLogger(logger.With("interface", "admin"))
 	if err := adminServer.Start(); err != nil {
 		return err
 	}
 	defer adminServer.Close(context.Background())
+	stage = "serve_http"
 	errCh := make(chan error, 2)
 	go func() {
-		log.Printf("public API listening on %s", cfg.HTTP.Listen)
+		logger.Info("public API listening", "component", "api", "operation", "listen", "phase", "requested", "result", "pending")
 		if (cfg.HTTP.TLSCert == "") != (cfg.HTTP.TLSKey == "") {
 			errCh <- errors.New("http.tlsCert and http.tlsKey must be configured together")
 			return
@@ -218,7 +262,7 @@ func serve(args []string) (result error) {
 	}()
 	if diagnosticsServer != nil {
 		go func() {
-			log.Printf("diagnostics listening on %s", cfg.Diagnostics.Listen)
+			logger.Info("diagnostics listening", "component", "diagnostics", "operation", "listen", "phase", "requested", "result", "pending")
 			errCh <- diagnosticsServer.ListenAndServe()
 		}()
 	}
@@ -233,14 +277,14 @@ shutdown:
 			if received == syscall.SIGHUP {
 				if fileLog != nil {
 					if err := fileLog.Reopen(); err != nil {
-						log.Printf("reopen logs: %v", err)
+						logger.Error("reopen logs failed", "component", "logging", "operation", "reopen", "phase", "result", "result", "error")
 					} else {
-						log.Print("log file reopened")
+						logger.Info("log file reopened", "component", "logging", "operation", "reopen", "phase", "result", "result", "success")
 					}
 				}
 				continue
 			}
-			log.Printf("received %s", received)
+			logger.Info("shutdown requested", "component", "server", "operation", "shutdown", "phase", "requested", "result", "pending", "signal", received.String())
 			break shutdown
 		case err := <-errCh:
 			if !errors.Is(err, http.ErrServerClosed) {

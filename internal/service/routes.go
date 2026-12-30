@@ -14,6 +14,7 @@ import (
 )
 
 type RouteService struct {
+	logger  *slog.Logger
 	store   *store.Store
 	railway *RailwayService
 	events  *events.Bus
@@ -24,6 +25,7 @@ var ErrRouteOccupied = store.ErrRouteOccupied
 var ErrRouteOccupancyUnknown = store.ErrRouteOccupancyUnknown
 var ErrRouteConflict = store.ErrRouteConflict
 
+func (r *RouteService) SetLogger(logger *slog.Logger)             { r.logger = logger }
 func (r *RouteService) SetMetrics(metrics *observability.Metrics) { r.metrics = metrics }
 
 func NewRouteService(s *store.Store, r *RailwayService, b *events.Bus) *RouteService {
@@ -33,6 +35,8 @@ func (r *RouteService) List(ctx context.Context) ([]model.Route, error) {
 	return r.store.ListRoutes(ctx)
 }
 func (r *RouteService) Reserve(ctx context.Context, user model.User, sess model.Session, id string) (err error) {
+	ctx, finishLog := observability.BeginOperation(ctx, r.logger, "routes", "reserve")
+	defer func() { finishLog(routeMetricResult(err)) }()
 	result := ""
 	defer func() {
 		if result == "" {
@@ -58,12 +62,12 @@ func (r *RouteService) Reserve(ctx context.Context, user model.User, sess model.
 	return r.store.ReserveRouteWithAdmission(ctx, id, sess.ID, r.admission(ctx, id, "route.reserved", map[string]any{"routeId": id, "sessionId": sess.ID}))
 }
 func (r *RouteService) Activate(ctx context.Context, user model.User, sess model.Session, id string) (err error) {
+	ctx, finishLog := observability.BeginOperation(ctx, r.logger, "routes", "activate")
+	defer func() { finishLog(routeMetricResult(err)) }()
 	defer func() {
 		result := routeMetricResult(err)
 		r.metrics.ObserveRoute("activate", result)
-		if err != nil {
-			slog.Warn("route activation refused", "route_id", id, "reason", result)
-		}
+
 	}()
 	if !Allowed(user.Role, PermissionDispatch) {
 		return ErrPermissionDenied
@@ -136,6 +140,8 @@ func (r *RouteService) validateRouteOccupancy(ctx context.Context, routeID strin
 	return nil
 }
 func (r *RouteService) Release(ctx context.Context, sess model.Session, id string) (err error) {
+	ctx, finishLog := observability.BeginOperation(ctx, r.logger, "routes", "release")
+	defer func() { finishLog(routeMetricResult(err)) }()
 	defer func() { r.metrics.ObserveRoute("release", routeMetricResult(err)) }()
 	if err := r.store.ReleaseRoute(ctx, id, sess.ID); err != nil {
 		return err

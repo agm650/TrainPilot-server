@@ -17,6 +17,56 @@ Sans ce paramètre, le lancement direct conserve stdout/stderr. Les retours
 capteurs restent optionnels (`diagnostics.logFeedback` ou `--log-feedback`).
 Le fichier reçoit aussi ces retours lorsqu’ils sont activés.
 
+### Format et corrélation des diagnostics
+
+Depuis REF-032, les diagnostics utilisent un logger structuré injecté dans
+les services. Le format texte reste le format par défaut. Le format JSON
+produit un objet par ligne et conserve la rotation par SIGHUP.
+
+```json
+{
+  "logging": {
+    "file": "/var/log/dccd/dccd.log",
+    "format": "json",
+    "level": "info"
+  }
+}
+```
+
+- `format` accepte `text` et `json`.
+- `level` accepte `debug`, `info`, `warn` et `error` (par défaut `info`).
+  Le niveau s'applique également aux retours capteurs activés.
+- Sans fichier, les diagnostics généraux vont sur stderr et les retours
+  capteurs optionnels sur stdout.
+- Les champs de corrélation contiennent `time` en UTC, `level`, `component`,
+  `operation`, `phase`, `result`, `reason`, `duration_ms`, `version` et
+  `commit`. Le serveur génère `operation_id` à l'entrée HTTP et le conserve
+  jusqu'au résultat de la commande. Les observations asynchrones indiquent
+  leur qualité et, si disponibles, les générations du driver, sans inventer
+  une causalité avec une requête. Un résultat réussi du driver ne garantit
+  pas une confirmation physique.
+- Les corps, autorisations, identifiants fournis par en-tête, jetons, hashes,
+  mots de passe et chaînes de connexion sont exclus. Les erreurs brutes sont
+  remplacées par une raison de diagnostic sans contenu sensible.
+
+Chaque sortie dispose d'une file de 512 lignes, chacune limitée à 16 Kio.
+La production d'une ligne n'attend pas l'écriture du sink. Un sink lent
+entraîne des pertes mesurées, sans bloquer STOP/OFF. En cas de retour du sink,
+une ligne de synthèse indique les compteurs cumulés. La fermeture attend au
+plus deux secondes par sortie et signale les pertes ou l'échec du drainage.
+Les métriques `trainpilot_diagnostic_log_dropped_total` et
+`trainpilot_diagnostic_log_write_errors_total` ont un label `sink` borné
+(`server` ou `feedback`). Le journal d'audit persistant relève de REF-033.
+
+La référence simulateur est reproductible avec
+`go test -v ./internal/api -run TestEmergencyStopDiagnosticCorrelation`.
+Le test vérifie l'ID commun de l'API, du contrôle et du driver, sans secrets.
+La [capture du 30 décembre 2026](fixtures/observability/ref-032-simulator.jsonl)
+est issue du test local avec les changements REF-032 sur la base de `a1ea3db`.
+Le binaire de test indique `dev` et un commit inconnu.
+`TestSaturatedDiagnosticLogDoesNotDelayEmergencyStop` vérifie le STOP et la
+coupure de voie avec un sink bloqué.
+
 L’installateur Linux pose `/etc/logrotate.d/dccd` et le helper
 `/usr/local/libexec/dccd-reopen-logs`. Il préserve une politique existante.
 La politique fournie effectue une rotation quotidienne, ou au-delà de 100 Mo

@@ -17,6 +17,7 @@ import (
 )
 
 type RailwayService struct {
+	logger                *slog.Logger
 	declaredTurnoutErrors map[int]error
 	turnoutObservationMu  sync.Mutex
 	turnoutSignals        *SignalService
@@ -48,6 +49,7 @@ type RailwayService struct {
 }
 
 // SetFeedbackLogger configures optional feedback logging before StartFeedback.
+func (r *RailwayService) SetLogger(logger *slog.Logger) { r.logger = logger }
 func (r *RailwayService) SetFeedbackLogger(logger *slog.Logger) {
 	r.feedbackLogger = logger
 }
@@ -244,6 +246,8 @@ func (r *RailwayService) Turnouts(ctx context.Context) ([]model.Turnout, error) 
 	return items, err
 }
 func (r *RailwayService) SetTurnout(ctx context.Context, user model.User, id, position string) (err error) {
+	ctx, finishLog := observability.BeginOperation(ctx, r.logger, "railway", "set_turnout")
+	defer func() { finishLog(turnoutMetricResult(err)) }()
 	started := time.Now()
 	defer func() {
 		result := turnoutMetricResult(err)
@@ -336,7 +340,7 @@ func (r *RailwayService) SetTurnout(ctx context.Context, user model.User, id, po
 				Position: model.PhysicalAccessoryPosition(endpoint, required),
 			}
 			advancePhase("station")
-			if err := r.observeStationCommand("accessory", func() error {
+			if err := r.observeStationCommand(ctx, "accessory", func() error {
 				return r.withDeclaredTurnoutDefinition(ctx, t, func(writeCtx context.Context) error { return r.station.SetBasicAccessory(writeCtx, command) })
 			}); err != nil {
 				advancePhase("finalize")
@@ -437,6 +441,7 @@ func (r *RailwayService) StartFeedback(ctx context.Context) {
 
 func (r *RailwayService) emitFeedbackLog(event station.FeedbackEvent, result, blockID string, err error, occupiedAddresses []int) {
 	attrs := []any{
+		"component", "feedback", "operation", "station.feedback", "phase", "observation", "reason", result,
 		"source", event.Source,
 		"kind", event.Kind,
 		"address", event.Address,
@@ -465,10 +470,12 @@ func (r *RailwayService) nextFeedbackSequence(providerID, sensorID string) uint6
 	return r.feedbackSequences[key]
 }
 
-func (r *RailwayService) observeStationCommand(operation string, command func() error) error {
+func (r *RailwayService) observeStationCommand(ctx context.Context, operation string, command func() error) error {
+	_, finish := observability.BeginOperation(ctx, r.logger, "station", operation)
 	started := time.Now()
 	err := command()
 	r.metrics.ObserveStationCommand(operation, err, time.Since(started))
+	finish(metricResult(err))
 	return err
 }
 

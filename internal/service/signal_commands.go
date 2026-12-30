@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/store"
 )
@@ -64,6 +65,8 @@ func (s *SignalService) aspectAllowedLocked(r *signalRuntime, target model.Signa
 // CommandAspect validates the request before changing the desired state.
 // A stop request cancels a pending opening; ordinary commands never cancel stops.
 func (s *SignalService) CommandAspect(ctx context.Context, user model.User, id string, target model.SignalAspectID) (err error) {
+	ctx, finishLog := observability.BeginOperation(ctx, s.logger, "signals", "command_aspect")
+	defer func() { finishLog(metricResult(err)) }()
 	registered := false
 	defer func() {
 		err = errors.Join(err, s.auditSignal(ctx, user, "signal.aspect", id, string(target), "result", err))
@@ -164,7 +167,7 @@ func (s *SignalService) CommandAspect(ctx context.Context, user model.User, id s
 	r.state.ReportedAspect = nil
 	r.state.ReportQuality = nil
 	r.needsFallback = false
-	commandCtx, cancel := context.WithTimeout(s.ctx, signalCommandTimeout)
+	commandCtx, cancel := context.WithTimeout(observability.CorrelateOperation(s.ctx, ctx), signalCommandTimeout)
 	stop := context.AfterFunc(ctx, cancel)
 	r.cancel = cancel
 	s.wg.Add(1)

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 )
 
 type Store struct {
+	logger                      *slog.Logger
 	DB                          *sqlite.DB
 	metrics                     *observability.Metrics
 	routingMu                   sync.RWMutex
@@ -46,6 +48,7 @@ func OpenWithJournalMode(path, journalMode string) (*Store, error) {
 
 func (s *Store) Close() error { return s.DB.Close() }
 
+func (s *Store) SetLogger(logger *slog.Logger) { s.logger = logger }
 func (s *Store) SetMetrics(metrics *observability.Metrics) {
 	s.metrics = metrics
 	s.DB.SetTransactionObserver(metrics)
@@ -54,20 +57,24 @@ func (s *Store) SetMetrics(metrics *observability.Metrics) {
 	}
 }
 
-func (s *Store) observe(operation string, started time.Time, err error) {
+func (s *Store) observe(ctx context.Context, operation string, started time.Time, err error) {
+	result := observability.Result(err)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		result = "not_found"
+	case errors.Is(err, ErrConflict):
+		result = "conflict"
+	case errors.Is(err, context.Canceled):
+		result = "canceled"
+	case errors.Is(err, context.DeadlineExceeded):
+		result = "timeout"
+	}
+	duration := time.Since(started)
 	if s.metrics != nil {
-		result := observability.Result(err)
-		switch {
-		case errors.Is(err, ErrNotFound):
-			result = "not_found"
-		case errors.Is(err, ErrConflict):
-			result = "conflict"
-		case errors.Is(err, context.Canceled):
-			result = "canceled"
-		case errors.Is(err, context.DeadlineExceeded):
-			result = "timeout"
-		}
-		s.metrics.ObserveStoreOperationResult(operation, result, time.Since(started))
+		s.metrics.ObserveStoreOperationResult(operation, result, duration)
+	}
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		observability.LogOperation(ctx, s.logger, "store", operation, "result", result, duration)
 	}
 }
 

@@ -4,16 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/service"
 )
 
 type Server struct {
+	logger   *slog.Logger
 	socket   string
 	mode     os.FileMode
 	users    *service.UserService
@@ -24,6 +27,7 @@ type Server struct {
 func NewServer(socket string, mode os.FileMode, users *service.UserService) *Server {
 	return &Server{socket: socket, mode: mode, users: users}
 }
+func (s *Server) SetLogger(logger *slog.Logger) { s.logger = logger }
 func (s *Server) Start() error {
 	_ = os.Remove(s.socket)
 	ln, err := net.Listen("unix", s.socket)
@@ -41,7 +45,7 @@ func (s *Server) Start() error {
 	mux.HandleFunc("POST /admin/v1/users/{username}/disable", s.disableUser)
 	mux.HandleFunc("PUT /admin/v1/users/{username}/role", s.setRole)
 	mux.HandleFunc("PUT /admin/v1/users/{username}/password", s.setPassword)
-	s.server = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	s.server = &http.Server{Handler: observability.LogHTTP(s.logger, mux), ReadHeaderTimeout: 5 * time.Second}
 	s.listener = ln
 	go func() { _ = s.server.Serve(ln) }()
 	return nil

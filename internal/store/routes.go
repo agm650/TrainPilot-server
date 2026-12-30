@@ -16,7 +16,7 @@ import (
 
 func (s *Store) ListRoutes(ctx context.Context) (out []model.Route, err error) {
 	started := time.Now()
-	defer func() { s.observe("list_routes", started, err) }()
+	defer func() { s.observe(ctx, "list_routes", started, err) }()
 	rows, err := s.DB.QueryContext(ctx, `SELECT id,name,state,reserved_by_session FROM routes ORDER BY name,id`)
 	if err != nil {
 		return nil, err
@@ -109,7 +109,7 @@ func (s *Store) ReserveRouteWithAdmission(ctx context.Context, id, sessionID str
 	unlockRouting := s.lockSignalRoutingMutation()
 	defer unlockRouting()
 	started := time.Now()
-	defer func() { s.observe("reserve_route", started, err) }()
+	defer func() { s.observe(ctx, "reserve_route", started, err) }()
 	return admit(func() error {
 		res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='reserved',reserved_by_session=? WHERE id=? AND state='idle' AND NOT EXISTS(SELECT 1 FROM route_turnouts rt JOIN turnouts t ON t.id=rt.turnout_id WHERE rt.route_id=routes.id AND t.pending=1) AND NOT `+routeConflictPredicate, sessionID, id)
 		if err != nil {
@@ -131,7 +131,7 @@ func (s *Store) ActivateRouteWithAdmission(ctx context.Context, id, sessionID st
 	unlockRouting := s.lockSignalRoutingMutation()
 	defer unlockRouting()
 	started := time.Now()
-	defer func() { s.observe("activate_route", started, err) }()
+	defer func() { s.observe(ctx, "activate_route", started, err) }()
 	return admit(func() error {
 		res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='active' WHERE id=? AND state='reserved' AND reserved_by_session=? AND NOT EXISTS(SELECT 1 FROM route_turnouts rt JOIN turnouts t ON t.id=rt.turnout_id WHERE rt.route_id=routes.id AND t.pending=1) AND NOT `+routeConflictPredicate, id, sessionID)
 		if err != nil {
@@ -145,7 +145,7 @@ func (s *Store) ReleaseRoute(ctx context.Context, id, sessionID string) (err err
 	unlockRouting := s.lockSignalRoutingMutation()
 	defer unlockRouting()
 	started := time.Now()
-	defer func() { s.observe("release_route", started, err) }()
+	defer func() { s.observe(ctx, "release_route", started, err) }()
 	res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='idle',reserved_by_session='' WHERE id=? AND reserved_by_session=?`, id, sessionID)
 	if err != nil {
 		return err

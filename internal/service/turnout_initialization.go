@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"time"
 )
@@ -145,6 +146,8 @@ func (r *RailwayService) checkInitializationSafety(ctx context.Context, blocks [
 
 // InitializeTurnout is explicit only. Native readback is station quality.
 func (r *RailwayService) InitializeTurnout(ctx context.Context, user model.User, id, target string) (err error) {
+	ctx, finishLog := observability.BeginOperation(ctx, r.logger, "railway", "initialize_turnout")
+	defer func() { finishLog(turnoutMetricResult(err)) }()
 	if !Allowed(user.Role, PermissionDispatch) {
 		return ErrPermissionDenied
 	}
@@ -267,9 +270,11 @@ func (r *RailwayService) InitializeTurnout(ctx context.Context, user model.User,
 				return err
 			}
 		}
+		_, finishStep := observability.BeginOperation(writeCtx, r.logger, "station", "initialize_accessory")
 		err = r.withDeclaredTurnoutDefinition(writeCtx, t, func(guard context.Context) error {
 			return initializer.InitializeBasicAccessory(guard, station.AccessoryCommand{Address: e.LinearAddress, Position: model.PhysicalAccessoryPosition(e, step.Position)})
 		})
+		finishStep(metricResult(err))
 		if release != nil {
 			release()
 		}
