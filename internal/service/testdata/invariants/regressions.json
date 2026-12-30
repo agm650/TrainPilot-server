@@ -1,0 +1,6 @@
+[
+  {"domain":"lease","steps":["on","acquire","drive","before_expiry","heartbeat","at_expiry","heartbeat","acquire","sweep","acquire","advance","sweep","acquire","drive","stop","off","drive","emergency","on"]},
+  {"domain":"lease","steps":["acquire","release","acquire","advance","sweep","acquire"]},
+  {"domain":"route","steps":["free","reserve0","occupied","activate0","unknown","activate0","free","activate0","reserve1","release0","reserve1","offline","activate1","online","activate1","release1"]},
+  {"domain":"signal","steps":["free","advance","advance","occupied","free","offline","online","advance","import","advance","free","advance","emergency","clear","off","on"]}
+]
