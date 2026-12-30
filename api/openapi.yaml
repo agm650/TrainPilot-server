@@ -29,7 +29,7 @@ paths:
     get:
       security: []
       operationId: readiness
-      description: Tests bounded database access and essential worker progress. Station connectivity and track power are independent operational states.
+      description: Tests bounded database reads, a committed write to a dedicated probe row, and essential worker progress. Station connectivity and track power are independent operational states.
       responses:
         '200':
           description: Management services are ready.

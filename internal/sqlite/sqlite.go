@@ -125,18 +125,18 @@ func (d *DB) ExecContext(ctx context.Context, query string, args ...any) (sql.Re
 	return d.db.ExecContext(ctx, query, args...)
 }
 
-// ExecWithBusyTimeout temporarily shortens SQLite's lock wait on the leased
+// WithBusyTimeout temporarily shortens SQLite's lock wait on the leased
 // connection. Some lock waits do not promptly observe context cancellation.
 // The previous setting is restored before the pool can reuse the connection.
-func (d *DB) ExecWithBusyTimeout(ctx context.Context, timeout time.Duration, query string, args ...any) (result sql.Result, err error) {
+func (d *DB) WithBusyTimeout(ctx context.Context, timeout time.Duration, use func(*sql.Conn) error) (err error) {
 	conn, err := d.db.Conn(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer conn.Close()
 	var previous int
 	if err := conn.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&previous); err != nil {
-		return nil, err
+		return err
 	}
 	if deadline, ok := ctx.Deadline(); ok {
 		timeout = min(timeout, time.Until(deadline))
@@ -153,9 +153,9 @@ func (d *DB) ExecWithBusyTimeout(ctx context.Context, timeout time.Duration, que
 		}
 	}()
 	if _, err := conn.ExecContext(ctx, fmt.Sprintf("PRAGMA busy_timeout=%d", milliseconds)); err != nil {
-		return nil, err
+		return err
 	}
-	return conn.ExecContext(ctx, query, args...)
+	return use(conn)
 }
 
 func (d *DB) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {

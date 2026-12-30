@@ -200,7 +200,7 @@ les scénarios REF-014, REF-016, REF-017, REF-018a et REF-037.
 | `trainpilot_station_last_seen_age_seconds` | Âge depuis la dernière réponse valide de la centrale, -1 si inconnue. |
 | `trainpilot_track_power_state{state}` et `trainpilot_emergency_stop_active` | État serveur de l'alimentation (`on`, `off`, `unknown`) et interverrouillage d'arrêt d'urgence. |
 | `trainpilot_worker_last_progress_age_seconds{worker}` / `trainpilot_worker_ready{worker}` | Âge depuis le dernier cycle et progression dans le budget de readiness, -1/0 si worker arrêté. |
-| `trainpilot_management_ready` | Estimation de readiness issue de la progression des workers et du dernier inventaire. Le probe HTTP `/readyz` réalise sa propre lecture bornée. |
+| `trainpilot_management_ready` | Estimation issue des workers, du dernier inventaire et de l'absence d'échec connu du dernier probe HTTP. `/readyz` réalise le contrôle borné de lecture et d'écriture. |
 | `trainpilot_build_info{version,commit}` | Valeur 1 avec les métadonnées du seul binaire actif. |
 
 Le résultat serveur de `trainpilot_safety_completion_seconds` inclut les

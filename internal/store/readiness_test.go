@@ -90,3 +90,28 @@ func TestReadinessWriteProbeRespectsDeadlineUnderExternalContention(t *testing.T
 		t.Fatalf("probe did not recover: %v", err)
 	}
 }
+
+func TestReadinessReadProbeRespectsExclusiveLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "readiness.db")
+	s, err := OpenWithJournalMode(path, "memory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	other, err := sqlite.OpenWithJournalMode(path, "memory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if _, err := other.ExecContext(context.Background(), "BEGIN EXCLUSIVE"); err != nil {
+		t.Fatal(err)
+	}
+	defer other.ExecContext(context.Background(), "ROLLBACK")
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	err = s.CheckReady(ctx)
+	if err == nil || time.Since(started) > time.Second {
+		t.Fatalf("exclusive lock probe took %v, err=%v", time.Since(started), err)
+	}
+}

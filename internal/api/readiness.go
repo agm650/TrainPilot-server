@@ -16,7 +16,7 @@ func (s *Server) workersReady() bool {
 	return ready
 }
 func (s *Server) ManagementReadySnapshot() bool {
-	return s.workersReady() && s.control.InventoryAvailable()
+	return s.workersReady() && s.control.InventoryAvailable() && !s.store.ReadinessProbeFailed()
 }
 
 func (s *Server) ready(w http.ResponseWriter, r *http.Request) {

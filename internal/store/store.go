@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/observability"
@@ -18,6 +19,7 @@ type Store struct {
 	logger                      *slog.Logger
 	DB                          *sqlite.DB
 	metrics                     *observability.Metrics
+	readinessProbeFailed        atomic.Bool
 	routingMu                   sync.RWMutex
 	routingLeaseMu              sync.Mutex
 	routingWriters              int
@@ -56,15 +58,23 @@ func (s *Store) Close() error {
 // dedicated single-row table. No application data is changed.
 func (s *Store) CheckReady(ctx context.Context) (err error) {
 	started := time.Now()
-	defer func() { s.observe(ctx, "check_ready", started, err) }()
-	var users, sessions, leases bool
-	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users), EXISTS(SELECT 1 FROM sessions), EXISTS(SELECT 1 FROM control_leases)`).Scan(&users, &sessions, &leases); err != nil {
+	defer func() {
+		s.readinessProbeFailed.Store(err != nil)
+		s.observe(ctx, "check_ready", started, err)
+	}()
+	return s.DB.WithBusyTimeout(ctx, 50*time.Millisecond, func(conn *sql.Conn) error {
+		var users, sessions, leases bool
+		if err := conn.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users), EXISTS(SELECT 1 FROM sessions), EXISTS(SELECT 1 FROM control_leases)`).Scan(&users, &sessions, &leases); err != nil {
+			return err
+		}
+		_, err := conn.ExecContext(ctx, `INSERT INTO readiness_probe(id,nonce) VALUES(1,randomblob(32))
+			ON CONFLICT(id) DO UPDATE SET nonce=excluded.nonce`)
 		return err
-	}
-	_, err = s.DB.ExecWithBusyTimeout(ctx, 50*time.Millisecond, `INSERT INTO readiness_probe(id,nonce) VALUES(1,randomblob(32))
-		ON CONFLICT(id) DO UPDATE SET nonce=excluded.nonce`)
-	return err
+	})
 }
+
+// ReadinessProbeFailed reports a known failure until the next successful probe.
+func (s *Store) ReadinessProbeFailed() bool { return s.readinessProbeFailed.Load() }
 
 func (s *Store) SetLogger(logger *slog.Logger) { s.logger = logger }
 func (s *Store) SetMetrics(metrics *observability.Metrics) {

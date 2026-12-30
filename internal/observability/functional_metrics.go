@@ -132,7 +132,7 @@ func (m *Metrics) RegisterManagementReadiness(ready func() bool) {
 	if m == nil {
 		return
 	}
-	m.registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "trainpilot_management_ready", Help: "Management readiness estimated from the last inventory probe and current worker progress."}, func() float64 {
+	m.registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "trainpilot_management_ready", Help: "Management readiness estimated from inventory, worker progress and any known readiness probe failure."}, func() float64 {
 		if ready() {
 			return 1
 		}

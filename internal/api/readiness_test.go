@@ -31,6 +31,12 @@ func TestReadinessDistinguishesDatabaseWorkerAndStationState(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
+	if err := f.control.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !f.api.ManagementReadySnapshot() {
+		t.Fatal("management metric did not reflect successful probes")
+	}
 	if err := f.simulator.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -68,13 +74,13 @@ func TestReadinessDistinguishesDatabaseWorkerAndStationState(t *testing.T) {
 	if _, err := f.db.DB.ExecContext(ctx, "PRAGMA query_only=ON"); err != nil {
 		t.Fatal(err)
 	}
-	if status("/healthz") != 200 || status("/readyz") != 503 {
+	if status("/healthz") != 200 || status("/readyz") != 503 || f.api.ManagementReadySnapshot() {
 		t.Fatal("read-only database did not affect management readiness")
 	}
 	if _, err := f.db.DB.ExecContext(ctx, "PRAGMA query_only=OFF"); err != nil {
 		t.Fatal(err)
 	}
-	if status("/readyz") != 200 {
+	if status("/readyz") != 200 || !f.api.ManagementReadySnapshot() {
 		t.Fatal("readiness did not recover after writes were restored")
 	}
 	f.control.Close()
