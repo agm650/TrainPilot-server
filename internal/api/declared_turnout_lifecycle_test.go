@@ -233,14 +233,21 @@ func startDeclaredLifecycleServer(t *testing.T, path string, bank *declaredLifec
 		t.Fatal(err)
 	}
 	railway.SetSignalService(signals)
-	if err := signals.Start(ctx); err != nil {
-		t.Fatal(err)
-	}
-	railway.StartFeedback(ctx)
 	clk := clock.Real{}
 	users := service.NewUserServiceWithPasswordParams(db, clk, auth.PasswordParams{Iterations: 100_000, SaltLength: 16, KeyLength: 32})
 	authService := service.NewAuthService(db, users, clk, 15*time.Minute, time.Hour)
 	control := service.NewControlService(db, driver, bus, clk, 15*time.Second, time.Second, time.Hour)
+	// Match dccd's lifecycle: status frames may arrive after the initial
+	// SignalService probe, so ControlService must forward later transitions.
+	control.SetSignalService(signals)
+	railway.StartFeedback(ctx)
+	control.Start()
+	if err := signals.Start(ctx); err != nil {
+		control.Close()
+		cancel()
+		t.Fatal(err)
+	}
+
 	routes := service.NewRouteService(db, railway, bus)
 	api := New(authService, control, railway, routes, transfer.New(db, bus, clk), db, bus, driver, nil, false)
 	api.SetSignalService(signals)

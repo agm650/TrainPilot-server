@@ -195,3 +195,13 @@ Les délais internes des scénarios et les paramètres de production sont conser
 La matrice exécute aussi les tests sur macOS ARM64 et Ubuntu, et conserve la
 sortie de chaque race detector pendant 14 jours. La qualification de chaque
 architecture dépend du résultat de son propre job.
+
+Le job Ubuntu du [run 52647112481](https://github.com/agm650/TrainPilot-server/actions/runs/52647112481)
+a ensuite échoué à l'attente de l'aspect S au redémarrage du scénario
+`TestDeclaredTurnoutServerLifecycleRequiresExplicitInitialization`.
+La fixture ne démarrait pas le consommateur des événements de statut.
+La sonde initiale du service de signalisation peut donc lire une alimentation
+inconnue avant réception de la trame DCC-EX. La fixture utilise désormais
+le même câblage et ordre d'initialisation que dccd. Les huit répétitions
+locales sous race detector avec GOMAXPROCS=1 ont réussi. Les assertions
+de sécurité et délais du scénario sont conservés.
