@@ -31,7 +31,7 @@ type ControlService struct {
 	faultStopSent                bool
 	faultSince                   time.Time
 	faultStopRequired            bool
-	recoveredOffs                bool // Protected by the command gate.
+	recoveredOffs                atomic.Bool
 	store                        *store.Store
 	station                      station.CommandStation
 	events                       *events.Bus

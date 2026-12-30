@@ -132,7 +132,7 @@ func (c *ControlService) momentarySessionActive(ctx context.Context, sessionID s
 }
 
 func (c *ControlService) restoreFunctionOffsLocked(ctx context.Context) error {
-	if !c.recoveredOffs {
+	if !c.recoveredOffs.Load() {
 		pending, err := c.store.PendingFunctionOffs(ctx)
 		if err != nil {
 			return err
@@ -145,12 +145,18 @@ func (c *ControlService) restoreFunctionOffsLocked(ctx context.Context) error {
 			}
 		}
 		c.momentaryMu.Unlock()
-		c.recoveredOffs = true
+		c.recoveredOffs.Store(true)
 	}
 	return nil
 }
 
 func (c *ControlService) sweepMomentaryFunctions(ctx context.Context) error {
+	c.momentaryMu.Lock()
+	empty := len(c.momentary) == 0
+	c.momentaryMu.Unlock()
+	if empty && c.recoveredOffs.Load() {
+		return nil
+	}
 	release, err := c.commands.acquire(ctx, true)
 	if err != nil {
 		return err

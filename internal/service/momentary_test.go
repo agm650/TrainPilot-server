@@ -346,3 +346,26 @@ func waitCommandQueue(t *testing.T, c *ControlService, safety bool) {
 	}
 	t.Fatal("command did not enter queue")
 }
+
+func TestEmptyMomentarySweepDoesNotPreemptSignalOpening(t *testing.T) {
+	ctx := context.Background()
+	c, _, _, _, _, _ := newControlFixture(t)
+	if err := c.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	opening, cancel := context.WithCancel(ctx)
+	defer cancel()
+	release, err := c.commands.acquirePriority(opening, commandOrdinary, cancel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	probe, stop := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer stop()
+	if err := c.Sweep(probe); err != nil {
+		t.Fatal(err)
+	}
+	if opening.Err() != nil {
+		t.Fatal("empty sweep preempted opening")
+	}
+}
