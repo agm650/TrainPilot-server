@@ -122,6 +122,7 @@ Composition du serveur et administration SQLite.
 | Concurrence et composition | Configurer les PRAGMA par connexion. Les réglages de la connexion initiale et le pool à une connexion ne démontrent pas le comportement après remplacement. Cette qualification étendue relève de REF-018b. |
 
 Les opérations ajoutées en REF-033 suivent les mêmes frontières. `CheckReady`
-et `AuditStats` sont des lectures de diagnostic. `QueueAudit` assure la
+lit les tables de gestion et valide une écriture dans la table mono-ligne
+`readiness_probe`. `AuditStats` est une lecture de diagnostic. `QueueAudit` assure la
 coordination du tampon d'audit au sein de la composition SQLite ; `AddAudit`
 reste l'écriture atomique persistante.

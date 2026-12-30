@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	sqldriver "database/sql/driver"
 	"errors"
 	"fmt"
 	"strings"
@@ -122,6 +123,39 @@ func (d *DB) Close() error {
 
 func (d *DB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	return d.db.ExecContext(ctx, query, args...)
+}
+
+// ExecWithBusyTimeout temporarily shortens SQLite's lock wait on the leased
+// connection. Some lock waits do not promptly observe context cancellation.
+// The previous setting is restored before the pool can reuse the connection.
+func (d *DB) ExecWithBusyTimeout(ctx context.Context, timeout time.Duration, query string, args ...any) (result sql.Result, err error) {
+	conn, err := d.db.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	var previous int
+	if err := conn.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&previous); err != nil {
+		return nil, err
+	}
+	if deadline, ok := ctx.Deadline(); ok {
+		timeout = min(timeout, time.Until(deadline))
+	}
+	milliseconds := max(1, timeout.Milliseconds())
+	defer func() {
+		restore, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		if _, restoreErr := conn.ExecContext(restore, fmt.Sprintf("PRAGMA busy_timeout=%d", previous)); restoreErr != nil {
+			// A replacement gets the DSN settings. Never return an altered
+			// connection to callers after an unsuccessful restoration.
+			_ = conn.Raw(func(any) error { return sqldriver.ErrBadConn })
+			err = errors.Join(err, restoreErr)
+		}
+	}()
+	if _, err := conn.ExecContext(ctx, fmt.Sprintf("PRAGMA busy_timeout=%d", milliseconds)); err != nil {
+		return nil, err
+	}
+	return conn.ExecContext(ctx, query, args...)
 }
 
 func (d *DB) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {

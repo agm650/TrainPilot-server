@@ -52,13 +52,18 @@ func (s *Store) Close() error {
 	return s.DB.Close()
 }
 
-// CheckReady verifies that the control and authentication tables remain readable
-// without writing to SQLite or returning their contents.
+// CheckReady verifies the management tables and commits a small write to a
+// dedicated single-row table. No application data is changed.
 func (s *Store) CheckReady(ctx context.Context) (err error) {
 	started := time.Now()
 	defer func() { s.observe(ctx, "check_ready", started, err) }()
 	var users, sessions, leases bool
-	return s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users), EXISTS(SELECT 1 FROM sessions), EXISTS(SELECT 1 FROM control_leases)`).Scan(&users, &sessions, &leases)
+	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users), EXISTS(SELECT 1 FROM sessions), EXISTS(SELECT 1 FROM control_leases)`).Scan(&users, &sessions, &leases); err != nil {
+		return err
+	}
+	_, err = s.DB.ExecWithBusyTimeout(ctx, 50*time.Millisecond, `INSERT INTO readiness_probe(id,nonce) VALUES(1,randomblob(32))
+		ON CONFLICT(id) DO UPDATE SET nonce=excluded.nonce`)
+	return err
 }
 
 func (s *Store) SetLogger(logger *slog.Logger) { s.logger = logger }
@@ -98,6 +103,10 @@ func (s *Store) observe(ctx context.Context, operation string, started time.Time
 
 func (s *Store) Migrate(ctx context.Context) error {
 	stmts := []string{
+		`CREATE TABLE IF NOT EXISTS readiness_probe (
+			id INTEGER PRIMARY KEY CHECK(id=1),
+			nonce BLOB NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS users (
 			id TEXT PRIMARY KEY,
 			username TEXT NOT NULL UNIQUE COLLATE NOCASE,

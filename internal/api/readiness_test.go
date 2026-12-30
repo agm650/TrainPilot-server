@@ -65,6 +65,18 @@ func TestReadinessDistinguishesDatabaseWorkerAndStationState(t *testing.T) {
 	if status("/healthz") != 200 || status("/readyz") != 200 {
 		t.Fatal("readiness did not recover")
 	}
+	if _, err := f.db.DB.ExecContext(ctx, "PRAGMA query_only=ON"); err != nil {
+		t.Fatal(err)
+	}
+	if status("/healthz") != 200 || status("/readyz") != 503 {
+		t.Fatal("read-only database did not affect management readiness")
+	}
+	if _, err := f.db.DB.ExecContext(ctx, "PRAGMA query_only=OFF"); err != nil {
+		t.Fatal(err)
+	}
+	if status("/readyz") != 200 {
+		t.Fatal("readiness did not recover after writes were restored")
+	}
 	f.control.Close()
 	if status("/readyz") != 503 {
 		t.Fatal("stopped worker reported ready")

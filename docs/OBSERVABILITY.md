@@ -112,7 +112,11 @@ l'API répond. Il sert à la liveness du processus.
 Il vérifie :
 
 - l'accès en lecture aux tables SQLite des utilisateurs, sessions et leases,
-  avec un budget de 200 ms ;
+  puis une petite écriture validée dans une table dédiée `readiness_probe`,
+  avec un budget global de 200 ms. Cette table contient au plus une ligne
+  de 32 octets utiles et ne touche aucune donnée métier. Le probe attend
+  un verrou SQLite pendant au plus 50 ms, puis restaure le délai précédent
+  avant de rendre la connexion au pool ;
 - la progression du monitor leases (budget maximal de 5 s ou trois périodes
   configurées), du worker de fraîcheur de l'occupation et du worker de
   signalisation lorsqu'il est configuré (5 s chacun) ;
@@ -124,6 +128,11 @@ n'empêchent pas à elles seules la gestion du réseau. Les contrats autorisés
 l'état ferroviaire et l'autorité de commande. Il est donc possible d'avoir
 un serveur prêt avec un réseau en état restrictif. L'arrêt de la readiness
 n'est pas une demande de redémarrage ni une instruction de reprise de conduite.
+Une base en lecture seule ou refusant l'écriture du probe produit HTTP 503.
+Le probe réalise une écriture réelle à chaque appel et son échec ne provoque
+aucune relance du serveur. Sa réussite vérifie cette petite écriture au moment
+du contrôle. Le suivi de la capacité disque et de la croissance des tables
+reste nécessaire pour les écritures futures.
 
 L'audit persiste les résultats de login, rotation, révocation, échecs
 d'authentification, administration locale, leases critiques, STOP/OFF,
