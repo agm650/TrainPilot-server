@@ -374,9 +374,13 @@ func TestDeclaredTurnoutServerLifecycleRequiresExplicitInitialization(t *testing
 	bank.resetCommands()
 	bank.setOnline(false)
 	awaitDeclaredLifecycle(t, "TCP loss invalidates readiness", func() bool { return !first.driver.BasicAccessorySynchronization(10).Ready })
-	first.assertUnknown(t)
+	// Drain the connected client before making the additional REST/WS
+	// assertions. Status and signal notifications can precede the turnout
+	// invalidation; use the lifecycle deadline instead of a frame count.
 	announced := false
-	for i := 0; i < 64 && !announced; i++ {
+	deadline := time.Now().Add(8 * time.Second)
+	eventCounts := map[string]int{}
+	for time.Now().Before(deadline) && !announced {
 		var event struct {
 			Type    string `json:"type"`
 			Payload struct {
@@ -385,11 +389,13 @@ func TestDeclaredTurnoutServerLifecycleRequiresExplicitInitialization(t *testing
 			} `json:"payload"`
 		}
 		connected.readJSON(t, &event)
+		eventCounts[event.Type]++
 		announced = event.Type == "turnout.state.changed" && event.Payload.TurnoutID == "simple" && event.Payload.ReportedStatus == station.AccessoryReportUnknown
 	}
 	if !announced {
-		t.Fatal("connected client did not receive network-loss invalidation")
+		t.Fatalf("connected client did not receive network-loss invalidation; events=%v", eventCounts)
 	}
+	first.assertUnknown(t)
 	connected.close()
 	bank.setOnline(true)
 	recovered := first.awaitPrepared(t)
