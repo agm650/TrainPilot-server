@@ -14,6 +14,7 @@ import (
 )
 
 type Store struct {
+	audit                       auditQueue
 	logger                      *slog.Logger
 	DB                          *sqlite.DB
 	metrics                     *observability.Metrics
@@ -46,7 +47,17 @@ func OpenWithJournalMode(path, journalMode string) (*Store, error) {
 	return s, nil
 }
 
-func (s *Store) Close() error { return s.DB.Close() }
+func (s *Store) Close() error {
+	s.closeAudit()
+	return s.DB.Close()
+}
+
+// CheckReady verifies that the control and authentication tables remain readable
+// without writing to SQLite or returning their contents.
+func (s *Store) CheckReady(ctx context.Context) error {
+	var users, sessions, leases bool
+	return s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users), EXISTS(SELECT 1 FROM sessions), EXISTS(SELECT 1 FROM control_leases)`).Scan(&users, &sessions, &leases)
+}
 
 func (s *Store) SetLogger(logger *slog.Logger) { s.logger = logger }
 func (s *Store) SetMetrics(metrics *observability.Metrics) {
@@ -54,6 +65,10 @@ func (s *Store) SetMetrics(metrics *observability.Metrics) {
 	s.DB.SetTransactionObserver(metrics)
 	if metrics != nil {
 		metrics.RegisterSQLiteStats(s.DB.Stats)
+		metrics.RegisterAuditStats(func() (uint64, uint64, uint64, uint64) {
+			v := s.AuditStats()
+			return v.Queued, v.Written, v.Failed, v.Dropped
+		})
 	}
 }
 

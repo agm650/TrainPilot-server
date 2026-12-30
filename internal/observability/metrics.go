@@ -297,6 +297,21 @@ func New(databasePath string) *Metrics {
 	return m
 }
 
+// RegisterAuditStats exports persistence outcomes independently of log sinks.
+func (m *Metrics) RegisterAuditStats(stats func() (uint64, uint64, uint64, uint64)) {
+	if m == nil {
+		return
+	}
+	for i, result := range []string{"queued", "written", "error", "dropped"} {
+		m.registry.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{
+			Name: "trainpilot_audit_events_total", Help: "Audit queue and persistence outcomes.", ConstLabels: prometheus.Labels{"result": result},
+		}, func() float64 {
+			queued, written, failed, dropped := stats()
+			return float64([4]uint64{queued, written, failed, dropped}[i])
+		}))
+	}
+}
+
 func (m *Metrics) registerDatabaseSize(path string) {
 	if m == nil || path == "" || path == ":memory:" {
 		return

@@ -14,6 +14,7 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/presentation"
 	"github.com/agm650/TrainPilot-server/internal/service"
 	"github.com/agm650/TrainPilot-server/internal/store"
@@ -252,7 +253,10 @@ func (s *Service) ExportLayout(ctx context.Context) ([]byte, error) {
 	return writeArchive(Manifest{Format: FormatID, Version: LayoutFormatVersion, PackageType: "layout", CreatedAt: s.clock.Now()}, "layout.json", LayoutDocument{Layout: layout})
 }
 
-func (s *Service) ImportRollingStock(ctx context.Context, user model.User, data []byte, replace bool) error {
+func (s *Service) ImportRollingStock(ctx context.Context, user model.User, data []byte, replace bool) (err error) {
+	defer func() {
+		s.store.QueueAudit(ctx, store.AuditEvent{ActorType: "user", ActorID: user.ID, Action: "rolling_stock.import", TargetType: "archive", Details: map[string]any{"result": observability.Result(err), "replace": replace}})
+	}()
 	if !service.Allowed(user.Role, service.PermissionConfigure) {
 		return service.ErrPermissionDenied
 	}
@@ -269,7 +273,10 @@ func (s *Service) ImportRollingStock(ctx context.Context, user model.User, data 
 	s.events.Publish("rolling-stock.imported", map[string]any{"count": len(doc.Locomotives), "replace": replace, "userId": user.ID})
 	return nil
 }
-func (s *Service) ImportLayout(ctx context.Context, user model.User, data []byte, replace bool) error {
+func (s *Service) ImportLayout(ctx context.Context, user model.User, data []byte, replace bool) (err error) {
+	defer func() {
+		s.store.QueueAudit(ctx, store.AuditEvent{ActorType: "user", ActorID: user.ID, Action: "layout.import", TargetType: "archive", Details: map[string]any{"result": observability.Result(err), "replace": replace}})
+	}()
 	if !service.Allowed(user.Role, service.PermissionConfigure) {
 		return service.ErrPermissionDenied
 	}

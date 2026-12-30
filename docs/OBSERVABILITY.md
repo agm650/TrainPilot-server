@@ -102,6 +102,60 @@ récurrente. Pour une autre valeur de `logging.file`, adapter aussi la politique
 Sous macOS/lancement direct, l’opérateur gère le renommage et le SIGHUP.
 Les règles de rotation suivent le [manuel logrotate](https://man7.org/linux/man-pages/man8/logrotate.8.html).
 
+## Disponibilité et audit (REF-033)
+
+`GET /healthz` conserve HTTP 200 et le corps `{"status":"ok"}` tant que
+l'API répond. Il sert à la liveness du processus.
+
+`GET /readyz` ne requiert pas d'authentification et expose uniquement
+`{"status":"ready"}` (HTTP 200) ou `{"status":"unavailable"}` (HTTP 503).
+Il vérifie :
+
+- l'accès en lecture aux tables SQLite des utilisateurs, sessions et leases,
+  avec un budget de 200 ms ;
+- la progression du monitor leases (budget maximal de 5 s ou trois périodes
+  configurées), du worker de fraîcheur de l'occupation et du worker de
+  signalisation lorsqu'il est configuré (5 s chacun) ;
+- l'état de démarrage et d'arrêt du serveur.
+
+Une centrale hors ligne, l'alimentation coupée ou une observation inconnue
+n'empêchent pas à elles seules la gestion du réseau. Les contrats autorisés
+`/api/v1/station/status`, `/api/v1/blocks` et leurs diagnostics représentent
+l'état ferroviaire et l'autorité de commande. Il est donc possible d'avoir
+un serveur prêt avec un réseau en état restrictif. L'arrêt de la readiness
+n'est pas une demande de redémarrage ni une instruction de reprise de conduite.
+
+L'audit persiste les résultats de login, rotation, révocation, échecs
+d'authentification, administration locale, leases critiques, STOP/OFF,
+aiguillages, itinéraires et imports dans `audit_events`. Les commandes de
+signal conservent leurs traces de tentative et de résultat. L'acteur est
+l'utilisateur ou la session connue, le système, un administrateur local
+authentifié par les permissions Unix, ou `unknown`. Les résultats contiennent
+les codes bornés, l'identifiant de corrélation interne quand disponible et
+les cibles nécessaires. Les secrets, hashes, mots de passe et corps des
+requêtes sont exclus.
+
+Le tampon en mémoire du journal persistant est alimenté en parallèle ou après
+la décision. Seuls les événements effectivement écrits sont durables. Un arrêt
+brutal du processus peut perdre les événements encore en attente.
+Il contient au plus 256 événements. Le worker accorde 100 ms à chaque
+écriture SQLite. L'échec ou la saturation incrémentent
+`trainpilot_audit_events_total{result="error"|"dropped"}` et produisent un
+diagnostic structuré. Les résultats `queued` et `written` permettent de
+suivre le traitement. Un STOP/OFF ne dépend d'aucune validation de l'audit.
+Le résultat de commande reste celui effectivement établi. L'arrêt tente un
+drainage borné de deux secondes. L'audit ne confond jamais un résultat
+transmis avec une confirmation physique.
+
+La politique proposée pour REF-023 est une conservation minimale de 90 jours,
+avec revue opérateur lorsque l'audit dépasse 100 Mio. Le volume est évalué
+sur une copie ou en lecture protégée (nombre de lignes et taille des champs);
+les métriques de taille SQLite permettent de suivre la croissance globale.
+L'administrateur choisira les modalités d'archivage, de sauvegarde et de
+rétention lors de REF-023. Aucune purge automatique ni suppression des archives
+n'est activée par REF-033. Les historiques de contrôle associés aux leases
+restent distincts.
+
 ## Configuration
 
 ```json

@@ -44,6 +44,7 @@ type signalRuntime struct {
 // SignalService owns runtime state. No aspect or observation is persisted.
 // Status is fed by ControlService; it never competes for its status channel.
 type SignalService struct {
+	progress                    observability.WorkerProgress
 	logger                      *slog.Logger
 	initializingBlocks          map[string]int
 	metrics                     *observability.Metrics
@@ -118,8 +119,10 @@ func (s *SignalService) Start(ctx context.Context) error {
 	s.wg.Add(1)
 	go s.runCommands(s.ctx, s.queue)
 	s.wg.Add(1)
+	s.progress.Beat()
 	go func() {
 		defer s.wg.Done()
+		defer s.progress.Stop()
 		defer unsubscribe()
 		var reports <-chan station.ExtendedAccessoryStateEvent
 		if p, ok := s.station.(station.ExtendedAccessoryStateEventProvider); ok {
@@ -158,10 +161,13 @@ func (s *SignalService) Start(ctx context.Context) error {
 			case <-ticker.C:
 			}
 			s.reconcile()
+			s.progress.Beat()
 		}
 	}()
 	return nil
 }
+
+func (s *SignalService) WorkerReady() bool { return s.progress.Healthy(5 * time.Second) }
 
 func (s *SignalService) Close() {
 	s.lifecycle.Lock()

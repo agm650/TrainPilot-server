@@ -37,6 +37,9 @@ func (r *RouteService) List(ctx context.Context) ([]model.Route, error) {
 func (r *RouteService) Reserve(ctx context.Context, user model.User, sess model.Session, id string) (err error) {
 	ctx, finishLog := observability.BeginOperation(ctx, r.logger, "routes", "reserve")
 	defer func() { finishLog(routeMetricResult(err)) }()
+	defer func() {
+		auditAction(ctx, r.store, "user", user.ID, "route.reserve", "route", id, routeMetricResult(err))
+	}()
 	result := ""
 	defer func() {
 		if result == "" {
@@ -64,6 +67,9 @@ func (r *RouteService) Reserve(ctx context.Context, user model.User, sess model.
 func (r *RouteService) Activate(ctx context.Context, user model.User, sess model.Session, id string) (err error) {
 	ctx, finishLog := observability.BeginOperation(ctx, r.logger, "routes", "activate")
 	defer func() { finishLog(routeMetricResult(err)) }()
+	defer func() {
+		auditAction(ctx, r.store, "user", user.ID, "route.activate", "route", id, routeMetricResult(err))
+	}()
 	defer func() {
 		result := routeMetricResult(err)
 		r.metrics.ObserveRoute("activate", result)
@@ -142,6 +148,9 @@ func (r *RouteService) validateRouteOccupancy(ctx context.Context, routeID strin
 func (r *RouteService) Release(ctx context.Context, sess model.Session, id string) (err error) {
 	ctx, finishLog := observability.BeginOperation(ctx, r.logger, "routes", "release")
 	defer func() { finishLog(routeMetricResult(err)) }()
+	defer func() {
+		auditAction(ctx, r.store, "user", sess.UserID, "route.release", "route", id, routeMetricResult(err))
+	}()
 	defer func() { r.metrics.ObserveRoute("release", routeMetricResult(err)) }()
 	if err := r.store.ReleaseRoute(ctx, id, sess.ID); err != nil {
 		return err

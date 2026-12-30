@@ -148,6 +148,9 @@ func (r *RailwayService) checkInitializationSafety(ctx context.Context, blocks [
 func (r *RailwayService) InitializeTurnout(ctx context.Context, user model.User, id, target string) (err error) {
 	ctx, finishLog := observability.BeginOperation(ctx, r.logger, "railway", "initialize_turnout")
 	defer func() { finishLog(turnoutMetricResult(err)) }()
+	defer func() {
+		auditAction(ctx, r.store, "user", user.ID, "turnout.initialize", "turnout", id, turnoutMetricResult(err))
+	}()
 	if !Allowed(user.Role, PermissionDispatch) {
 		return ErrPermissionDenied
 	}

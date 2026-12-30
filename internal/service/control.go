@@ -25,6 +25,7 @@ var (
 )
 
 type ControlService struct {
+	sweepProgress                observability.WorkerProgress
 	logger                       *slog.Logger
 	sweepMu                      sync.Mutex
 	storageFault                 atomic.Uint64 // Nonzero while the live lease inventory is uncertain.
@@ -110,13 +111,16 @@ func (c *ControlService) Start() {
 	if provider, ok := c.station.(station.HealthProvider); ok {
 		c.updateOccupancyProviderAvailability(provider.Health().Connectivity)
 	}
+	c.sweepProgress.Beat()
 	go func() {
+		defer c.sweepProgress.Stop()
 		ticker := time.NewTicker(c.monitor)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ticker.C:
 				c.Sweep(context.Background())
+				c.sweepProgress.Beat()
 			case <-c.stop:
 				return
 			}
@@ -140,6 +144,14 @@ func (c *ControlService) Start() {
 	}
 }
 func (c *ControlService) Close() { c.once.Do(func() { close(c.stop) }) }
+func (c *ControlService) WorkerReady() bool {
+	select {
+	case <-c.stop:
+		return false
+	default:
+	}
+	return c.sweepProgress.Healthy(max(5*time.Second, 3*c.monitor))
+}
 
 func (c *ControlService) currentSafetyEpoch() uint64 {
 	c.safetyMu.RLock()
@@ -376,6 +388,7 @@ func (c *ControlService) SetTrackPower(ctx context.Context, user model.User, ena
 	}
 	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", operation)
 	defer func() { finishLog(metricResult(err)) }()
+	defer func() { auditAction(ctx, c.store, "user", user.ID, operation, "track", "", metricResult(err)) }()
 	started := time.Now()
 	if !Allowed(user.Role, PermissionDrive) {
 		return ErrPermissionDenied
@@ -505,11 +518,19 @@ func (c *ControlService) EmergencyStop(ctx context.Context, user model.User) (er
 	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", "emergency_stop")
 	defer func() { finishLog(metricResult(err)) }()
 	if !Allowed(user.Role, PermissionDrive) {
+		auditAction(ctx, c.store, "user", user.ID, "track.emergency_stop", "track", "", metricResult(ErrPermissionDenied))
 		return ErrPermissionDenied
 	}
 	return c.dispatchEmergencyStop(ctx, user.ID)
 }
-func (c *ControlService) dispatchEmergencyStop(ctx context.Context, userID string) error {
+func (c *ControlService) dispatchEmergencyStop(ctx context.Context, userID string) (err error) {
+	actor := "user"
+	if userID == "" {
+		actor = "system"
+	}
+	defer func() {
+		auditAction(ctx, c.store, actor, userID, "track.emergency_stop", "track", "", metricResult(err))
+	}()
 	started := time.Now()
 	if c.signals != nil {
 		c.signals.SetEmergencyStop(true)
@@ -543,6 +564,9 @@ func (c *ControlService) dispatchEmergencyStop(ctx context.Context, userID strin
 func (c *ControlService) Acquire(ctx context.Context, user model.User, sess model.Session, locoID string) (lease model.ControlLease, err error) {
 	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", "acquire_lease")
 	defer func() { finishLog(metricResult(err)) }()
+	defer func() {
+		auditAction(ctx, c.store, "user", user.ID, "lease.acquire", "locomotive", locoID, metricResult(err))
+	}()
 	defer func() {
 		c.metrics.ObserveLeaseOperation("acquire", metricResult(err))
 		if err == nil {
@@ -627,6 +651,9 @@ func (c *ControlService) LocomotiveControlStates(ctx context.Context, sess model
 func (c *ControlService) TakeoverLease(ctx context.Context, user model.User, currentSession model.Session, leaseID string) (lease model.ControlLease, err error) {
 	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", "takeover_lease")
 	defer func() { finishLog(metricResult(err)) }()
+	defer func() {
+		auditAction(ctx, c.store, "user", user.ID, "lease.takeover", "lease", leaseID, metricResult(err))
+	}()
 	defer func() { c.metrics.ObserveLeaseOperation("takeover", metricResult(err)) }()
 	if !Allowed(user.Role, PermissionDrive) {
 		return model.ControlLease{}, ErrPermissionDenied
@@ -719,6 +746,9 @@ func (c *ControlService) TakeoverLease(ctx context.Context, user model.User, cur
 func (c *ControlService) Release(ctx context.Context, id string, sess model.Session) (err error) {
 	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", "release_lease")
 	defer func() { finishLog(metricResult(err)) }()
+	defer func() {
+		auditAction(ctx, c.store, "user", sess.UserID, "lease.release", "lease", id, metricResult(err))
+	}()
 	defer func() { c.metrics.ObserveLeaseOperation("release", metricResult(err)) }()
 	lease, err := c.store.GetLease(ctx, id)
 	if err != nil {
@@ -743,6 +773,11 @@ func (c *ControlService) Throttle(ctx context.Context, user model.User, sess mod
 	}
 	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", operation)
 	defer func() { finishLog(metricResult(err)) }()
+	if speed == 0 {
+		defer func() {
+			auditAction(ctx, c.store, "user", user.ID, "locomotive.stop", "locomotive", locoID, metricResult(err))
+		}()
+	}
 	defer func() { c.metrics.ObserveControlCommand("throttle", metricResult(err)) }()
 	if speed < 0 || speed > 100 {
 		return invalid("speed must be between 0 and 100")
@@ -808,6 +843,11 @@ func (c *ControlService) Function(ctx context.Context, sess model.Session, locoI
 	}
 	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", operation)
 	defer func() { finishLog(metricResult(err)) }()
+	if !on {
+		defer func() {
+			auditAction(ctx, c.store, "user", sess.UserID, "locomotive.function_off", "locomotive", locoID, metricResult(err))
+		}()
+	}
 	defer func() { c.metrics.ObserveControlCommand("function", metricResult(err)) }()
 	caps := c.station.Capabilities()
 	if caps.Functions <= 0 {
@@ -1078,7 +1118,14 @@ func (c *ControlService) stopAndScheduleRelease(ctx context.Context, l model.Con
 	}
 	return c.sendLeaseStop(ctx, l, reason)
 }
-func (c *ControlService) sendLeaseStop(ctx context.Context, l model.ControlLease, reason string) error {
+func (c *ControlService) sendLeaseStop(ctx context.Context, l model.ControlLease, reason string) (err error) {
+	actor, actorID := "system", ""
+	if reason == "client_release" {
+		actor, actorID = "user", l.UserID
+	}
+	defer func() {
+		c.store.QueueAudit(ctx, store.AuditEvent{ActorType: actor, ActorID: actorID, Action: "lease.stop", TargetType: "locomotive", TargetID: l.LocomotiveID, Details: map[string]any{"result": metricResult(err), "reason": reason}})
+	}()
 	release, err := c.commands.acquire(ctx, true)
 	if err != nil {
 		return fmt.Errorf("stop command failed: %w", err)

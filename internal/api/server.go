@@ -22,6 +22,7 @@ const (
 )
 
 type Server struct {
+	shuttingDown      atomic.Bool
 	logger            *slog.Logger
 	configurationMu   sync.Mutex
 	mux               *http.ServeMux
@@ -79,6 +80,7 @@ func (s *Server) Handler() http.Handler {
 }
 func (s *Server) register(testAPI bool) {
 	s.mux.HandleFunc("GET /healthz", s.health)
+	s.mux.HandleFunc("GET /readyz", s.ready)
 	s.mux.HandleFunc("GET /api/v1/system/info", s.systemInfo)
 	s.mux.HandleFunc("POST /api/v1/auth/login", s.login)
 	s.mux.HandleFunc("POST /api/v1/auth/refresh", s.refresh)

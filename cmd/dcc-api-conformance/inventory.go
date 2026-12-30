@@ -17,6 +17,7 @@ type endpointDefinition struct {
 // integration suite because the CLI intentionally remains HTTP-only.
 var publicEndpointInventory = []endpointDefinition{
 	{"GET", "/healthz", "passive"},
+	{"GET", "/readyz", "passive"},
 	{"GET", "/api/v1/system/info", "passive"},
 	{"POST", "/api/v1/auth/login", "passive"},
 	{"POST", "/api/v1/auth/refresh", "passive"},

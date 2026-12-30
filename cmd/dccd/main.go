@@ -295,6 +295,7 @@ shutdown:
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	api.SetShuttingDown()
 	shutdownErr := httpServer.Shutdown(ctx)
 	if diagnosticsServer != nil {
 		shutdownErr = errors.Join(shutdownErr, diagnosticsServer.Shutdown(ctx))

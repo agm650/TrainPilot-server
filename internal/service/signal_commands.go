@@ -69,7 +69,7 @@ func (s *SignalService) CommandAspect(ctx context.Context, user model.User, id s
 	defer func() { finishLog(metricResult(err)) }()
 	registered := false
 	defer func() {
-		err = errors.Join(err, s.auditSignal(ctx, user, "signal.aspect", id, string(target), "result", err))
+		s.auditSignal(ctx, user, "signal.aspect", id, string(target), "result", err)
 		if registered {
 			s.wg.Done()
 		}
@@ -176,11 +176,7 @@ func (s *SignalService) CommandAspect(ctx context.Context, user model.User, id s
 	s.mu.Unlock()
 	defer cancel()
 	defer stop()
-	if err := s.auditSignal(ctx, user, "signal.aspect", id, string(target), "attempt", nil); err != nil {
-		cancel()
-		_ = s.dispatch(commandCtx, id, r, generation, target, restrictive)
-		return err
-	}
+	s.auditSignal(ctx, user, "signal.aspect", id, string(target), "attempt", nil)
 	s.mu.Lock()
 	if s.entries[id] != r || r.generation != generation {
 		s.mu.Unlock()
@@ -233,7 +229,7 @@ func (s *SignalService) refreshSignalOccupancy(ctx context.Context) error {
 // Mode is configuration and survives export/restart. Runtime targets never do.
 func (s *SignalService) SetMode(ctx context.Context, user model.User, id string, mode model.SignalMode) (err error) {
 	defer func() {
-		err = errors.Join(err, s.auditSignal(ctx, user, "signal.mode", id, string(mode), "result", err))
+		s.auditSignal(ctx, user, "signal.mode", id, string(mode), "result", err)
 	}()
 	if !Allowed(user.Role, PermissionDispatch) {
 		return ErrPermissionDenied
@@ -255,9 +251,7 @@ func (s *SignalService) SetMode(ctx context.Context, user model.User, id string,
 	if r.definition.Mode == mode {
 		return nil
 	}
-	if err := s.auditSignal(ctx, user, "signal.mode", id, string(mode), "attempt", nil); err != nil {
-		return err
-	}
+	s.auditSignal(ctx, user, "signal.mode", id, string(mode), "attempt", nil)
 	d, err := s.store.Signal(ctx, id)
 	if err != nil {
 		return err
@@ -275,9 +269,7 @@ func (s *SignalService) SetMode(ctx context.Context, user model.User, id string,
 	return nil
 }
 
-func (s *SignalService) auditSignal(ctx context.Context, user model.User, action, id, value, phase string, result error) error {
-	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), signalCommandTimeout)
-	defer cancel()
+func (s *SignalService) auditSignal(ctx context.Context, user model.User, action, id, value, phase string, result error) {
 	code := "ok"
 	switch {
 	case errors.Is(result, ErrPermissionDenied):
@@ -293,5 +285,9 @@ func (s *SignalService) auditSignal(ctx context.Context, user model.User, action
 	case result != nil:
 		code = "failed"
 	}
-	return s.store.AddAudit(auditCtx, store.AuditEvent{ID: newID(), OccurredAt: time.Now().UTC(), ActorType: "user", ActorID: user.ID, Action: action, TargetType: "signal", TargetID: id, Source: "server", Details: map[string]any{"value": value, "phase": phase, "result": code}})
+	details := map[string]any{"phase": phase, "result": code}
+	if phase == "attempt" || result == nil {
+		details["value"] = value
+	}
+	s.store.QueueAudit(ctx, store.AuditEvent{ActorType: "user", ActorID: user.ID, Action: action, TargetType: "signal", TargetID: id, Details: details})
 }

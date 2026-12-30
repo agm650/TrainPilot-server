@@ -153,6 +153,7 @@ func TestSignalModeChangePreemptsConcurrentOpening(t *testing.T) {
 	if err != nil || d.Mode != model.SignalModeAutomatic {
 		t.Fatal(d, err)
 	}
+	awaitAuditDrain(t, s.store)
 	var audits int
 	if err := s.store.DB.QueryRowContext(ctx, `SELECT count(*) FROM audit_events WHERE actor_id=? AND action='signal.mode' AND json_extract(details_json,'$.phase')='result'`, signalDispatcher.ID).Scan(&audits); err != nil || audits != 1 {
 		t.Fatal("mode actor/result missing", audits, err)

@@ -28,7 +28,10 @@ func NewUserService(s *store.Store, c clock.Clock) *UserService {
 func NewUserServiceWithPasswordParams(s *store.Store, c clock.Clock, params auth.PasswordParams) *UserService {
 	return &UserService{store: s, clock: c, passwordParams: params}
 }
-func (u *UserService) Create(ctx context.Context, username, display, password string, role model.Role, mustChange bool, bootstrap bool) (model.User, error) {
+func (u *UserService) Create(ctx context.Context, username, display, password string, role model.Role, mustChange bool, bootstrap bool) (created model.User, err error) {
+	defer func() {
+		auditAction(ctx, u.store, "local_os", "", "user.create", "user", created.ID, metricResult(err))
+	}()
 	username = strings.TrimSpace(username)
 	if !usernamePattern.MatchString(username) {
 		return model.User{}, errors.New("username must be 3-32 characters and use letters, digits, dot, underscore or dash")
@@ -62,16 +65,25 @@ func (u *UserService) Create(ctx context.Context, username, display, password st
 	return user, nil
 }
 func (u *UserService) List(ctx context.Context) ([]model.User, error) { return u.store.ListUsers(ctx) }
-func (u *UserService) SetEnabled(ctx context.Context, username string, enabled bool) error {
+func (u *UserService) SetEnabled(ctx context.Context, username string, enabled bool) (err error) {
+	action := "user.disable"
+	if enabled {
+		action = "user.enable"
+	}
+	defer func() { auditAction(ctx, u.store, "local_os", "", action, "user", username, metricResult(err)) }()
 	return u.store.SetUserEnabled(ctx, username, enabled, u.clock.Now())
 }
-func (u *UserService) SetRole(ctx context.Context, username string, role model.Role) error {
+func (u *UserService) SetRole(ctx context.Context, username string, role model.Role) (err error) {
+	defer func() { auditAction(ctx, u.store, "local_os", "", "user.role", "user", username, metricResult(err)) }()
 	if !role.Valid() {
 		return fmt.Errorf("invalid role")
 	}
 	return u.store.SetUserRole(ctx, username, role, u.clock.Now())
 }
-func (u *UserService) SetPassword(ctx context.Context, username, password string, mustChange bool) error {
+func (u *UserService) SetPassword(ctx context.Context, username, password string, mustChange bool) (err error) {
+	defer func() {
+		auditAction(ctx, u.store, "local_os", "", "user.password", "user", username, metricResult(err))
+	}()
 	hash, err := auth.HashPassword(password, u.passwordParams)
 	if err != nil {
 		return err

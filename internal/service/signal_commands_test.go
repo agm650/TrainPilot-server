@@ -36,6 +36,24 @@ func signalObserveBlock(t *testing.T, o *OccupancyService, state model.Occupancy
 	}
 }
 
+func awaitAuditDrain(t *testing.T, db *store.Store) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		stats := db.AuditStats()
+		if stats.Failed != 0 || stats.Dropped != 0 {
+			t.Fatalf("audit loss: %+v", stats)
+		}
+		if stats.Queued > 0 && stats.Queued == stats.Written {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("audit queue did not drain: %+v", stats)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func TestSignalManualPermissionsSafetyRecoveryAndAudit(t *testing.T) {
 	db, sim, bus := signalServiceFixture(t)
 	occupancy := signalOccupancyFixture(t, db, bus)
@@ -89,6 +107,7 @@ func TestSignalManualPermissionsSafetyRecoveryAndAudit(t *testing.T) {
 	if err := s.CommandAspect(ctx, model.User{ID: "admin", Role: model.RoleAdministrator}, "s1", "S"); err != nil {
 		t.Fatal(err)
 	}
+	awaitAuditDrain(t, db)
 	var denied, unsafe, attempts int
 	if err := db.DB.QueryRowContext(ctx, `SELECT count(*) FROM audit_events WHERE json_extract(details_json,'$.result')='denied'`).Scan(&denied); err != nil {
 		t.Fatal(err)
@@ -212,6 +231,7 @@ func TestSignalRestrictiveCommandPreemptsOpeningAndAuditsFailure(t *testing.T) {
 			awaitSignal(t, s, func(v model.SignalState) bool {
 				return v.CommandedAspect != nil && *v.CommandedAspect == "S" && !v.Pending
 			})
+			awaitAuditDrain(t, db)
 			rows, err := db.DB.QueryContext(context.Background(), `SELECT details_json FROM audit_events`)
 			if err != nil {
 				t.Fatal(err)

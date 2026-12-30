@@ -17,7 +17,7 @@ paths:
       operationId: health
       responses:
         '200':
-          description: Server is ready.
+          description: Process and HTTP API are alive.
           content:
             application/json:
               schema:
@@ -25,6 +25,30 @@ paths:
                 required: [status]
                 properties:
                   status: { const: ok }
+  /readyz:
+    get:
+      security: []
+      operationId: readiness
+      description: Tests bounded database access and essential worker progress. Station connectivity and track power are independent operational states.
+      responses:
+        '200':
+          description: Management services are ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: ready }
+        '503':
+          description: Management services are not ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: unavailable }
   /api/v1/system/info:
     get:
       security: []

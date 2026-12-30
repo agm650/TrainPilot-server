@@ -38,6 +38,9 @@ func (a *AuthService) SetLogger(logger *slog.Logger) { a.logger = logger }
 func (a *AuthService) Login(ctx context.Context, username, password, clientID, clientName, platform string) (pair TokenPair, err error) {
 	ctx, finishLog := observability.BeginOperation(ctx, a.logger, "auth", "login")
 	defer func() { finishLog(authLogResult(err)) }()
+	defer func() {
+		auditAction(ctx, a.store, "user", pair.User.ID, "auth.login", "account", pair.User.ID, authLogResult(err))
+	}()
 	user, err := a.users.verifyCredentials(ctx, username, password)
 	if err != nil {
 		return TokenPair{}, err
@@ -66,6 +69,7 @@ func (a *AuthService) Authenticate(ctx context.Context, token string) (user mode
 	started := time.Now()
 	defer func() {
 		if err != nil {
+			auditAction(ctx, a.store, "unknown", "", "auth.authenticate", "account", "", authLogResult(err))
 			observability.LogOperation(ctx, a.logger, "auth", "authenticate", "result", authLogResult(err), time.Since(started))
 		}
 	}()
@@ -101,6 +105,9 @@ func (a *AuthService) Authenticate(ctx context.Context, token string) (user mode
 func (a *AuthService) Refresh(ctx context.Context, token string) (pair TokenPair, err error) {
 	ctx, finishLog := observability.BeginOperation(ctx, a.logger, "auth", "refresh")
 	defer func() { finishLog(authLogResult(err)) }()
+	defer func() {
+		auditAction(ctx, a.store, "user", pair.User.ID, "auth.refresh", "account", pair.User.ID, authLogResult(err))
+	}()
 	sess, err := a.store.SessionByRefreshHash(ctx, auth.HashToken(token))
 	if err != nil {
 		return TokenPair{}, ErrInvalidRefreshToken
@@ -140,6 +147,9 @@ func (a *AuthService) Refresh(ctx context.Context, token string) (pair TokenPair
 func (a *AuthService) Logout(ctx context.Context, sessionID string) (err error) {
 	ctx, finishLog := observability.BeginOperation(ctx, a.logger, "auth", "logout")
 	defer func() { finishLog(authLogResult(err)) }()
+	defer func() {
+		auditAction(ctx, a.store, "session", sessionID, "auth.logout", "session", sessionID, authLogResult(err))
+	}()
 	return a.store.RevokeSession(ctx, sessionID, a.clock.Now())
 }
 

@@ -211,6 +211,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 		header := r.Header.Get("Authorization")
 		parts := strings.SplitN(header, " ", 2)
 		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+			s.store.QueueAudit(r.Context(), store.AuditEvent{ActorType: "unknown", Action: "auth.authenticate", TargetType: "account", Details: map[string]any{"result": "missing_token"}})
 			writeProblem(w, http.StatusUnauthorized, "missing_token", "Bearer token required")
 			return
 		}
@@ -231,7 +232,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 		}
 		ctx := context.WithValue(r.Context(), userKey, user)
 		ctx = context.WithValue(ctx, sessionKey, sess)
-		next.ServeHTTP(w, r.WithContext(ctx))
+		s.auditConfiguration(next, w, r.WithContext(ctx), user)
 	})
 }
 func statusFor(err error) int {

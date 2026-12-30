@@ -248,6 +248,9 @@ func (r *RailwayService) Turnouts(ctx context.Context) ([]model.Turnout, error) 
 func (r *RailwayService) SetTurnout(ctx context.Context, user model.User, id, position string) (err error) {
 	ctx, finishLog := observability.BeginOperation(ctx, r.logger, "railway", "set_turnout")
 	defer func() { finishLog(turnoutMetricResult(err)) }()
+	defer func() {
+		auditAction(ctx, r.store, "user", user.ID, "turnout.set", "turnout", id, turnoutMetricResult(err))
+	}()
 	started := time.Now()
 	defer func() {
 		result := turnoutMetricResult(err)

@@ -120,3 +120,8 @@ Composition du serveur et administration SQLite.
 | Reprise fiable | Conserver la distinction entre NULL et une valeur, les booléens 0/1 et les échéances UTC. Les comparaisons TEXT à fractions variables sont analysées dans REF-037. |
 | Résultat vérifiable | ErrNotFound, ErrConflict, annulation et erreur de stockage restent distinguables. Un résultat de commit incertain interdit toute annonce de succès ou répétition de commande active. |
 | Concurrence et composition | Configurer les PRAGMA par connexion. Les réglages de la connexion initiale et le pool à une connexion ne démontrent pas le comportement après remplacement. Cette qualification étendue relève de REF-018b. |
+
+Les opérations ajoutées en REF-033 suivent les mêmes frontières. `CheckReady`
+et `AuditStats` sont des lectures de diagnostic. `QueueAudit` assure la
+coordination du tampon d'audit au sein de la composition SQLite ; `AddAudit`
+reste l'écriture atomique persistante.

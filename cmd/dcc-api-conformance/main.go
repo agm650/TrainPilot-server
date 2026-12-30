@@ -99,6 +99,13 @@ func run(ctx context.Context, cfg configuration, output io.Writer) int {
 		err = fmt.Errorf("expected HTTP 200, got %d", status)
 	}
 	add("health endpoint is reachable", err)
+	status, err = c1.Do(ctx, http.MethodGet, "/readyz", nil, nil)
+	if status == http.StatusServiceUnavailable {
+		err = nil
+	} else if status != http.StatusOK && err == nil {
+		err = fmt.Errorf("expected readiness HTTP 200 or 503, got %d", status)
+	}
+	add("readiness endpoint reports management availability", err)
 	_, err = c1.Me(ctx)
 	add("protected endpoint rejects missing token", expectHTTPError(err, http.StatusUnauthorized, "authentication"))
 

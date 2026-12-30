@@ -33,10 +33,11 @@ type occupancyDiagnostics struct {
 }
 
 type OccupancyService struct {
-	store   *store.Store
-	events  *events.Bus
-	clock   clock.Clock
-	metrics *observability.Metrics
+	progress observability.WorkerProgress
+	store    *store.Store
+	events   *events.Bus
+	clock    clock.Clock
+	metrics  *observability.Metrics
 
 	mu                  sync.RWMutex
 	updateMu            sync.Mutex // Orders mutations together with their publications.
@@ -89,17 +90,23 @@ func (s *OccupancyService) Run(ctx context.Context, interval time.Duration) erro
 	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	s.progress.Beat()
+	defer s.progress.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
-			if err := s.Recompute(ctx); err != nil && !errors.Is(err, context.Canceled) {
-				return err
+			if err := s.Recompute(ctx); err == nil {
+				s.progress.Beat()
+			} else if ctx.Err() != nil {
+				return ctx.Err()
 			}
 		}
 	}
 }
+
+func (s *OccupancyService) WorkerReady() bool { return s.progress.Healthy(5 * time.Second) }
 
 func (s *OccupancyService) Observe(ctx context.Context, observation model.OccupancyObservation) error {
 	return s.ObserveBatch(ctx, []model.OccupancyObservation{observation})
