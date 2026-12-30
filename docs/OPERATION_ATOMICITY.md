@@ -40,7 +40,8 @@ idempotentes peuvent être réessayées. Les validations de terrain restent
 nécessaires pour qualifier la transmission et la position physique.
 
 La qualification runtime étendue de la connexion et les injections de
-pannes disque, commit et rollback restent suivies par REF-018b. Les tests
+pannes disque, commit et rollback sont décrites dans
+[REF-018b](SQLITE_RUNTIME_FAILURES.md). Les tests
 d'invariants et la couverture généralisée des contrats sont suivis par REF-019.
 Les essais à connexions indépendantes emploient des bases temporaires et
 n'autorisent pas deux contrôleurs sur une centrale.

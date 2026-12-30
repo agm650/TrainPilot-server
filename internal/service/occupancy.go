@@ -305,6 +305,7 @@ func (s *OccupancyService) Recompute(ctx context.Context) error {
 	}
 	persistedBlocks, err := s.store.ListBlocks(ctx)
 	if err != nil {
+		s.invalidateStorageObservations()
 		return err
 	}
 	now := s.clock.Now().UTC()
@@ -466,13 +467,18 @@ func aggregateBlock(blockID string, configs []model.ResolvedOccupancySensorMappi
 	return result, diagnostics
 }
 
-func (s *OccupancyService) resolvedMappings(ctx context.Context) ([]model.ResolvedOccupancySensorMapping, error) {
+func (s *OccupancyService) resolvedMappings(ctx context.Context) (resolved []model.ResolvedOccupancySensorMapping, err error) {
+	defer func() {
+		if err != nil {
+			s.invalidateStorageObservations()
+		}
+	}()
 	mappings, err := s.store.ListOccupancySensorMappings(ctx)
 	if err != nil {
 		return nil, err
 	}
 	providers := make(map[string]model.OccupancyProvider)
-	resolved := make([]model.ResolvedOccupancySensorMapping, 0, len(mappings))
+	resolved = make([]model.ResolvedOccupancySensorMapping, 0, len(mappings))
 	for _, mapping := range mappings {
 		provider, ok := providers[mapping.ProviderID]
 		if !ok {

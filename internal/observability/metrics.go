@@ -705,7 +705,7 @@ func (m *Metrics) RegisterSQLiteStats(stats func() sql.DBStats) {
 
 func (m *Metrics) ObserveStoreTransaction(result string) {
 	if m != nil {
-		m.storeTransactions.WithLabelValues(bounded(result, "commit", "rollback", "begin_error", "commit_error", "panic")).Inc()
+		m.storeTransactions.WithLabelValues(bounded(result, "commit", "rollback", "rollback_error", "begin_error", "commit_error", "panic")).Inc()
 	}
 }
 

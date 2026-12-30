@@ -203,6 +203,12 @@ func (d *DB) WithTransaction(ctx context.Context, fn func(*Tx) error) (err error
 		rollbackCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_, rollbackErr := conn.ExecContext(rollbackCtx, "ROLLBACK")
+		if rollbackErr != nil {
+			// The transaction state is uncertain (including SQLite's automatic
+			// rollback on SQLITE_FULL). Never lend this connection again.
+			_ = conn.Raw(func(any) error { return sqldriver.ErrBadConn })
+			result = "rollback_error"
+		}
 		return rollbackErr
 	}
 
@@ -232,7 +238,9 @@ func (d *DB) WithTransaction(ctx context.Context, fn func(*Tx) error) (err error
 	defer cancel()
 	if _, err := conn.ExecContext(commitCtx, "COMMIT"); err != nil {
 		result = "commit_error"
-		_ = rollback()
+		if rollbackErr := rollback(); rollbackErr != nil {
+			return errors.Join(fmt.Errorf("commit sqlite transaction: %w", err), fmt.Errorf("%w: %w", ErrRollbackFailed, rollbackErr))
+		}
 		return fmt.Errorf("commit sqlite transaction: %w", err)
 	}
 
