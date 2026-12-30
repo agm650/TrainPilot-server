@@ -1,0 +1,38 @@
+# Optional log collection for the existing Docker Compose stack.
+services:
+  loki:
+    image: grafana/loki:3.5.0
+    command: ["-config.file=/etc/loki/trainpilot.yml"]
+    volumes:
+      - ../deploy/monitoring/logs/loki.yml:/etc/loki/trainpilot.yml:ro
+      - loki-data:/loki
+    networks:
+      - monitoring
+
+  fluent-bit:
+    image: fluent/fluent-bit:4.0.4
+    command: ["-c", "/fluent-bit/etc/trainpilot.conf"]
+    environment:
+      TRAINPILOT_INSTANCE: ${TRAINPILOT_INSTANCE:-simulator}
+      TRAINPILOT_LOG_BUFFER_LIMIT: ${TRAINPILOT_LOG_BUFFER_LIMIT:-64M}
+    volumes:
+      - ../deploy/monitoring/logs/fluent-bit.conf:/fluent-bit/etc/trainpilot.conf:ro
+      - ../deploy/monitoring/logs/parsers.conf:/fluent-bit/etc/trainpilot-parsers.conf:ro
+      - ../deploy/monitoring/logs/labels.lua:/fluent-bit/etc/trainpilot-labels.lua:ro
+      - ${TRAINPILOT_LOG_DIR:?Set the dedicated TrainPilot log directory}:/trainpilot-logs:ro
+      - fluent-bit-state:/fluent-bit/state
+    networks:
+      - monitoring
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${TRAINPILOT_GRAFANA_PASSWORD:?Set a Grafana administrator password}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ../deploy/monitoring/logs/datasources:/etc/grafana/provisioning/datasources:ro
+
+volumes:
+  loki-data:
+  fluent-bit-state:

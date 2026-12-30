@@ -196,6 +196,103 @@ un STOP/OFF avec sink bloqué et une tentative automatique après contention
 SQLite, sans Loki. Le budget de tolérance de 2 s est exercé avec une horloge
 factice; les durées capturées mesurent les opérations serveur de test.
 
+## Collecte optionnelle des diagnostics (REF-035)
+
+Le serveur continue à produire ses journaux JSON localement. Le profil
+Docker Compose supplémentaire `monitoring/logs.compose.yml` ajoute Fluent
+Bit et Loki à la stack de monitoring existante. Il provisionne la source
+Loki `trainpilot-loki` dans Grafana. Les services de collecte ne sont pas
+requis pour démarrer dccd.
+
+### Démonstration isolée
+
+Construire le serveur et exécuter la recette sur une machine disposant de
+Docker Compose. Le script démarre un simulateur, une base et un socket
+privés. Il lance les services de collecte et Grafana dans un projet
+temporaire, puis retire leurs volumes de démonstration.
+
+```sh
+go build -o /tmp/trainpilot-log-demo-dccd ./cmd/dccd
+python3 scripts/check-log-collection.py --dccd /tmp/trainpilot-log-demo-dccd
+```
+
+Cette recette vérifie les six phases corrélées d'un STOP via l'API Grafana,
+les quatre labels, l'accès authentifié, la rotation SIGHUP, le STOP/OFF et
+la readiness pendant l'arrêt de Loki et du collecteur, puis la reprise.
+Elle réduit le tampon à 4 Mio, injecte des diagnostics synthétiques et
+exerce la saturation. Elle est incluse dans le job snapshot de la CI.
+
+### Activation sur une installation
+
+- Configurer `logging.format: "json"` et un `logging.file` dans un
+  répertoire exclusivement réservé aux diagnostics dccd. Sous systemd,
+  conserver le fichier et la rotation décrits ci-dessus. Pour collecter
+  stdout/stderr hors systemd (y compris macOS), lancer dccd sans
+  `logging.file` avec une redirection vers un fichier dédié, par exemple
+  `dccd serve --config config.json >> "$TRAINPILOT_LOG_DIR/dccd.log" 2>&1`.
+  Le superviseur doit alors gérer la rotation et la réouverture de la
+  redirection. Sous systemd, préférer le fichier natif avec SIGHUP.
+- Donner au collecteur un accès en lecture au répertoire (fichiers 0640)
+  et réserver l'écriture à dccd et au gestionnaire de rotation.
+  Les volumes d'état et de Loki contiennent des diagnostics et doivent
+  bénéficier de la même protection. Adapter les UID/GID si nécessaire.
+- Définir `TRAINPILOT_LOG_DIR` sur ce répertoire absolu,
+  `TRAINPILOT_INSTANCE` sur un nom stable et unique par instance
+  (caractères alphanumériques, tirets et points), et
+  `TRAINPILOT_GRAFANA_PASSWORD` via un environnement protégé.
+  Utiliser un mot de passe unique. Sur un volume Grafana existant,
+  le mot de passe d'administration existant reste applicable.
+
+```sh
+docker compose -f monitoring/docker-compose.yml -f monitoring/logs.compose.yml up -d
+```
+
+Grafana et Prometheus sont accessibles sur loopback. Loki et Fluent Bit
+restent sur le réseau interne Compose. Pour un déploiement distant,
+prévoir un réseau privé, un proxy TLS authentifié et des comptes Grafana
+réservés aux administrateurs. Loki mono-instance utilise un stockage local
+sans authentification propre et doit rester inaccessible aux clients directs.
+Le profil de production doit dimensionner le stockage, les sauvegardes et
+la supervision selon le débit réel. La configuration d'exemple n'active
+aucune collecte sur une installation existante.
+
+### Recherche et comportement en dégradation
+
+Dans Grafana Explore, sélectionner TrainPilot Loki et exécuter
+`{service="trainpilot",instance="simulator"} | json | operation="emergency_stop"`.
+Copier un `operation_id` et rechercher ses phases avec
+`{service="trainpilot"} | json | operation_id="<ID>"`.
+Pour une panne de base, filtrer `component="control"` ou `component="store"`
+et examiner les résultats et raisons. Les seuls labels indexés sont
+`service`, `instance`, `level` et `component`. Les valeurs inconnues
+de niveau/composant sont regroupées sous `other`. Le champ `time` UTC
+conserve l'heure d'émission, l'horodatage Loki représente la lecture par
+Fluent Bit. Les lignes non structurées sont ignorées.
+
+Fluent Bit conserve les offsets de lecture et les chunks en attente dans
+un volume persistant. La file de livraison à Loki est limitée par défaut
+à 64 Mio (`TRAINPILOT_LOG_BUFFER_LIMIT`). Lorsque cette limite est dépassée,
+les chunks les plus anciens sont évincés. La rotation de fichier garde
+également l'ancien inode sous surveillance pendant 10 s. Une absence
+prolongée du collecteur, la suppression d'archives ou une saturation
+peuvent perdre des diagnostics. Surveiller les erreurs du collecteur,
+l'espace libre, les compteurs de pertes du serveur et les échecs de
+livraison. En cas d'incident, conserver les journaux locaux utiles avant
+rotation.
+
+Loki conserve les diagnostics pendant 7 jours avec le compactor TSDB
+et un index sur 24 h. Cette durée est une politique d'exemple indépendante
+de l'audit SQLite. La limite du tampon concerne la file de sortie et la
+rétention Loki concerne l'âge des données. Dimensionner et surveiller
+séparément les volumes et l'espace utilisé par les fichiers locaux.
+Les commandes STOP/OFF et la disponibilité de dccd restent indépendantes
+des services de collecte.
+
+Références : [Fluent Bit Tail](https://docs.fluentbit.io/manual/data-pipeline/inputs/tail),
+[gestion du tampon](https://docs.fluentbit.io/manual/administration/backpressure),
+[sortie Loki](https://docs.fluentbit.io/manual/data-pipeline/outputs/loki)
+et [rétention Loki](https://grafana.com/docs/loki/latest/operations/storage/retention/).
+
 ## Configuration
 
 ```json

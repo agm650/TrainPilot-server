@@ -110,3 +110,8 @@ jobs:
 
       - name: Check Prometheus rules and live Grafana provisioning
         run: python3 scripts/check-monitoring.py
+
+      - name: Qualify optional Fluent Bit and Loki with the simulator
+        run: |
+          go build -o "$RUNNER_TEMP/trainpilot-log-demo-dccd" ./cmd/dccd
+          python3 scripts/check-log-collection.py --dccd "$RUNNER_TEMP/trainpilot-log-demo-dccd"
