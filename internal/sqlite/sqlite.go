@@ -75,14 +75,18 @@ func OpenWithJournalMode(path, journalMode string) (*DB, error) {
 	if journalMode != "wal" && journalMode != "memory" {
 		return nil, fmt.Errorf("unsupported SQLite journal mode %q", journalMode)
 	}
-	sqlDB, err := sql.Open("sqlite", path)
+	separator := "?"
+	if strings.Contains(path, "?") {
+		separator = "&"
+	}
+	sqlDB, err := sql.Open("sqlite", path+separator+"_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite database: %w", err)
 	}
 
 	// A single connection preserves the former wrapper's behaviour, prevents
-	// separate :memory: databases from being created by the pool, and ensures
-	// all connection-local PRAGMAs remain effective.
+	// separate :memory: databases from being created by the pool. The DSN
+	// applies connection-local PRAGMAs even when database/sql replaces a connection.
 	sqlDB.SetMaxOpenConns(1)
 	sqlDB.SetMaxIdleConns(1)
 	sqlDB.SetConnMaxLifetime(0)
@@ -96,12 +100,6 @@ func OpenWithJournalMode(path, journalMode string) (*DB, error) {
 		return nil, fmt.Errorf("connect to sqlite database: %w", err)
 	}
 
-	for _, pragma := range []string{"PRAGMA foreign_keys=ON", "PRAGMA busy_timeout=5000"} {
-		if _, err := sqlDB.ExecContext(ctx, pragma); err != nil {
-			_ = sqlDB.Close()
-			return nil, fmt.Errorf("configure sqlite (%s): %w", pragma, err)
-		}
-	}
 	var activeJournalMode string
 	if err := sqlDB.QueryRowContext(ctx, "PRAGMA journal_mode="+journalMode).Scan(&activeJournalMode); err != nil {
 		_ = sqlDB.Close()

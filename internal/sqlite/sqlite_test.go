@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql/driver"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -124,5 +125,26 @@ func TestWithTransactionRollsBack(t *testing.T) {
 	}
 	if count != 0 {
 		t.Fatalf("expected rollback to leave no rows, got %d", count)
+	}
+}
+
+func TestPragmasSurviveConnectionReplacement(t *testing.T) {
+	ctx := context.Background()
+	d, err := Open(filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	conn, err := d.db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+	_ = conn.Close()
+	for pragma, want := range map[string]int{"foreign_keys": 1, "busy_timeout": 5000} {
+		var got int
+		if err := d.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil || got != want {
+			t.Errorf("%s = %d (want %d), err=%v", pragma, got, want, err)
+		}
 	}
 }

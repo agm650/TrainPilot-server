@@ -29,6 +29,8 @@ type ControlService struct {
 	storageFault                 atomic.Uint64 // Nonzero while the live lease inventory is uncertain.
 	faultMu                      sync.Mutex
 	faultStopSent                bool
+	faultSince                   time.Time
+	faultStopRequired            bool
 	recoveredOffs                bool // Protected by the command gate.
 	store                        *store.Store
 	station                      station.CommandStation
@@ -544,6 +546,9 @@ func (c *ControlService) Acquire(ctx context.Context, user model.User, sess mode
 	if _, err := c.store.GetLocomotive(ctx, locoID); err != nil {
 		return model.ControlLease{}, err
 	}
+	if c.storageFault.Load() != 0 {
+		return model.ControlLease{}, ErrStorageUnavailable
+	}
 	now := c.clock.Now()
 	lease = model.ControlLease{ID: newID(), LocomotiveID: locoID, UserID: user.ID, SessionID: sess.ID, State: model.LeaseActive, AcquiredAt: now, RenewedAt: now, ExpiresAt: now.Add(c.leaseTTL), HeartbeatMillis: c.leaseTTL.Milliseconds() / 3}
 	if err := c.store.CreateLease(ctx, lease); err != nil {
@@ -700,7 +705,7 @@ func (c *ControlService) Release(ctx context.Context, id string, sess model.Sess
 	lease, err := c.store.GetLease(ctx, id)
 	if err != nil {
 		if ctx.Err() == nil && !errors.Is(err, store.ErrNotFound) {
-			return errors.Join(ErrStorageUnavailable, err, c.storageStop(ctx))
+			return errors.Join(ErrStorageUnavailable, err, c.storageStop(ctx, err))
 		}
 		return err
 	}
@@ -709,7 +714,7 @@ func (c *ControlService) Release(ctx context.Context, id string, sess model.Sess
 	}
 	err = c.stopAndScheduleRelease(ctx, lease, "client_release")
 	if errors.Is(err, ErrStorageUnavailable) {
-		return errors.Join(err, c.storageStop(ctx))
+		return errors.Join(err, c.storageStop(ctx, err))
 	}
 	return err
 }
@@ -876,14 +881,23 @@ func (c *ControlService) Function(ctx context.Context, sess model.Session, locoI
 	return nil
 }
 
-// A failed safety read must not consume the deadline for the station STOP.
-func (c *ControlService) storageStop(ctx context.Context) error {
+const storageTimeoutBudget = 2 * time.Second
+
+// Brief contention inhibits driving immediately. A continuous deadline
+// failure must cross the budget before an emergency stop is required.
+// Other storage errors establish an immediate loss of the inventory.
+func (c *ControlService) storageStop(ctx context.Context, cause error) error {
 	c.faultMu.Lock()
 	defer c.faultMu.Unlock()
+	now := c.clock.Now()
 	if c.storageFault.Add(1) == 1 {
-		slog.Error("control lease inventory unavailable; requesting emergency stop")
+		c.faultSince = now
+		slog.Warn("control lease inventory unavailable; driving inhibited")
 	}
-	if c.faultStopSent {
+	if !errors.Is(cause, context.DeadlineExceeded) || now.Sub(c.faultSince) >= storageTimeoutBudget {
+		c.faultStopRequired = true
+	}
+	if !c.faultStopRequired || c.faultStopSent {
 		return nil
 	}
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
@@ -892,6 +906,17 @@ func (c *ControlService) storageStop(ctx context.Context) error {
 	c.metrics.ObserveLeaseOperation("storage_stop", metricResult(err))
 	c.faultStopSent = err == nil
 	return err
+}
+
+func (c *ControlService) clearStorageFaultLocked(generation uint64) bool {
+	if !c.storageFault.CompareAndSwap(generation, 0) {
+		return false
+	}
+	c.faultStopSent = false
+	c.faultStopRequired = false
+	c.faultSince = time.Time{}
+	slog.Info("control lease inventory reconciled")
+	return true
 }
 
 func (c *ControlService) Sweep(ctx context.Context) (result error) {
@@ -907,7 +932,13 @@ func (c *ControlService) Sweep(ctx context.Context) (result error) {
 		return ctx.Err()
 	}
 	if err != nil {
-		stopErr := c.storageStop(ctx)
+		stopErr := c.storageStop(ctx, err)
+		c.faultMu.Lock()
+		required := c.faultStopRequired
+		c.faultMu.Unlock()
+		if !required {
+			return errors.Join(ErrStorageUnavailable, err, stopErr)
+		}
 		// Release known momentaries even if SQLite cannot record the OFF.
 		offCtx, end := context.WithTimeout(ctx, 2*time.Second)
 		defer end()
@@ -920,16 +951,27 @@ func (c *ControlService) Sweep(ctx context.Context) (result error) {
 	}
 	if generation != 0 {
 		c.faultMu.Lock()
-		sent := c.faultStopSent
+		required, sent := c.faultStopRequired, c.faultStopSent
 		c.faultMu.Unlock()
-		if !sent {
-			return errors.Join(ErrStorageUnavailable, c.storageStop(ctx))
+		if required && !sent {
+			return errors.Join(ErrStorageUnavailable, c.storageStop(ctx, ErrStorageUnavailable))
 		}
 	}
 	result = c.sweepMomentaryFunctions(ctx)
 	if errors.Is(result, ErrStorageUnavailable) {
-		return errors.Join(result, c.storageStop(ctx))
+		return errors.Join(result, c.storageStop(ctx, result))
 	}
+	// A readable inventory and its momentary dependencies clear a transient
+	// timeout without expiring otherwise valid leases.
+	c.faultMu.Lock()
+	if c.storageFault.Load() != generation {
+		c.faultMu.Unlock()
+		return errors.Join(result, ErrStorageUnavailable)
+	}
+	if generation != 0 && !c.faultStopRequired && c.clearStorageFaultLocked(generation) {
+		generation = 0
+	}
+	c.faultMu.Unlock()
 	for _, l := range leases {
 		if l.State == model.LeaseActive {
 			if generation != 0 || !l.ExpiresAt.After(now) {
@@ -975,14 +1017,11 @@ func (c *ControlService) Sweep(ctx context.Context) (result error) {
 		}
 	}
 	if errors.Is(result, ErrStorageUnavailable) {
-		return errors.Join(result, c.storageStop(ctx))
+		return errors.Join(result, c.storageStop(ctx, result))
 	}
 	if generation != 0 && result == nil {
 		c.faultMu.Lock()
-		if c.storageFault.CompareAndSwap(generation, 0) {
-			c.faultStopSent = false
-			slog.Info("control lease inventory reconciled")
-		}
+		c.clearStorageFaultLocked(generation)
 		c.faultMu.Unlock()
 	}
 	return result

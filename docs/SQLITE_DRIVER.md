@@ -37,11 +37,10 @@ inactive. Ce choix :
 
 - conserve la sérialisation de l'ancienne implémentation ;
 - garantit qu'une base `:memory:` reste unique ;
-- maintient les PRAGMA de connexion (`foreign_keys` et `busy_timeout`) ;
+- applique `foreign_keys=1` et `busy_timeout=5000` via le DSN à chaque connexion ;
 - convient à la charge attendue d'un serveur pilotant une seule centrale.
 
-Une évolution vers plusieurs connexions nécessiterait d'appliquer les PRAGMA à
-chaque nouvelle connexion et de revoir les tests de concurrence.
+Une évolution vers plusieurs connexions nécessiterait de revoir les tests de concurrence. Le test TestPragmasSurviveConnectionReplacement vérifie les réglages après remplacement de la connexion.
 
 ## Transactions
 

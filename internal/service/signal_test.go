@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -16,7 +17,7 @@ import (
 
 func signalServiceFixture(t *testing.T) (*store.Store, *simulator.Simulator, *events.Bus) {
 	t.Helper()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "signals.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

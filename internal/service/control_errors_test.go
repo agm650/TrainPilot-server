@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/sqlite"
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/station/simulator"
 	"github.com/agm650/TrainPilot-server/internal/store"
@@ -299,5 +300,68 @@ func TestStorageStopRetriesOfflineAndReconcilesLiveLease(t *testing.T) {
 	stored, err = db.GetLease(ctx, l.ID)
 	if err != nil || stored.State != model.LeaseReleased || !sim.Snapshot().EmergencyStop {
 		t.Fatal("lease release or emergency interlock incorrect")
+	}
+}
+
+func TestStorageContentionInhibitsBeforeEmergencyStop(t *testing.T) {
+	ctx := context.Background()
+	c, db, sim, clk, user, sess := newControlFixture(t)
+	if err := c.SetTrackPower(ctx, user, true); err != nil {
+		t.Fatal(err)
+	}
+	l, err := c.Acquire(ctx, user, sess, "loco-bb26001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Throttle(ctx, user, sess, l.LocomotiveID, l.ID, 40, station.Forward); err != nil {
+		t.Fatal(err)
+	}
+	lock := func() func() {
+		entered, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+		go func() {
+			done <- db.DB.WithTransaction(ctx, func(*sqlite.Tx) error { close(entered); <-release; return nil })
+		}()
+		<-entered
+		return func() {
+			close(release)
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	unlock := lock()
+	err = c.Sweep(ctx)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		unlock()
+		t.Fatalf("probe result %v", err)
+	}
+	if _, err := c.Heartbeat(ctx, l.ID, sess); !errors.Is(err, ErrStorageUnavailable) {
+		unlock()
+		t.Fatalf("heartbeat was not inhibited: %v", err)
+	}
+	unlock()
+	if sim.Snapshot().EmergencyStop {
+		t.Fatal("transient contention triggered STOP")
+	}
+	if err := c.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Heartbeat(ctx, l.ID, sess); err != nil {
+		t.Fatal(err)
+	}
+	if sim.Loco(2601).Speed != 0.4 {
+		t.Fatal("transient contention stopped an active lease")
+	}
+	unlock = lock()
+	err = c.Sweep(ctx)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		unlock()
+		t.Fatalf("probe result %v", err)
+	}
+	clk.Advance(storageTimeoutBudget)
+	err = c.Sweep(ctx)
+	unlock()
+	if !errors.Is(err, ErrStorageUnavailable) || !sim.Snapshot().EmergencyStop || sim.Loco(2601).Speed != 0 {
+		t.Fatalf("persistent contention did not stop: %v", err)
 	}
 }

@@ -79,7 +79,9 @@ acceptance does not establish a physical standstill.
 
 If the monitor cannot read the live leases, the server inhibits new driving and
 requests a station-wide emergency stop. The inventory probe has a 250 ms budget
-per monitor cycle. The STOP attempt has its own two-second deadline. A failed
+per monitor cycle. On a timeout, driving is inhibited immediately; the emergency
+stop is required after two seconds of continuous timeout failures. A definitive
+read error requires immediate STOP. The STOP attempt has its own two-second deadline. A failed
 transmission remains pending for the next cycle. HTTP control requires a
 verifiable session, including for emergency stop and power OFF. When SQLite
 cannot verify it, the API returns HTTP 503. Use the local station control.
