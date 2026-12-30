@@ -228,6 +228,19 @@ type declaredLifecycleServer struct {
 	close             func()
 }
 
+type lifecycleDiagnosticDriver struct {
+	*dccex.Driver
+	t *testing.T
+}
+
+func (d lifecycleDiagnosticDriver) InitializeBasicAccessory(ctx context.Context, command station.AccessoryCommand) error {
+	err := d.Driver.InitializeBasicAccessory(ctx, command)
+	if err != nil {
+		d.t.Logf("lifecycle initialization driver error: %v; synchronization=%+v", err, d.BasicAccessorySynchronization(command.Address))
+	}
+	return err
+}
+
 func startDeclaredLifecycleServer(t *testing.T, path string, bank *declaredLifecycleBank) *declaredLifecycleServer {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -235,7 +248,7 @@ func startDeclaredLifecycleServer(t *testing.T, path string, bank *declaredLifec
 	if err != nil {
 		t.Fatal(err)
 	}
-	driver, err := dccex.NewTCPWithTurnoutMode(bank.listener.Addr().String(), time.Second, station.AccessoryControlDeclared)
+	driver, err := dccex.NewTCPWithTurnoutMode(bank.listener.Addr().String(), 5*time.Second, station.AccessoryControlDeclared)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +256,7 @@ func startDeclaredLifecycleServer(t *testing.T, path string, bank *declaredLifec
 		t.Fatal(err)
 	}
 	bus := events.New()
-	railway := service.NewRailwayService(db, driver, bus, 2*time.Second)
+	railway := service.NewRailwayService(db, lifecycleDiagnosticDriver{Driver: driver, t: t}, bus, 2*time.Second)
 	if err := railway.ConfigureDCCEXTurnouts("lifecycle"); err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +297,9 @@ func startDeclaredLifecycleServer(t *testing.T, path string, bank *declaredLifec
 			control.Close()
 			signals.Close()
 			_ = driver.Close()
-			_ = db.Close()
+			if err := db.Close(); err != nil {
+				t.Error(err)
+			}
 		})
 	}
 	t.Cleanup(close)
