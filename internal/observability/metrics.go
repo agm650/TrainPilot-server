@@ -311,6 +311,15 @@ func New(databasePath string) *Metrics {
 }
 
 // RegisterAuditStats exports persistence outcomes independently of log sinks.
+func (m *Metrics) RegisterAuditAggregation(count func() uint64) {
+	if m != nil {
+		m.registry.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{
+			Name: "trainpilot_audit_anonymous_aggregated_total",
+			Help: "Anonymous authentication failures combined into bounded audit summaries.",
+		}, func() float64 { return float64(count()) }))
+	}
+}
+
 func (m *Metrics) RegisterAuditStats(stats func() (uint64, uint64, uint64, uint64)) {
 	if m == nil {
 		return

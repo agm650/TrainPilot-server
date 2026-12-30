@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
+	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 func TestAuditUnavailableDoesNotBlockEmergencyStopOrPowerOff(t *testing.T) {
@@ -23,6 +24,9 @@ func TestAuditUnavailableDoesNotBlockEmergencyStopOrPowerOff(t *testing.T) {
 		})
 	}()
 	<-entered
+	for range 1000 {
+		db.QueueAudit(ctx, store.AuditEvent{Action: "auth.authenticate", Details: map[string]any{"result": "invalid_access_token"}})
+	}
 	commands := make(chan error, 1)
 	go func() {
 		if err := control.EmergencyStop(ctx, user); err != nil {

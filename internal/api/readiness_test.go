@@ -123,3 +123,24 @@ func TestCriticalAuditRecordsActorAndOutcome(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAnonymousHTTPFailuresProduceBoundedAudit(t *testing.T) {
+	f := newDetailedHTTPFixture(t)
+	for i := range 1000 {
+		request := httptest.NewRequest(http.MethodGet, "/api/v1/locomotives", nil)
+		if i%2 == 0 {
+			request.Header.Set("Authorization", "Bearer invalid-review-token")
+		}
+		response := httptest.NewRecorder()
+		f.api.Handler().ServeHTTP(response, request)
+		if response.Code != http.StatusUnauthorized {
+			t.Fatalf("anonymous request status=%d", response.Code)
+		}
+	}
+	if stats := f.db.AuditStats(); stats.Aggregated != 999 || stats.Dropped != 0 {
+		t.Fatalf("anonymous audit stats: %+v", stats)
+	}
+	if err := f.dispatcher.EmergencyStop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}

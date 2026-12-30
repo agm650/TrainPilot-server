@@ -71,6 +71,7 @@ func (s *Store) SetMetrics(metrics *observability.Metrics) {
 			v := s.AuditStats()
 			return v.Queued, v.Written, v.Failed, v.Dropped
 		})
+		metrics.RegisterAuditAggregation(func() uint64 { return s.AuditStats().Aggregated })
 	}
 }
 

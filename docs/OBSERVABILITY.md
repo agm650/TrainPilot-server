@@ -135,10 +135,24 @@ les codes bornés, l'identifiant de corrélation interne quand disponible et
 les cibles nécessaires. Les secrets, hashes, mots de passe et corps des
 requêtes sont exclus.
 
+Les échecs anonymes d'authentification sont regroupés par action
+(`auth.authenticate`, `auth.login`, `auth.refresh`) sur des fenêtres d'une
+minute. Le premier échec est enregistré immédiatement. Les suivants alimentent
+un résumé avec le total, les raisons bornées et les dates de la fenêtre.
+Le résumé est envoyé à l'expiration de la fenêtre ou à l'arrêt du serveur.
+Les trois fenêtres et leurs compteurs ont une taille bornée. Aucun jeton,
+nom de compte fourni ou adresse source ne sert de clé d'agrégation.
+`trainpilot_audit_anonymous_aggregated_total` compte les tentatives regroupées.
+Ce regroupement limite les écritures d'audit et laisse la limitation des
+requêtes et des vérifications de mots de passe à REF-015.
+
 Le tampon en mémoire du journal persistant est alimenté en parallèle ou après
 la décision. Seuls les événements effectivement écrits sont durables. Un arrêt
 brutal du processus peut perdre les événements encore en attente.
-Il contient au plus 256 événements. Le worker accorde 100 ms à chaque
+La file réservée aux événements identifiés, administratifs et de sécurité
+contient au plus 256 événements. Les premiers échecs anonymes et leurs résumés
+utilisent une file distincte de 16 événements, traitée après la file réservée.
+Une saturation de celle-ci reste possible et est comptabilisée. Le worker accorde 100 ms à chaque
 écriture SQLite. L'échec ou la saturation incrémentent
 `trainpilot_audit_events_total{result="error"|"dropped"}` et produisent un
 diagnostic structuré. Les résultats `queued` et `written` permettent de
