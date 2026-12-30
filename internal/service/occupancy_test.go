@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -24,7 +25,7 @@ type occupancyTestFixture struct {
 func newOccupancyTestFixture(t *testing.T, providers []model.OccupancyProvider, mappings []model.OccupancySensorMapping) *occupancyTestFixture {
 	t.Helper()
 	ctx := context.Background()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

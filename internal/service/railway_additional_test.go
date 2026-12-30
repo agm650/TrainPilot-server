@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -14,7 +15,7 @@ import (
 
 func TestRailwayListsAndMutations(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		cancel()
 		t.Fatal(err)

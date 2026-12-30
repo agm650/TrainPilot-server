@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -14,7 +15,7 @@ import (
 
 func newUserServiceFixture(t *testing.T) (*UserService, *store.Store, *clock.Fake) {
 	t.Helper()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

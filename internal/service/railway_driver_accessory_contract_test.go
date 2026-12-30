@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"net"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -86,7 +87,7 @@ func TestRailwayServiceUsesCommonLogicalFixturesWithEveryDriver(t *testing.T) {
 				definition.DesiredPosition = ""
 				definition.ReportedPosition = ""
 				definition.Quality = ""
-				db, err := store.Open(":memory:")
+				db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -153,7 +154,7 @@ func TestRailwayServiceAcceptsExternalZ21AccessoryReport(t *testing.T) {
 	}
 	defer driver.Close()
 	definition := turnoutfixture.Simple()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

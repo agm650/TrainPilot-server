@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -15,7 +16,7 @@ import (
 
 func TestRBusFrameTransferIsAtomicAndLogsFinalOccupiedSet(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +116,7 @@ func TestRBusFrameTransferIsAtomicAndLogsFinalOccupiedSet(t *testing.T) {
 
 func TestFeedbackBatchUpdatesAllBlocksBeforePublication(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

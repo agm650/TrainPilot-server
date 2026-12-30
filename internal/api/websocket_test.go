@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ func newWebsocketFixtureWithStation(t *testing.T, accessTTL time.Duration, wrap 
 func newWebsocketFixtureWithStationAndMetrics(t *testing.T, accessTTL time.Duration, wrap func(*simulator.Simulator) station.CommandStation, metrics *observability.Metrics, configure ...func(*store.Store)) websocketFixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

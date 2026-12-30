@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -108,7 +109,7 @@ func TestCompoundTurnoutHTTPToDriverAndWebSocket(t *testing.T) {
 
 func newTurnoutDriverHTTPFixture(t *testing.T, ctx context.Context, driver station.CommandStation) (*httptest.Server, *client.Client, string) {
 	t.Helper()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

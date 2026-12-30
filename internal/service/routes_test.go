@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ func newRouteFixture(t *testing.T) (*RouteService, *RailwayService, *store.Store
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +162,7 @@ func TestRouteOccupancyDuringTurnoutCommand(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
-			db, err := store.Open(":memory:")
+			db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 			if err != nil {
 				t.Fatal(err)
 			}

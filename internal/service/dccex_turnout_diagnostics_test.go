@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -17,7 +18,7 @@ import (
 
 func TestDCCEXTurnoutDiagnosticsAreReadOnlyAndExposeLocalErrors(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +51,7 @@ func TestDCCEXTurnoutDiagnosticsAreReadOnlyAndExposeLocalErrors(t *testing.T) {
 
 func TestTurnoutIdenticalObservationsDoNotPublishTransitions(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

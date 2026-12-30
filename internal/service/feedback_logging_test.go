@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ func (w feedbackLogWriter) Write(p []byte) (int, error) {
 }
 
 func TestFeedbackLoggingIncludesMappedAndUnmappedRBusInputs(t *testing.T) {
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +102,7 @@ func TestFeedbackLoggingIncludesMappedAndUnmappedRBusInputs(t *testing.T) {
 }
 
 func TestRBusFeedbackLogsOccupiedAddressesOnStateChanges(t *testing.T) {
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

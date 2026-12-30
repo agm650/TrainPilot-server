@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ func newControlFixture(t *testing.T) (*ControlService, *store.Store, *simulator.
 
 func newControlFixtureWithStation(t *testing.T, commandStation station.CommandStation) (*ControlService, *store.Store, *clock.Fake, model.User, model.Session) {
 	t.Helper()
-	return newControlFixtureWithDatabase(t, commandStation, ":memory:")
+	return newControlFixtureWithDatabase(t, commandStation, filepath.Join(t.TempDir(), "control.db"))
 }
 
 func newControlFixtureWithDatabase(t *testing.T, commandStation station.CommandStation, database string) (*ControlService, *store.Store, *clock.Fake, model.User, model.Session) {

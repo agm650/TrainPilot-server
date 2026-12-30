@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ func (d *changingFeedbackStation) FeedbackState() station.FeedbackState {
 
 func TestFeedbackGenerationChangeDuringApplyDoesNotPolluteTransitionLogs(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +129,7 @@ func TestFeedbackEarlyDiscardIdentifiesUnavailableOrObsoleteStream(t *testing.T)
 		{"unmapped_epoch_changes_during_mapping", true, 8, 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			db, err := store.Open(":memory:")
+			db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,12 +15,15 @@ import (
 
 type recoveringSignalDriver struct {
 	*simulator.Simulator
-	attempts atomic.Int32
+	mu       sync.Mutex
+	attempts []time.Time
 	fail     atomic.Bool
 }
 
 func (d *recoveringSignalDriver) SetExtendedAccessory(ctx context.Context, c station.ExtendedAccessoryCommand) error {
-	d.attempts.Add(1)
+	d.mu.Lock()
+	d.attempts = append(d.attempts, time.Now())
+	d.mu.Unlock()
 	if d.fail.Load() {
 		return errors.New("offline decoder")
 	}
@@ -45,13 +49,24 @@ func TestSignalRecoveryRetriesStopBeforeOpeningAndDoesNotConfirmFailure(t *testi
 	for range 20 {
 		s.reconcile()
 	}
-	if d.attempts.Load() != 1 {
-		t.Fatal("retry storm", d.attempts.Load())
-	}
 	d.fail.Store(false)
 	state = awaitSignal(t, s, func(v model.SignalState) bool { return v.CommandedAspect != nil && !v.Pending && v.Error == nil })
 	if *state.CommandedAspect != "S" {
 		t.Fatal(state)
+	}
+	d.mu.Lock()
+	attempts := append([]time.Time(nil), d.attempts...)
+	d.mu.Unlock()
+	if len(attempts) < 2 {
+		t.Fatal("missing recovery attempt")
+	}
+	// A slow runner can legitimately cross the retry deadline while reconciling.
+	// Check the backoff between actual attempts instead of assuming 20 cycles
+	// always fit within the initial 250 ms budget.
+	for i := 1; i < len(attempts); i++ {
+		if interval := attempts[i].Sub(attempts[i-1]); interval < 250*time.Millisecond {
+			t.Fatalf("retry storm: attempt %d after %v", i+1, interval)
+		}
 	}
 	if err := s.CommandAspect(context.Background(), signalDispatcher, "s1", "VL"); err != nil {
 		t.Fatal(err)

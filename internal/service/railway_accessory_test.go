@@ -106,7 +106,7 @@ func TestRailwayServiceRejectsUndefinedSingleSlipCombinationWithoutCommand(t *te
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	turnout := turnoutfixture.SingleSlip()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -394,7 +394,7 @@ func TestRailwayServiceTripleUsesOnlySafeIntermediateVectors(t *testing.T) {
 	turnout := tripleTurnout()
 	turnout.DesiredPosition = "left"
 	turnout.ReportedPosition = "left"
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,7 +458,7 @@ func TestRailwayServiceIgnoresStaleConfirmationForNewCommand(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	turnout := model.NewSimpleTurnout("simple", "Simple", 12, "straight", "straight")
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -532,7 +532,7 @@ func TestRailwayServiceAllowsDifferentTurnoutsInParallel(t *testing.T) {
 	defer cancel()
 	first := model.NewSimpleTurnout("first", "First", 31, "straight", "straight")
 	second := model.NewSimpleTurnout("second", "Second", 32, "straight", "straight")
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -575,7 +575,7 @@ func TestRailwayServiceHandlesTwentyTurnoutsAndExternalReportsConcurrently(t *te
 			"",
 		)
 	}
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -703,7 +703,7 @@ func newAccessoryRailwayService(t *testing.T, ctx context.Context, turnout model
 }
 
 func newAccessoryRailwayServiceWithTimeout(t *testing.T, ctx context.Context, turnout model.Turnout, timeout time.Duration) (*store.Store, *simulator.Simulator, *RailwayService) {
-	return newAccessoryRailwayServiceWithTimeoutAtPath(t, ctx, turnout, timeout, ":memory:")
+	return newAccessoryRailwayServiceWithTimeoutAtPath(t, ctx, turnout, timeout, filepath.Join(t.TempDir(), "test.db"))
 }
 
 func newAccessoryRailwayServiceWithTimeoutAtPath(t *testing.T, ctx context.Context, turnout model.Turnout, timeout time.Duration, path string) (*store.Store, *simulator.Simulator, *RailwayService) {

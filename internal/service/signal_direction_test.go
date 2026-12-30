@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -59,7 +60,7 @@ func TestDirectionEstablishedPathMatrix(t *testing.T) {
 
 func TestDirectionRequiresFreshTurnoutAfterReconnect(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

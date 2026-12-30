@@ -9,6 +9,7 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/station/simulator"
 	"github.com/agm650/TrainPilot-server/internal/store"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -46,7 +47,7 @@ func (d *initTurnoutFixture) InvalidateBasicAccessory(address int) {
 }
 func TestExplicitTurnoutInitializationSequenceAndGuards(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

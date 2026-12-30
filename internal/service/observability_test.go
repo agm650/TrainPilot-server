@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -70,7 +71,7 @@ func TestRouteMetricResultDistinguishesLateInvalidation(t *testing.T) {
 func TestSimulatorFeedbackMetrics(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +110,7 @@ func TestTurnoutCommandPhaseMetrics(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	turnout := model.NewSimpleTurnout("metric-turnout", "Metric turnout", 12, "straight", "straight")
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +187,7 @@ func TestTurnoutCommandPhaseMetrics(t *testing.T) {
 func TestTurnoutConfirmationWaitMetricOnTimeout(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	turnout := model.NewSimpleTurnout("metric-timeout", "Metric timeout", 12, "straight", "straight")
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		cancel()
 		t.Fatal(err)

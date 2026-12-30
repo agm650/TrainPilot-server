@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"net"
 	"net/http/httptest"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -132,7 +133,7 @@ func newZ21OccupancyHTTPFixture(t *testing.T, parent context.Context, driver sta
 func newZ21OccupancyHTTPFixtureWithAPI(t *testing.T, parent context.Context, driver station.CommandStation, extraMappings ...model.FeedbackMapping) (*httptest.Server, *client.Client, string, *service.RailwayService, *Server) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(parent)
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
 	if err != nil {
 		cancel()
 		t.Fatal(err)

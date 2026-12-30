@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -481,7 +482,7 @@ func newDetailedHTTPFixture(t *testing.T) detailedHTTPFixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "http.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -505,7 +506,7 @@ func newDetailedHTTPFixture(t *testing.T) detailedHTTPFixture {
 		t.Fatal(err)
 	}
 	bus := events.New()
-	railway := service.NewRailwayService(db, sim, bus, 75*time.Millisecond)
+	railway := service.NewRailwayService(db, sim, bus, time.Second)
 	railway.StartFeedback(ctx)
 	control := service.NewControlService(db, sim, bus, clk, 15*time.Second, time.Second, time.Hour)
 	routes := service.NewRouteService(db, railway, bus)
