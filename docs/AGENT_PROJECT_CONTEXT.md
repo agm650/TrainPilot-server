@@ -27,17 +27,17 @@ and base implementation decisions on the current repository unless the task
 explicitly requires changing that behavior.
 
 Do not assume a feature is absent merely because it appears in
-`docs/DCC_BACKLOG.md`. Some backlog entries represent validation, consolidation,
+`docs/backlog.md`. Some backlog entries represent validation, consolidation,
 or extensions of existing functionality.
 
 ## Recommended Supporting Documentation
 
 Read only the documents relevant to the task:
 
-- `docs/DCC_CONTEXT.md` — hardware and laboratory context;
-- `docs/DCC_ARCHITECTURE.md` — current architecture;
-- `docs/DCC_BACKLOG.md` — planned, incomplete, or validation work;
-- `RTK.md` — RTK command usage and output-reduction rules.
+- [Hardware tests](hardware-tests/) and [validation](VALIDATION.md) — hardware and laboratory context;
+- [Project README](../README.md) and [persistence boundaries](PERSISTENCE_BOUNDARIES.md) — current architecture;
+- `docs/backlog.md` — planned, incomplete, or validation work;
+- Local agent instructions describe RTK usage when available.
 
 Always inspect the actual code and tests involved in the task.
 
@@ -231,6 +231,13 @@ Do not simulate success.
 Emergency stop and track-power-off operations take priority over ordinary
 commands.
 
+OccupancyService owns live occupancy and its freshness policy. Activation and
+reservation use that authority at the final transition. A failed STOP
+retains lease ownership until transmission, grace and required OFF writes
+are satisfied. For an unavailable lease inventory, see the approved policy
+in the [README](../README.md) and [operation matrix](OPERATION_ATOMICITY.md).
+HTTP requests still require a verifiable session.
+
 A partially failed compound device command must never be considered successful.
 
 Do not automatically replay rejected or failed hardware commands unless the
@@ -278,6 +285,13 @@ Changes to the event protocol must include tests covering:
 - duplicate events.
 
 # API Compatibility
+
+Current contracts (30 December 2026) are HTTP 1.34.0, events 1.26.0, and
+layout format 16. Verify HTTP and event versions against
+`internal/api/handlers_auth.go`, [OpenAPI](../api/openapi.yaml), and
+[AsyncAPI](../api/asyncapi.yaml). Layout format comes from
+`internal/transfer/archive.go`. See [API compatibility](API_COMPATIBILITY.md)
+and [archive format](ARCHIVE_FORMAT.md).
 
 API changes must preserve compatibility whenever possible.
 
@@ -327,8 +341,7 @@ Never commit:
 - production SQLite databases;
 - logs containing user data or secrets.
 
-Laboratory IP addresses documented in `docs/DCC_CONTEXT.md` are test-bench
-values and must remain configurable.
+Laboratory IP addresses in hardware-test instructions are test-bench values and must remain configurable.
 
 Every new configuration variable must document:
 
@@ -375,5 +388,5 @@ the target repository before modifying code.
 ### DEX-TURN-008 diagnostics
 
 HTTP 1.27.0 adds read-only declared-turnout diagnostics and CLI access.
-Current events are 1.20.0, layout format 12. Detailed feedback logging remains
+At that historical stage, events were 1.20.0 and layout format was 12. Detailed feedback logging remains
 opt-in; preparation metrics have bounded labels. Hardware acceptance is pending.

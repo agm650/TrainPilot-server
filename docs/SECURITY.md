@@ -15,8 +15,8 @@
 ## Durcissements avant production
 
 - utiliser TLS sur le LAN ;
-- limiter les tentatives de connexion ;
-- ajouter un journal d’audit dans tous les services ;
+- limiter les tentatives de connexion (REF-015) ;
+- étendre le journal d’audit aux opérations critiques (REF-033) ;
 - ajouter une politique de complexité et de rotation adaptée au contexte ;
 - migrer vers Argon2id si une dépendance cryptographique auditée est acceptée ;
 - valider les certificats et permissions de fichiers au démarrage ;
