@@ -3,6 +3,9 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
 
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
@@ -55,7 +58,13 @@ func (r *RouteService) Reserve(ctx context.Context, user model.User, sess model.
 	return r.store.ReserveRouteWithAdmission(ctx, id, sess.ID, r.admission(ctx, id, "route.reserved", map[string]any{"routeId": id, "sessionId": sess.ID}))
 }
 func (r *RouteService) Activate(ctx context.Context, user model.User, sess model.Session, id string) (err error) {
-	defer func() { r.metrics.ObserveRoute("activate", routeMetricResult(err)) }()
+	defer func() {
+		result := routeMetricResult(err)
+		r.metrics.ObserveRoute("activate", result)
+		if err != nil {
+			slog.Warn("route activation refused", "route_id", id, "reason", result)
+		}
+	}()
 	if !Allowed(user.Role, PermissionDispatch) {
 		return ErrPermissionDenied
 	}
@@ -69,8 +78,10 @@ func (r *RouteService) Activate(ctx context.Context, user model.User, sess model
 	if err != nil {
 		return err
 	}
-	for turnout, state := range requirements {
-		if err := r.railway.SetTurnout(ctx, user, turnout, state); err != nil {
+	// The route models independent turnout requirements. Use a stable ID
+	// order while each turnout retains its own safe endpoint sequence.
+	for _, turnout := range slices.Sorted(maps.Keys(requirements)) {
+		if err := r.railway.SetTurnout(ctx, user, turnout, requirements[turnout]); err != nil {
 			return err
 		}
 	}

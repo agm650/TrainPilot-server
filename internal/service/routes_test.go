@@ -136,13 +136,15 @@ func TestRouteActivateRejectsLateOccupancy(t *testing.T) {
 
 type routeAccessoryHook struct {
 	*simulator.Simulator
-	after func()
+	after     func()
+	addresses []int
 }
 
 func (d *routeAccessoryHook) SetBasicAccessory(ctx context.Context, command station.AccessoryCommand) error {
 	if err := d.Simulator.SetBasicAccessory(ctx, command); err != nil {
 		return err
 	}
+	d.addresses = append(d.addresses, command.Address)
 	d.after()
 	return nil
 }
@@ -167,6 +169,17 @@ func TestRouteOccupancyDuringTurnoutCommand(t *testing.T) {
 			if err := db.SeedDemo(ctx); err != nil {
 				t.Fatal(err)
 			}
+			for _, query := range []string{
+				"INSERT INTO turnouts(id,name,dcc_address,desired_state,reported_state) VALUES('turnout-2','Second',2,'straight','straight')",
+				"INSERT INTO turnout_endpoints(turnout_id,endpoint_id,linear_address,inverted,ordinal) SELECT 'turnout-2',endpoint_id,2,inverted,ordinal FROM turnout_endpoints WHERE turnout_id='turnout-1'",
+				"INSERT INTO turnout_positions(turnout_id,position_id,label,ordinal) SELECT 'turnout-2',position_id,label,ordinal FROM turnout_positions WHERE turnout_id='turnout-1'",
+				"INSERT INTO turnout_position_endpoints(turnout_id,position_id,endpoint_id,required_position) SELECT 'turnout-2',position_id,endpoint_id,required_position FROM turnout_position_endpoints WHERE turnout_id='turnout-1'",
+				"INSERT INTO route_turnouts(route_id,turnout_id,required_state) VALUES('route-a-b','turnout-2','diverging')",
+			} {
+				if _, err := db.DB.ExecContext(ctx, query); err != nil {
+					t.Fatal(err)
+				}
+			}
 			d := &routeAccessoryHook{Simulator: simulator.New()}
 			if err := d.Connect(ctx); err != nil {
 				t.Fatal(err)
@@ -181,12 +194,16 @@ func TestRouteOccupancyDuringTurnoutCommand(t *testing.T) {
 					cancel()
 					return
 				}
-				setBlockAOccupancy(t, railway, tc.state, 2)
+				if len(d.addresses) == 1 {
+					setBlockAOccupancy(t, railway, tc.state, 2)
+				}
 			}
 			railway.StartFeedback(ctx)
 			routes := NewRouteService(db, railway, bus)
 			setRouteOccupancy(t, railway, model.OccupancyFree, 1)
-			setRouteTurnoutRequirement(t, db, "diverging")
+			if _, err := db.DB.ExecContext(ctx, "UPDATE route_turnouts SET required_state='diverging' WHERE route_id='route-a-b'"); err != nil {
+				t.Fatal(err)
+			}
 			user, sess := model.User{Role: model.RoleDispatcher}, model.Session{ID: "owner"}
 			if err := routes.Reserve(ctx, user, sess, "route-a-b"); err != nil {
 				t.Fatal(err)
@@ -198,6 +215,9 @@ func TestRouteOccupancyDuringTurnoutCommand(t *testing.T) {
 			}
 			assertRouteState(t, db, "reserved", sess.ID)
 			assertNoRouteActivated(t, ch)
+			if tc.want != context.Canceled && !reflect.DeepEqual(d.addresses, []int{1, 2}) {
+				t.Fatalf("turnout order %v", d.addresses)
+			}
 		})
 	}
 }
