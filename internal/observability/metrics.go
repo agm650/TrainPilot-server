@@ -302,6 +302,9 @@ func New(databasePath string) *Metrics {
 		m.storeOperations, m.storeDuration, m.storeTransactions,
 	)
 	m.registerFunctionalMetrics()
+	for _, operation := range []string{"emergency_stop", "track_power_off", "other"} {
+		m.safetyDispatchOverBudget.WithLabelValues(operation)
+	}
 	m.registerDatabaseSize(databasePath)
 	m.SetStationState("unknown")
 	return m

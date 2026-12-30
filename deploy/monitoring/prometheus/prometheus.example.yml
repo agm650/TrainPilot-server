@@ -6,6 +6,7 @@ global:
 rule_files:
   - trainpilot-soak-recording-rules.yml
   - trainpilot-soak-alerting-rules.yml
+  - trainpilot-operations-alerting-rules.yml
 
 scrape_configs:
   - job_name: trainpilot
@@ -15,6 +16,8 @@ scrape_configs:
           - 192.0.2.10:6060
         labels:
           environment: benchmark
+          station_expected: "true"
+          occupancy_expected: "true"
 
   - job_name: trainpilot-bench
     metrics_path: /metrics

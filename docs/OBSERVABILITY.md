@@ -293,6 +293,79 @@ Références : [Fluent Bit Tail](https://docs.fluentbit.io/manual/data-pipeline/
 [sortie Loki](https://docs.fluentbit.io/manual/data-pipeline/outputs/loki)
 et [rétention Loki](https://grafana.com/docs/loki/latest/operations/storage/retention/).
 
+## Tableau d'exploitation et alertes (REF-036)
+
+Le tableau **TrainPilot / Operations** est provisionné avec les quatre
+tableaux existants. Sélectionner l'instance Prometheus à surveiller. Les
+panneaux utilisent exclusivement Prometheus. Le lien Logs ouvre Explore
+sur la source Loki facultative et permet de corréler les opérations par
+`operation_id` lorsque la collecte est configurée. Le sélecteur d'instance
+Loki est le nom stable configuré du collecteur.
+
+Les panneaux d'état présentent la connectivité au point de mesure,
+l'estimation de readiness, la centrale, l'alimentation, l'arrêt d'urgence,
+la base, les obligations STOP et les versions. Les autres panneaux
+présentent les erreurs, la fraîcheur, la latence et la progression des workers.
+Vérifier `/healthz` et `/readyz` sur l'API pour confirmer les probes.
+Une série absente représente un état inconnu. Une série de compteur à zéro
+signifie qu'aucun résultat de ce type n'a été compté. Une absence de requêtes
+ne permet pas de calculer une latence. Pour les obligations STOP, contrôler
+la disponibilité du dernier inventaire avant d'interpréter le nombre.
+
+Le profil Compose exige un mot de passe administrateur fourni par
+`TRAINPILOT_GRAFANA_PASSWORD`, désactive l'accès anonyme et l'inscription
+libre. Pour une instance Grafana existante, réserver l'organisation et
+les comptes qui accèdent à ces diagnostics aux administrateurs autorisés.
+Vérifier la liste des utilisateurs et les intégrations d'authentification.
+
+### Règles et modes d'exploitation
+
+Les seuils du fichier `trainpilot-operations-alerting-rules.yml` sont des
+valeurs initiales pour l'exploitation. Le groupe suit l'intervalle
+d'évaluation Prometheus (2 s dans l'exemple générique, 15 s dans la stack
+de monitoring). Adapter ces intervalles aux délais de détection souhaités.
+Le serveur applique son propre budget de distribution STOP/OFF configuré
+par `signalling.safetyDispatchBudget` (100 ms par défaut). Le compteur
+de dépassement reste disponible même lorsqu'une commande réussit.
+
+Pour une centrale volontairement hors ligne ou des capteurs indisponibles
+pendant une préparation du layout, positionner respectivement les labels
+de cible Prometheus `station_expected: "false"` ou
+`occupancy_expected: "false"` sur cette instance (valeur par défaut vraie).
+Les panneaux continuent à montrer l'état réel. Rétablir ces labels après
+la maintenance et vérifier les observations avant toute reprise.
+Si Alertmanager est utilisé, une maintenance ponctuelle peut utiliser un
+silence limité à l'instance et à l'alerte attendue, avec une date de fin.
+Une coupure d'alimentation volontaire ou un arrêt d'urgence réussi ne
+déclenche pas à lui seul ces alertes. Les obligations STOP, les erreurs de
+sécurité et de base restent surveillées pendant ces modes.
+
+### Procédures de diagnostic
+
+| Alerte | Condition et gravité | Vérifications et preuve attendue |
+|---|---|---|
+| TrainPilotStationUnavailable | Warning, centrale attendue sans état online pendant 30 s. | Examiner `trainpilot_station_state`, âge de dernière réponse, alimentation et connexion réseau du driver. Explorer les logs `{service="trainpilot",component="station"}`. Vérifier une transition online et des réponses valides. Une reconnexion seule ne valide pas l'état ferroviaire. |
+| TrainPilotSafetyOperationFailed | Critical, augmentation sur 5 min des STOP/OFF en échec (hors refus de permission). | Examiner `trainpilot_safety_operations_total`, obligations en attente et les raisons de commande. Rechercher la trace serveur et driver par `operation_id`. Appliquer la procédure d'arrêt locale si nécessaire. Vérifier la transmission réussie, les obligations résolues et l'état physique avec l'opérateur. |
+| TrainPilotStopBudgetExceeded | Warning, au moins un dépassement du budget de dispatch sur 5 min. | Consulter `trainpilot_safety_dispatch_over_budget_total` et les histogrammes dispatch/completion. Vérifier contention, progression des workers et latence driver. Comparer les phases corrélées. Confirmer l'absence de nouveaux dépassements pendant le délai d'observation et l'état de sécurité effectif. |
+| TrainPilotDatabaseUnavailable | Critical, inventaire indisponible ou conduite inhibée pendant 10 s. | Examiner `trainpilot_control_inventory_available`, `trainpilot_control_storage_inhibited`, erreurs de persistance et espace disque. Vérifier la contention SQLite, les logs store/control et `GET /readyz`. Attendre la réconciliation (inventaire à 1, inhibition à 0), puis contrôler les obligations STOP et les données de sécurité. |
+| TrainPilotRequiredOccupancyStale | Warning, source obligatoire attendue manquante, indisponible ou périmée pendant 30 s. | Vérifier `trainpilot_occupancy_source_stale{required="true"}`, l'âge des observations, la centrale et les mappings. Identifier la source via les diagnostics autorisés. Confirmer des observations nouvelles, cohérentes et le retour du compteur à 0. |
+| TrainPilotObservabilityMissing | Warning, cible joignable sans au moins une des jauges requises pendant 30 s. | Contrôler version, endpoint `/metrics`, diagnostics activés et progression des workers. Vérifier que les jauges inventaire, centrale, occupation et readiness sont présentes. Si la collecte entière échoue, l'alerte existante TrainPilotUnavailable signale la perte de scrape au bout de 30 s. |
+
+Les alertes sont des outils de diagnostic. Leur résolution ne constitue
+pas une autorisation de remise en mouvement. L'opérateur doit valider
+les conditions ferroviaires et les interverrouillages.
+
+Les tests de règles `promtool test rules trainpilot-operations-rules.test.yml`
+dans `deploy/monitoring/prometheus` couvrent le déclenchement, la résolution,
+l'absence de trafic et de données et les modes de maintenance. La recette
+simulateur [REF-036](fixtures/observability/ref-036-simulator.txt) capture les
+indicateurs de STOP en échec, défaut SQLite, reprise, centrale hors ligne
+et source d'occupation périmée. Le budget de dispatch est testé avec
+des durées injectées. La CI archive les résultats du benchmark smoke
+et la recette des règles, ainsi que la vérification Grafana et la
+démonstration Loki. La recette de collecte de REF-035 vérifie aussi
+les traces corrélées accessibles via Grafana.
+
 ## Configuration
 
 ```json

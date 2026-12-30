@@ -142,6 +142,12 @@ func scrape(t *testing.T, metrics *Metrics) string {
 
 func TestSafetyDispatchMeasuresServerBudgetWithBoundedLabels(t *testing.T) {
 	m := New(":memory:")
+	initial := scrape(t, m)
+	for _, want := range []string{`trainpilot_safety_operations_total{operation="lease_stop",result="error"} 0`, `trainpilot_safety_dispatch_over_budget_total{operation="emergency_stop"} 0`} {
+		if !strings.Contains(initial, want) {
+			t.Fatal("missing initial alert counter", want)
+		}
+	}
 	m.ObserveSafetyDispatch("emergency_stop", 50*time.Millisecond, 100*time.Millisecond)
 	m.ObserveSafetyDispatch("emergency_stop", 150*time.Millisecond, 100*time.Millisecond)
 	m.ObserveSafetyDispatch("secret-signal", time.Second, 100*time.Millisecond)
@@ -154,6 +160,7 @@ func TestSafetyDispatchMeasuresServerBudgetWithBoundedLabels(t *testing.T) {
 	if strings.Contains(body, "secret-signal") {
 		t.Fatal("unbounded metric label")
 	}
+	t.Log(`trainpilot_safety_dispatch_over_budget_total{operation="emergency_stop"} 1`)
 }
 
 func TestFeedbackResynchronizationHasDistinctBoundedMetric(t *testing.T) {

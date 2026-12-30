@@ -234,3 +234,4 @@ jq --exit-status '
   any(.invariants[]; .name == "websocket_resynchronization" and .status == "PASS")
 ' "$artifact_dir/websocket-resync-report.json" >/dev/null
 curl --fail --silent --show-error "$api_url/healthz" >/dev/null
+curl --fail --silent --show-error "$diagnostics_url/metrics" --output "$artifact_dir/metrics.prom"

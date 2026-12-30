@@ -21,6 +21,12 @@ func (m *Metrics) registerFunctionalMetrics() {
 	build := prometheus.NewGauge(prometheus.GaugeOpts{Name: "trainpilot_build_info", Help: "Server build metadata.", ConstLabels: prometheus.Labels{"version": info.Version, "commit": info.Commit}})
 	build.Set(1)
 	m.registry.MustRegister(m.stopObligations, m.inventoryAvailable, m.storageInhibited, m.safetyOutcomes, m.safetyCompletion, m.authOperations, m.turnoutsInFlight, m.feedbackAge, m.persistenceErrors, build)
+	// Export a zero baseline so Prometheus can detect the first failed command.
+	for _, operation := range []string{"emergency_stop", "track_power_off", "lease_stop", "locomotive_stop", "function_off", "storage_stop", "other"} {
+		for _, result := range []string{"success", "denied", "conflict", "not_found", "offline", "error", "other"} {
+			m.safetyOutcomes.WithLabelValues(operation, result)
+		}
+	}
 	m.SetStopInventory(false, 0, 0)
 	m.SetFeedbackAges(nil)
 }

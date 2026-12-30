@@ -16,6 +16,7 @@ services:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ../deploy/monitoring/prometheus/trainpilot-soak-recording-rules.yml:/etc/prometheus/trainpilot-soak-recording-rules.yml:ro
       - ../deploy/monitoring/prometheus/trainpilot-soak-alerting-rules.yml:/etc/prometheus/trainpilot-soak-alerting-rules.yml:ro
+      - ../deploy/monitoring/prometheus/trainpilot-operations-alerting-rules.yml:/etc/prometheus/trainpilot-operations-alerting-rules.yml:ro
       - prometheus-data:/prometheus
     networks:
       - monitoring
@@ -25,6 +26,10 @@ services:
     user: "0:0"
     depends_on:
       - prometheus
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${TRAINPILOT_GRAFANA_PASSWORD:?Set a Grafana administrator password}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
     ports:
       - "127.0.0.1:${TRAINPILOT_GRAFANA_PORT:-3000}:3000"
     volumes:

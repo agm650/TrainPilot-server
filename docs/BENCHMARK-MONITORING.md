@@ -12,7 +12,7 @@ Grafana, and the load generator may share the monitoring host for a small lab.
 
 The dashboards use the classic Grafana JSON model, dashboard schema version 39,
 and the version 1 file provisioning format. They use only the built-in Prometheus data source. The delivery CI checks
-provisioning of all four dashboards and the data source in Grafana 11.6.0.
+provisioning of all five dashboards and the data source in Grafana 11.6.0.
 Other Grafana versions require their own import check. This checks provisioning,
 not panel rendering or queries against a populated monitoring database.
 
@@ -219,13 +219,14 @@ job and all corresponding node-exporter targets under the `node` job. Their
 `analyze-soak` coverage query select `job="trainpilot"`; a separate server job
 would leave that DUT without soak-analysis data.
 
-Copy the two soak rule files beside that configuration. The example references
+Copy the two soak rule files and the operations alerting rule file beside that configuration. The example references
 their relative filenames through `rule_files`. Validate the installed paths
 before reloading:
 
 ```bash
 promtool check rules /etc/prometheus/trainpilot-soak-recording-rules.yml
 promtool check rules /etc/prometheus/trainpilot-soak-alerting-rules.yml
+promtool check rules /etc/prometheus/trainpilot-operations-alerting-rules.yml
 promtool check config /etc/prometheus/prometheus.yml
 ```
 
@@ -270,7 +271,7 @@ url: http://127.0.0.1:9090
 ```
 
 Copy the data source and dashboard provider YAML files into Grafana's
-provisioning directories. Copy the four JSON dashboards into the path declared
+provisioning directories. Copy the five JSON dashboards into the path declared
 by the provider, `/var/lib/grafana/dashboards/trainpilot` by default. Restart or
 reload the existing Grafana instance according to its deployment method.
 
@@ -455,8 +456,8 @@ power, storage, or capacity behavior on another DUT.
 
 `python3 scripts/check-monitoring.py` requires Docker and starts only disposable
 local containers. It uses the official Prometheus 3.5.0 `promtool` to validate
-the example and both rule files, then Grafana 11.6.0 to load the supplied
-provisioning files and confirm the four dashboards through its API. It removes
+the example and all rule files, tests the operations alerts, then uses Grafana 11.6.0 to load the supplied
+provisioning files and confirm the five dashboards through its API. It removes
 the Grafana container afterwards. The snapshot and release workflows run it.
 This is a configuration smoke test, not an endurance or hardware qualification.
 

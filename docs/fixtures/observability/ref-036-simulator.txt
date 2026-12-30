@@ -1,0 +1,39 @@
+REF-036 — simulateur et validation des règles, 2026-12-30
+Base d025fcc + changements REF-036. Go et promtool 3.5.0 (arm64 macOS).
+Commande: go test -v ./internal/service ./internal/observability -run Test(SafetyInventoryAndAuthDiagnostics|FeedbackAgeAndStalenessMetrics|OperationsStationAndRecoveryMetrics|SafetyDispatchMeasuresServerBudgetWithBoundedLabels)
+
+=== RUN   TestSafetyInventoryAndAuthDiagnostics
+    functional_metrics_test.go:51: trainpilot_control_inventory_available 1
+    functional_metrics_test.go:51: trainpilot_control_stop_obligations{stage="pending"} 1
+    functional_metrics_test.go:51: trainpilot_safety_operations_total{operation="lease_stop",result="error"} 2
+    functional_metrics_test.go:87: trainpilot_control_inventory_available 0
+    functional_metrics_test.go:87: trainpilot_control_storage_inhibited 1
+    functional_metrics_test.go:87: trainpilot_safety_operations_total{operation="storage_stop",result="success"} 1
+    functional_metrics_test.go:100: recovered: trainpilot_control_inventory_available 1
+    functional_metrics_test.go:100: recovered: trainpilot_control_storage_inhibited 0
+    functional_metrics_test.go:100: recovered: trainpilot_control_stop_obligations{stage="pending"} 0
+--- PASS: TestSafetyInventoryAndAuthDiagnostics (0.07s)
+=== RUN   TestFeedbackAgeAndStalenessMetrics
+    functional_metrics_test.go:142: trainpilot_occupancy_source_stale{required="true"} 1
+    functional_metrics_test.go:148: recovered: trainpilot_occupancy_source_stale{required="true"} 0
+--- PASS: TestFeedbackAgeAndStalenessMetrics (0.00s)
+=== RUN   TestOperationsStationAndRecoveryMetrics
+    functional_metrics_test.go:166: trainpilot_station_state{state="online"} 1
+    functional_metrics_test.go:166: trainpilot_station_state{state="offline"} 1
+    functional_metrics_test.go:166: trainpilot_station_state{state="online"} 1
+--- PASS: TestOperationsStationAndRecoveryMetrics (0.00s)
+PASS
+ok  	github.com/agm650/TrainPilot-server/internal/service	0.360s
+=== RUN   TestSafetyDispatchMeasuresServerBudgetWithBoundedLabels
+    metrics_test.go:163: trainpilot_safety_dispatch_over_budget_total{operation="emergency_stop"} 1
+--- PASS: TestSafetyDispatchMeasuresServerBudgetWithBoundedLabels (0.00s)
+PASS
+ok  	github.com/agm650/TrainPilot-server/internal/observability	0.248s
+
+promtool 3.5.0 test rules trainpilot-operations-rules.test.yml: SUCCESS
+
+promtool 3.5.0 check config prometheus.example.yml: SUCCESS (3 fichiers, 42 règles)
+
+25 expressions PromQL du tableau Operations analysées avec promtool: SUCCESS
+
+La qualification Grafana et Loki en conteneurs est exécutée par la CI GitHub.

@@ -48,6 +48,7 @@ func TestSafetyInventoryAndAuthDiagnostics(t *testing.T) {
 		if !strings.Contains(body, sample) {
 			t.Fatalf("missing sample %s", sample)
 		}
+		t.Log(sample)
 	}
 	// The driver recovers, but grace and OFF obligations remain visible.
 	driver.fail = false
@@ -83,11 +84,20 @@ func TestSafetyInventoryAndAuthDiagnostics(t *testing.T) {
 		if !strings.Contains(body, sample) {
 			t.Fatalf("missing sample %s", sample)
 		}
+		t.Log(sample)
 	}
-	for _, line := range strings.Split(body, "\n") {
-		if strings.HasPrefix(line, "trainpilot_safety_operations_total") || strings.HasPrefix(line, "trainpilot_control_stop_obligations") || strings.HasPrefix(line, "trainpilot_control_inventory_available") || strings.HasPrefix(line, "trainpilot_control_storage_inhibited") || strings.HasPrefix(line, "trainpilot_build_info") {
-			t.Log(line)
+	if _, err := db.DB.ExecContext(ctx, "ALTER TABLE inaccessible_leases RENAME TO control_leases"); err != nil {
+		t.Fatal(err)
+	}
+	if err := control.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	body = scrapeServiceMetrics(t, metrics)
+	for _, sample := range []string{`trainpilot_control_inventory_available 1`, `trainpilot_control_storage_inhibited 0`, `trainpilot_control_stop_obligations{stage="pending"} 0`} {
+		if !strings.Contains(body, sample) {
+			t.Fatalf("missing recovery sample %s", sample)
 		}
+		t.Log("recovered:", sample)
 	}
 	authSvc, _, _, _ := newAuthFixture(t, time.Minute, time.Hour)
 	authSvc.SetMetrics(metrics)
@@ -128,5 +138,38 @@ func TestFeedbackAgeAndStalenessMetrics(t *testing.T) {
 	}
 	if strings.Contains(body, "unique-sensor") {
 		t.Fatal("sensor ID used as a metric label")
+	}
+	t.Log(`trainpilot_occupancy_source_stale{required="true"} 1`)
+	observeOccupancy(t, f.service, "camera", "unique-sensor", model.OccupancyFree, 2, nil)
+	body = scrapeServiceMetrics(t, metrics)
+	if !strings.Contains(body, `trainpilot_occupancy_source_stale{required="true"} 0`) {
+		t.Fatal("required source did not recover")
+	}
+	t.Log(`recovered: trainpilot_occupancy_source_stale{required="true"} 0`)
+}
+
+func TestOperationsStationAndRecoveryMetrics(t *testing.T) {
+	control, _, sim, _, _, _ := newControlFixture(t)
+	metrics := observability.New(":memory:")
+	control.SetMetrics(metrics)
+	control.Start()
+	defer control.Close()
+	for _, connectivity := range []station.Connectivity{station.Online, station.Offline, station.Online} {
+		if err := sim.SetConnectivity(connectivity); err != nil {
+			t.Fatal(err)
+		}
+		want := `trainpilot_station_state{state="` + string(connectivity) + `"} 1`
+		deadline := time.Now().Add(time.Second)
+		for {
+			body := scrapeServiceMetrics(t, metrics)
+			if strings.Contains(body, want) {
+				t.Log(want)
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("missing station transition: %s", want)
+			}
+			time.Sleep(time.Millisecond)
+		}
 	}
 }

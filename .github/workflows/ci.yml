@@ -54,6 +54,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Archive successful simulator benchmark baseline
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-smoke-baseline
+          path: |
+            ${{ runner.temp }}/trainpilot-ci-smoke-artifacts/*report.json
+            ${{ runner.temp }}/trainpilot-ci-smoke-artifacts/config.json
+            ${{ runner.temp }}/trainpilot-ci-smoke-artifacts/metrics.prom
+            ${{ runner.temp }}/trainpilot-ci-smoke-artifacts/server.log
+          if-no-files-found: error
+          retention-days: 90
+
   snapshot:
     runs-on: ubuntu-latest
     steps:
@@ -109,9 +122,27 @@ jobs:
           '
 
       - name: Check Prometheus rules and live Grafana provisioning
-        run: python3 scripts/check-monitoring.py
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/trainpilot-observability"
+          python3 scripts/check-monitoring.py | tee "$RUNNER_TEMP/trainpilot-observability/monitoring.txt"
+
+      - name: Capture simulator operational failure and recovery metrics
+        shell: bash
+        run: |
+          go test -v ./internal/service ./internal/observability -run 'Test(SafetyInventoryAndAuthDiagnostics|FeedbackAgeAndStalenessMetrics|OperationsStationAndRecoveryMetrics|SafetyDispatchMeasuresServerBudgetWithBoundedLabels)$' | tee "$RUNNER_TEMP/trainpilot-observability/scenarios.txt"
 
       - name: Qualify optional Fluent Bit and Loki with the simulator
+        shell: bash
         run: |
           go build -o "$RUNNER_TEMP/trainpilot-log-demo-dccd" ./cmd/dccd
-          python3 scripts/check-log-collection.py --dccd "$RUNNER_TEMP/trainpilot-log-demo-dccd"
+          python3 scripts/check-log-collection.py --dccd "$RUNNER_TEMP/trainpilot-log-demo-dccd" | tee "$RUNNER_TEMP/trainpilot-observability/log-collection.txt"
+
+      - name: Archive observability validation
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: observability-baseline
+          path: ${{ runner.temp }}/trainpilot-observability/
+          if-no-files-found: ignore
+          retention-days: 90

@@ -1,0 +1,96 @@
+rule_files:
+  - trainpilot-operations-alerting-rules.yml
+
+evaluation_interval: 10s
+
+tests:
+  - interval: 10s
+    input_series:
+      - series: 'up{job="trainpilot",instance="sim"}'
+        values: '1+0x40'
+      - series: 'trainpilot_station_state{job="trainpilot",instance="sim",state="online"}'
+        values: '1 0 0 0 0 0 1+0x34'
+      - series: 'trainpilot_control_inventory_available{job="trainpilot",instance="sim"}'
+        values: '1 0 0 0 0 0 1+0x34'
+      - series: 'trainpilot_management_ready{job="trainpilot",instance="sim"}'
+        values: '1 0 0 0 0 0 1+0x34'
+      - series: 'trainpilot_control_storage_inhibited{job="trainpilot",instance="sim"}'
+        values: '0 1 1 1 1 1 0+0x34'
+      - series: 'trainpilot_occupancy_source_stale{job="trainpilot",instance="sim",required="true"}'
+        values: '0 1 1 1 1 1 0+0x34'
+      - series: 'trainpilot_safety_operations_total{job="trainpilot",instance="sim",operation="lease_stop",result="error"}'
+        values: '0 1+0x39'
+      - series: 'trainpilot_safety_operations_total{job="trainpilot",instance="sim",operation="emergency_stop",result="denied"}'
+        values: '0 1+0x39'
+      - series: 'trainpilot_safety_dispatch_over_budget_total{job="trainpilot",instance="sim",operation="emergency_stop"}'
+        values: '0 1+0x39'
+      - series: 'up{job="trainpilot",instance="maintenance"}'
+        values: '1+0x40'
+      - series: 'trainpilot_station_state{job="trainpilot",instance="maintenance",state="online",station_expected="false"}'
+        values: '0+0x40'
+      - series: 'trainpilot_occupancy_source_stale{job="trainpilot",instance="maintenance",required="true",occupancy_expected="false"}'
+        values: '2+0x40'
+      - series: 'trainpilot_control_inventory_available{job="trainpilot",instance="maintenance"}'
+        values: '1+0x40'
+      - series: 'trainpilot_management_ready{job="trainpilot",instance="maintenance"}'
+        values: '1+0x40'
+      - series: 'trainpilot_safety_operations_total{job="trainpilot",instance="maintenance",operation="emergency_stop",result="error"}'
+        values: '0+0x40'
+      - series: 'trainpilot_safety_dispatch_over_budget_total{job="trainpilot",instance="maintenance",operation="emergency_stop"}'
+        values: '0+0x40'
+      - series: 'up{job="trainpilot",instance="missing"}'
+        values: '1+0x40'
+      - series: 'up{job="trainpilot",instance="down"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 20s
+        alertname: TrainPilotStationUnavailable
+        exp_alerts: []
+      - eval_time: 20s
+        alertname: TrainPilotRequiredOccupancyStale
+        exp_alerts: []
+      - eval_time: 40s
+        alertname: TrainPilotStationUnavailable
+        exp_alerts:
+          - exp_labels: {job: trainpilot, instance: sim, state: online, severity: warning}
+            exp_annotations: {summary: "Command station is offline, degraded or unknown"}
+      - eval_time: 40s
+        alertname: TrainPilotSafetyOperationFailed
+        exp_alerts:
+          - exp_labels: {job: trainpilot, instance: sim, operation: lease_stop, result: error, severity: critical}
+            exp_annotations: {summary: "A safety command failed"}
+      - eval_time: 40s
+        alertname: TrainPilotStopBudgetExceeded
+        exp_alerts:
+          - exp_labels: {job: trainpilot, instance: sim, operation: emergency_stop, severity: warning}
+            exp_annotations: {summary: "The configured server safety dispatch budget was exceeded"}
+      - eval_time: 40s
+        alertname: TrainPilotDatabaseUnavailable
+        exp_alerts:
+          - exp_labels: {job: trainpilot, instance: sim, severity: critical}
+            exp_annotations: {summary: "The lease inventory is unavailable or driving is inhibited by a storage fault"}
+      - eval_time: 40s
+        alertname: TrainPilotRequiredOccupancyStale
+        exp_alerts:
+          - exp_labels: {job: trainpilot, instance: sim, required: "true", severity: warning}
+            exp_annotations: {summary: "A required occupancy source is missing, unavailable or stale"}
+      - eval_time: 40s
+        alertname: TrainPilotObservabilityMissing
+        exp_alerts:
+          - exp_labels: {job: trainpilot, instance: missing, severity: warning}
+            exp_annotations: {summary: "A required diagnostic gauge is absent from a responding target"}
+      - eval_time: 1m
+        alertname: TrainPilotStationUnavailable
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: TrainPilotDatabaseUnavailable
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: TrainPilotRequiredOccupancyStale
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: TrainPilotSafetyOperationFailed
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: TrainPilotStopBudgetExceeded
+        exp_alerts: []

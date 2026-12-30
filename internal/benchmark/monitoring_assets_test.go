@@ -42,7 +42,7 @@ func TestMonitoringDashboardsContainValidJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(paths) != 4 {
+	if len(paths) != 5 {
 		t.Fatalf("dashboard count=%d", len(paths))
 	}
 	for _, path := range paths {
@@ -91,6 +91,7 @@ func TestSoakPrometheusRulesAreStructurallyValid(t *testing.T) {
 	paths := []string{
 		filepath.Join("..", "..", "deploy", "monitoring", "prometheus", "trainpilot-soak-recording-rules.yml"),
 		filepath.Join("..", "..", "deploy", "monitoring", "prometheus", "trainpilot-soak-alerting-rules.yml"),
+		filepath.Join("..", "..", "deploy", "monitoring", "prometheus", "trainpilot-operations-alerting-rules.yml"),
 	}
 	type rule struct {
 		Record string `yaml:"record"`
@@ -141,8 +142,9 @@ func TestPrometheusExampleLoadsSoakRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]bool{
-		"trainpilot-soak-recording-rules.yml": false,
-		"trainpilot-soak-alerting-rules.yml":  false,
+		"trainpilot-soak-recording-rules.yml":      false,
+		"trainpilot-soak-alerting-rules.yml":       false,
+		"trainpilot-operations-alerting-rules.yml": false,
 	}
 	for _, name := range configuration.RuleFiles {
 		if _, exists := want[name]; exists {

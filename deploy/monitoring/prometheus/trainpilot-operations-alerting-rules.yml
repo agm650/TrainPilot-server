@@ -1,0 +1,43 @@
+groups:
+  - name: trainpilot_operations
+    rules:
+      - alert: TrainPilotStationUnavailable
+        expr: trainpilot_station_state{job="trainpilot",state="online",station_expected!="false"} == 0 and on(job,instance) up{job="trainpilot"} == 1
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: Command station is offline, degraded or unknown
+      - alert: TrainPilotSafetyOperationFailed
+        expr: increase(trainpilot_safety_operations_total{job="trainpilot",result!~"success|denied"}[5m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: A safety command failed
+      - alert: TrainPilotStopBudgetExceeded
+        expr: increase(trainpilot_safety_dispatch_over_budget_total{job="trainpilot",operation=~"emergency_stop|track_power_off"}[5m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: The configured server safety dispatch budget was exceeded
+      - alert: TrainPilotDatabaseUnavailable
+        expr: (trainpilot_control_inventory_available{job="trainpilot"} == 0 or trainpilot_control_storage_inhibited{job="trainpilot"} == 1) and on(job,instance) up{job="trainpilot"} == 1
+        for: 10s
+        labels: {severity: critical}
+        annotations:
+          summary: The lease inventory is unavailable or driving is inhibited by a storage fault
+      - alert: TrainPilotRequiredOccupancyStale
+        expr: trainpilot_occupancy_source_stale{job="trainpilot",required="true",occupancy_expected!="false"} > 0 and on(job,instance) up{job="trainpilot"} == 1
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: A required occupancy source is missing, unavailable or stale
+      - alert: TrainPilotObservabilityMissing
+        expr: |
+          (up{job="trainpilot"} == 1) unless on(job,instance) (
+            trainpilot_management_ready{job="trainpilot"}
+            and on(job,instance) trainpilot_control_inventory_available{job="trainpilot"}
+            and on(job,instance) trainpilot_station_state{job="trainpilot",state="online"}
+            and on(job,instance) trainpilot_occupancy_source_stale{job="trainpilot",required="true"}
+          )
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: A required diagnostic gauge is absent from a responding target
