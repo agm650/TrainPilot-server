@@ -454,7 +454,7 @@ power, storage, or capacity behavior on another DUT.
 
 ## Delivery validation
 
-`python3 scripts/check-monitoring.py` requires Docker and starts only disposable
+`ruby scripts/check-monitoring.rb` requires Docker and starts only disposable
 local containers. It uses the official Prometheus 3.5.0 `promtool` to validate
 the example and all rule files, tests the operations alerts, then uses Grafana 11.6.0 to load the supplied
 provisioning files and confirm the five dashboards through its API. It removes

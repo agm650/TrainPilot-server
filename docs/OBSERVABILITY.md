@@ -214,7 +214,7 @@ temporaire, puis retire leurs volumes de démonstration.
 
 ```sh
 go build -o /tmp/trainpilot-log-demo-dccd ./cmd/dccd
-python3 scripts/check-log-collection.py --dccd /tmp/trainpilot-log-demo-dccd
+ruby scripts/check-log-collection.rb --dccd /tmp/trainpilot-log-demo-dccd
 ```
 
 Cette recette vérifie les six phases corrélées d'un STOP via l'API Grafana,
@@ -222,6 +222,9 @@ les quatre labels, l'accès authentifié, la rotation SIGHUP, le STOP/OFF et
 la readiness pendant l'arrêt de Loki et du collecteur, puis la reprise.
 Elle réduit le tampon à 4 Mio, injecte des diagnostics synthétiques et
 exerce la saturation. Elle est incluse dans le job snapshot de la CI.
+Les outils de recette utilisent Ruby et sa bibliothèque standard sur la
+machine de validation, avec Docker Compose. Les binaires dccd distribués
+et leur installateur shell fonctionnent sans Python ni Ruby.
 
 ### Activation sur une installation
 

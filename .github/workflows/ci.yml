@@ -125,7 +125,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/trainpilot-observability"
-          python3 scripts/check-monitoring.py | tee "$RUNNER_TEMP/trainpilot-observability/monitoring.txt"
+          ruby scripts/check-monitoring.rb | tee "$RUNNER_TEMP/trainpilot-observability/monitoring.txt"
 
       - name: Capture simulator operational failure and recovery metrics
         shell: bash
@@ -136,7 +136,7 @@ jobs:
         shell: bash
         run: |
           go build -o "$RUNNER_TEMP/trainpilot-log-demo-dccd" ./cmd/dccd
-          python3 scripts/check-log-collection.py --dccd "$RUNNER_TEMP/trainpilot-log-demo-dccd" | tee "$RUNNER_TEMP/trainpilot-observability/log-collection.txt"
+          ruby scripts/check-log-collection.rb --dccd "$RUNNER_TEMP/trainpilot-log-demo-dccd" | tee "$RUNNER_TEMP/trainpilot-observability/log-collection.txt"
 
       - name: Archive observability validation
         if: always()

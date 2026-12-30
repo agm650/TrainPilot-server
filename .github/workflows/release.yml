@@ -75,7 +75,7 @@ jobs:
           '
 
       - name: Check Prometheus rules and live Grafana provisioning
-        run: python3 scripts/check-monitoring.py
+        run: ruby scripts/check-monitoring.rb
 
       - name: Publish only the checked assets
         env:
