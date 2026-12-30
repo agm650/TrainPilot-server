@@ -1,6 +1,17 @@
 groups:
   - name: trainpilot_operations
     rules:
+      - alert: TrainPilotUnavailable
+        expr: up{job="trainpilot"} == 0
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: Prometheus cannot scrape TrainPilot
+      - alert: TrainPilotAuditLoss
+        expr: sum by (job, instance) (increase(trainpilot_audit_events_total{job="trainpilot",result=~"error|dropped"}[5m])) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: Audit persistence failed or audit events were dropped
       - alert: TrainPilotStationUnavailable
         expr: trainpilot_station_state{job="trainpilot",state="online",station_expected!="false"} == 0 and on(job,instance) up{job="trainpilot"} == 1
         for: 30s

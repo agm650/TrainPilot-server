@@ -66,9 +66,3 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: TrainPilot dropped WebSocket work because a queue overflowed
-      - alert: TrainPilotUnavailable
-        expr: up{job="trainpilot"} == 0
-        for: 30s
-        labels: {severity: warning}
-        annotations:
-          summary: Prometheus cannot scrape TrainPilot

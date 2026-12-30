@@ -233,7 +233,9 @@ promtool check config /etc/prometheus/prometheus.yml
 The recording rules calculate 30-minute averages, hourly linear slopes,
 latency percentiles, error increases, and five-minute availability. The alert
 rules expose sustained threshold breaches through Prometheus `ALERTS` series
-with `severity="warning"`. Their limits are editable starting values, not
+with `severity="warning"`. Operations rules also include critical audit and
+safety alerts. Load the operations file for the TrainPilotUnavailable alert.
+Their limits are editable starting values, not
 product guarantees. Keep alert limits aligned with the corresponding
 `trainpilot-bench analyze-soak --warn-*` flags.
 
