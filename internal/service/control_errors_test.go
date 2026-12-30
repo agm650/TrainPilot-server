@@ -177,14 +177,19 @@ func TestControlReleaseErrorsAndStopFailure(t *testing.T) {
 
 type rejectZeroSpeed struct {
 	*simulator.Simulator
-	fail bool
+	fail      bool
+	afterStop func()
 }
 
 func (d *rejectZeroSpeed) SetLocoSpeed(ctx context.Context, address int, speed float64, dir station.Direction) error {
 	if speed == 0 && d.fail {
 		return errors.New("injected STOP failure")
 	}
-	return d.Simulator.SetLocoSpeed(ctx, address, speed, dir)
+	err := d.Simulator.SetLocoSpeed(ctx, address, speed, dir)
+	if err == nil && speed == 0 && d.afterStop != nil {
+		d.afterStop()
+	}
+	return err
 }
 
 func TestFailedStopSurvivesSweepAndRestart(t *testing.T) {
@@ -363,5 +368,49 @@ func TestStorageContentionInhibitsBeforeEmergencyStop(t *testing.T) {
 	unlock()
 	if !errors.Is(err, ErrStorageUnavailable) || !sim.Snapshot().EmergencyStop || sim.Loco(2601).Speed != 0 {
 		t.Fatalf("persistent contention did not stop: %v", err)
+	}
+}
+
+func TestTransmittedStopPublishesEvenWhenLeaseExpiresDuringWrite(t *testing.T) {
+	ctx := context.Background()
+	d := &rejectZeroSpeed{Simulator: simulator.New()}
+	if err := d.Connect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c, db, clk, user, sess := newControlFixtureWithStation(t, d)
+	if err := c.SetTrackPower(ctx, user, true); err != nil {
+		t.Fatal(err)
+	}
+	l, err := c.Acquire(ctx, user, sess, "loco-bb26001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Throttle(ctx, user, sess, l.LocomotiveID, l.ID, 40, station.Forward); err != nil {
+		t.Fatal(err)
+	}
+	before, err := db.GetLease(ctx, l.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.afterStop = func() { clk.Set(before.ExpiresAt) }
+	ch, unsub := c.events.Subscribe(8)
+	defer unsub()
+	if err := c.Throttle(ctx, user, sess, l.LocomotiveID, l.ID, 0, station.Forward); err != nil {
+		t.Fatalf("transmitted STOP: %v", err)
+	}
+	if d.Loco(2601).Speed != 0 {
+		t.Fatal("STOP missing")
+	}
+	select {
+	case event := <-ch:
+		if event.Type != "locomotive.speed.changed" {
+			t.Fatalf("event = %s", event.Type)
+		}
+	default:
+		t.Fatal("STOP event missing")
+	}
+	after, err := db.GetLease(ctx, l.ID)
+	if err != nil || !after.ExpiresAt.Equal(before.ExpiresAt) {
+		t.Fatal("expired lease renewed")
 	}
 }

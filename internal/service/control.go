@@ -764,13 +764,17 @@ func (c *ControlService) Throttle(ctx context.Context, user model.User, sess mod
 	}); err != nil {
 		return err
 	}
-	if safety {
-		if err := c.renewCommandLease(ctx, leaseID, locoID, sess.ID); err != nil {
-			return err
-		}
-	}
 	c.rememberLocoDirection(locoID, direction)
 	c.events.Publish("locomotive.speed.changed", map[string]any{"locomotiveId": locoID, "speed": speed, "direction": direction, "userId": user.ID})
+	if safety {
+		renewalErr := c.renewCommandLease(ctx, leaseID, locoID, sess.ID)
+		c.metrics.ObserveLeaseOperation("heartbeat", metricResult(renewalErr))
+		if renewalErr != nil {
+			// The response and speed event describe the transmitted STOP.
+			// Renewal failure leaves the existing deadline and sweep obligation.
+			slog.Warn("STOP transmitted but lease renewal failed", "result", metricResult(renewalErr))
+		}
+	}
 	return nil
 }
 func (c *ControlService) Function(ctx context.Context, sess model.Session, locoID, leaseID string, fn int, on bool) (err error) {
