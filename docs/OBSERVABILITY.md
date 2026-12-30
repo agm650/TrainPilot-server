@@ -369,6 +369,13 @@ des durées injectées. La CI archive les résultats du benchmark smoke
 et la recette des règles, ainsi que la vérification Grafana et la
 démonstration Loki. La recette de collecte de REF-035 vérifie aussi
 les traces corrélées accessibles via Grafana.
+L'artefact `observability-baseline` contient le commit, les versions des
+outils et les paramètres de démonstration dans `manifest.txt`, les résultats
+de règles et de provisioning, les scénarios de panne et les six phases
+JSON d'un STOP retrouvées via Grafana. L'artefact
+`benchmark-smoke-baseline` conserve les trois rapports, la configuration
+du simulateur, ses diagnostics et une capture Prometheus. Ces artefacts
+sont conservés pendant 90 jours et sont rattachés au commit du run GitHub.
 
 ## Configuration
 

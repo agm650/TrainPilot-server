@@ -159,6 +159,11 @@ Dir.mktmpdir('tp-logs-') do |directory|
       raise 'Missing streams' if streams.empty?
       streams.each do |stream|
         raise 'Unexpected labels' unless stream.fetch('stream').keys.sort == %w[component instance level service]
+        stream.fetch('values').each do |_, line|
+          record = JSON.parse(line)
+          fields = %w[time level component operation phase result reason duration_ms operation_id version commit]
+          puts JSON.generate(record.select { |key, _| fields.include?(key) })
+        end
       end
       puts 'Grafana: API, control and station STOP phases, four bounded labels'
       compose.call('stop', 'loki')

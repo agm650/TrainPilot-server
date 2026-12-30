@@ -136,6 +136,16 @@ jobs:
         shell: bash
         run: |
           go build -o "$RUNNER_TEMP/trainpilot-log-demo-dccd" ./cmd/dccd
+          {
+            printf 'commit=%s\nrunner=%s/%s\n' "$GITHUB_SHA" "$RUNNER_OS" "$RUNNER_ARCH"
+            go version
+            ruby --version
+            docker --version
+            docker compose version
+            "$RUNNER_TEMP/trainpilot-log-demo-dccd" --version
+            printf 'images=prom/prometheus:v3.5.0 grafana/grafana:11.6.0 grafana/loki:3.5.0 fluent/fluent-bit:4.0.4\n'
+            printf 'station=simulator log_format=json backlog=4M retention=168h\n'
+          } > "$RUNNER_TEMP/trainpilot-observability/manifest.txt"
           ruby scripts/check-log-collection.rb --dccd "$RUNNER_TEMP/trainpilot-log-demo-dccd" | tee "$RUNNER_TEMP/trainpilot-observability/log-collection.txt"
 
       - name: Archive observability validation
