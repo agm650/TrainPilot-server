@@ -140,7 +140,7 @@ def run(dist, expected=None):
             wait_for(logfile.exists, "file log reopen")
             assert request(base, "/healthz")["status"] == "ok"
             stop()
-            if "received" not in logfile.read_text():
+            if "shutdown requested" not in logfile.read_text():
                 raise ValueError("shutdown did not reach reopened log")
             subprocess.run([str(binaries / "dccd"), "backup", "create", "--config", str(config), "--output", str(backup)], check=True, capture_output=True, timeout=10)
             restored = root / "restored"

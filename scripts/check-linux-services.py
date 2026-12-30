@@ -76,7 +76,7 @@ def main():
                 time.sleep(.05)
             control("stop")
             started = False
-            assert "received" in logfile.read_text(), "shutdown missing from reopened log"
+            assert "shutdown requested" in logfile.read_text(), "shutdown missing from reopened log"
             control("start")
             started = True
             health()
