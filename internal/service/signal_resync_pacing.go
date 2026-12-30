@@ -25,17 +25,7 @@ func (s *SignalService) waitSignalResync(job *signalJob) error {
 		return nil
 	}
 	s.mu.RLock()
-	wait := time.Until(s.lastResyncWrite.Add(s.resyncInterval))
+	deadline := s.lastResyncWrite.Add(s.resyncInterval)
 	s.mu.RUnlock()
-	if wait <= 0 {
-		return nil
-	}
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
-	select {
-	case <-job.ctx.Done():
-		return job.ctx.Err()
-	case <-timer.C:
-		return nil
-	}
+	return s.waitUntil(job.ctx, deadline)
 }

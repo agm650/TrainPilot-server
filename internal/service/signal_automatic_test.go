@@ -7,13 +7,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/station/simulator"
 	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
-func automaticSignalFixture(t *testing.T, cycle bool) (*SignalService, *OccupancyService, *simulator.Simulator, *events.Bus) {
+func automaticSignalFixture(t *testing.T, cycle bool, clocks ...clock.Clock) (*SignalService, *OccupancyService, *simulator.Simulator, *events.Bus) {
 	t.Helper()
 	ctx := context.Background()
 	db, err := store.Open(filepath.Join(t.TempDir(), "fixture.db"))
@@ -58,6 +59,14 @@ func automaticSignalFixture(t *testing.T, cycle bool) (*SignalService, *Occupanc
 	t.Cleanup(func() { _ = sim.Close() })
 	_ = sim.SetTrackPower(ctx, true)
 	s := NewSignalService(db, sim, bus, occupancy)
+	if len(clocks) > 0 {
+		if err := s.SetClock(clocks[0]); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SetResyncInterval(0); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := s.Start(ctx); err != nil {
 		t.Fatal(err)
 	}

@@ -51,7 +51,7 @@ func (s *SignalService) startTurnoutProbeLocked() {
 			if s.freshTurnouts[id] != "" && s.freshTurnouts[id] == observed.ReportedPosition && s.turnoutObservationCurrentLocked(id) {
 				continue
 			}
-			if time.Now().Before(s.turnoutRetryAt[id]) {
+			if s.businessNow().Before(s.turnoutRetryAt[id]) {
 				continue
 			}
 			definition, exists := s.turnoutDefinitions[id]
@@ -107,7 +107,7 @@ func (s *SignalService) startTurnoutProbeLocked() {
 						}
 						s.freshTurnoutSynchronization[id] = synchronization
 					}
-					s.turnoutRetryAt[id] = time.Now().Add(500 * time.Millisecond)
+					s.turnoutRetryAt[id] = s.businessNow().Add(500 * time.Millisecond)
 				}
 				s.mu.Unlock()
 				s.notify()

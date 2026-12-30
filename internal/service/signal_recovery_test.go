@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/station/simulator"
@@ -17,12 +18,13 @@ type recoveringSignalDriver struct {
 	*simulator.Simulator
 	mu       sync.Mutex
 	attempts []time.Time
+	clock    clock.Clock
 	fail     atomic.Bool
 }
 
 func (d *recoveringSignalDriver) SetExtendedAccessory(ctx context.Context, c station.ExtendedAccessoryCommand) error {
 	d.mu.Lock()
-	d.attempts = append(d.attempts, time.Now())
+	d.attempts = append(d.attempts, d.clock.Now())
 	d.mu.Unlock()
 	if d.fail.Load() {
 		return errors.New("offline decoder")
@@ -35,22 +37,44 @@ func TestSignalRecoveryRetriesStopBeforeOpeningAndDoesNotConfirmFailure(t *testi
 	o := signalOccupancyFixture(t, db, bus)
 	signalObserveBlock(t, o, model.OccupancyFree, 1)
 	_ = sim.SetTrackPower(context.Background(), true)
-	d := &recoveringSignalDriver{Simulator: sim}
+	clk := clock.NewFake(time.Unix(1000, 0))
+	d := &recoveringSignalDriver{Simulator: sim, clock: clk}
 	d.fail.Store(true)
 	s := NewSignalService(db, d, bus, o)
+	if err := s.SetClock(clk); err != nil {
+		t.Fatal(err)
+	}
+	changes, _, unsubscribe := bus.SubscribeTypesWithOverflow(64, "signal.aspect.changed")
+	defer unsubscribe()
 	if err := s.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	state := awaitSignal(t, s, func(v model.SignalState) bool { return v.Error != nil })
+	state := awaitSignalEvent(t, s, changes, func(v model.SignalState) bool { return v.Error != nil })
 	if state.CommandedAspect != nil || state.ReportedAspect != nil || state.Synchronized {
 		t.Fatal(state)
 	}
 	for range 20 {
 		s.reconcile()
 	}
+	d.mu.Lock()
+	attemptCount := len(d.attempts)
+	d.mu.Unlock()
+	if attemptCount != 1 {
+		t.Fatalf("retry without clock advancement: %d", attemptCount)
+	}
+	clk.Advance(249 * time.Millisecond)
+	s.reconcile()
+	d.mu.Lock()
+	attemptCount = len(d.attempts)
+	d.mu.Unlock()
+	if attemptCount != 1 {
+		t.Fatal("retry before deadline")
+	}
 	d.fail.Store(false)
-	state = awaitSignal(t, s, func(v model.SignalState) bool { return v.CommandedAspect != nil && !v.Pending && v.Error == nil })
+	clk.Advance(time.Millisecond)
+	s.reconcile()
+	state = awaitSignalEvent(t, s, changes, func(v model.SignalState) bool { return v.CommandedAspect != nil && !v.Pending && v.Error == nil })
 	if *state.CommandedAspect != "S" {
 		t.Fatal(state)
 	}
@@ -60,13 +84,8 @@ func TestSignalRecoveryRetriesStopBeforeOpeningAndDoesNotConfirmFailure(t *testi
 	if len(attempts) < 2 {
 		t.Fatal("missing recovery attempt")
 	}
-	// A slow runner can legitimately cross the retry deadline while reconciling.
-	// Check the backoff between actual attempts instead of assuming 20 cycles
-	// always fit within the initial 250 ms budget.
-	for i := 1; i < len(attempts); i++ {
-		if interval := attempts[i].Sub(attempts[i-1]); interval < 250*time.Millisecond {
-			t.Fatalf("retry storm: attempt %d after %v", i+1, interval)
-		}
+	if len(attempts) != 2 || attempts[1].Sub(attempts[0]) != 250*time.Millisecond {
+		t.Fatalf("retry attempts: %v", attempts)
 	}
 	if err := s.CommandAspect(context.Background(), signalDispatcher, "s1", "VL"); err != nil {
 		t.Fatal(err)

@@ -314,5 +314,5 @@ func (s *SignalService) requestedRuleAspectLocked(r *signalRuntime, target model
 	route := s.routeSelectionLocked(r)
 	protectionFree := route == nil || s.routeProtectionFreeLocked(r, route, snapshot)
 	input := BALSignalInput{Available: s.usableLocked() && !s.emergencyStop && !r.stopRequired, State: r.state, Route: route, Occupancy: snapshot.Blocks[r.definition.ProtectedBlockID].State, ProtectionBlocksFree: protectionFree}
-	return s.calculateDeclarativeLocked(r, input, ctx, time.Now()).Aspect
+	return s.calculateDeclarativeLocked(r, input, ctx, s.businessNow()).Aspect
 }

@@ -50,7 +50,7 @@ func (s *SignalService) calculateLocked(snapshot OccupancySnapshot) {
 		}
 		inputs[id] = BALSignalInput{Definition: r.definition, Profile: r.profile, Occupancy: snapshot.Blocks[r.definition.ProtectedBlockID].State, Available: available, State: state, Route: route, RouteBlocksFree: routeBlocksFree, ProtectionBlocksFree: protectionFree}
 	}
-	now := time.Now()
+	now := s.businessNow()
 	for id, r := range s.entries {
 		if r.profile.SelectionRules != nil {
 			ctx := s.signalRuleContextLocked(r, snapshot)
@@ -93,7 +93,7 @@ func (s *SignalService) calculateLocked(snapshot OccupancySnapshot) {
 			routeID = inputs[id].Route.RouteID
 		}
 		var delaying bool
-		target, delaying = r.opening.apply(time.Now(), s.openingDelay, r.profile, r.state.DesiredAspect, target, routeID)
+		target, delaying = r.opening.apply(now, s.openingDelay, r.profile, r.state.DesiredAspect, target, routeID)
 		if target != r.state.DesiredAspect {
 			if r.cancel != nil {
 				r.cancel()

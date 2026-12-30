@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
@@ -44,6 +45,7 @@ type signalRuntime struct {
 // SignalService owns runtime state. No aspect or observation is persisted.
 // Status is fed by ControlService; it never competes for its status channel.
 type SignalService struct {
+	clock                       clock.Clock
 	progress                    observability.WorkerProgress
 	logger                      *slog.Logger
 	initializingBlocks          map[string]int
@@ -549,11 +551,11 @@ func (s *SignalService) reconcile() {
 			target = r.definition.FallbackAspect
 		}
 		if !r.needsFallback && r.state.CommandedAspect != nil && *r.state.CommandedAspect == target {
-			if s.refreshInterval == 0 || time.Since(r.lastSent) < s.refreshInterval {
+			if s.refreshInterval == 0 || s.businessNow().Sub(r.lastSent) < s.refreshInterval {
 				continue
 			}
 		}
-		if time.Now().Before(r.retryAt) {
+		if s.businessNow().Before(r.retryAt) {
 			continue
 		}
 		if r.state.Pending || !s.station.Capabilities().ExtendedAccessoryControl {
@@ -670,7 +672,7 @@ func (s *SignalService) dispatchSignal(ctx context.Context, id string, r *signal
 	r.state.Error = nil
 	r.retryAt = time.Time{}
 	r.retryDelay = 0
-	r.lastSent = time.Now()
+	r.lastSent = s.businessNow()
 	if !restrictive && r.resynchronizing {
 		if r.definition.Mode == model.SignalModeAutomatic {
 			s.lastResyncWrite = r.lastSent

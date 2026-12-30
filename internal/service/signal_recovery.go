@@ -45,7 +45,7 @@ func (s *SignalService) scheduleRetryLocked(r *signalRuntime) {
 	if r.retryDelay > 2*time.Second {
 		r.retryDelay = 2 * time.Second
 	}
-	r.retryAt = time.Now().Add(r.retryDelay)
+	r.retryAt = s.businessNow().Add(r.retryDelay)
 }
 
 // Safety requests latch opening inhibition before waiting for the transport
