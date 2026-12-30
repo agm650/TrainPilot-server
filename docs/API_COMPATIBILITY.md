@@ -95,6 +95,10 @@ Les contrats `api/openapi.yaml` et `api/asyncapi.yaml`, les tests d'intégration
 et l'inventaire de `dcc-api-conformance --list-endpoints` constituent ensemble
 la référence vérifiable de compatibilité.
 
+Le contrôle automatisé de phase 3, sa référence approuvée pour l'application
+1.2.0 et sa couverture sont décrits dans
+[CONTRACT_VALIDATION.md](CONTRACT_VALIDATION.md).
+
 ## Migration des aiguillages en API HTTP 1.5 et événements 1.7
 
 Le modèle canonique ajoute `kind`, `endpoints`, `positions`,

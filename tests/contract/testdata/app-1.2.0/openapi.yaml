@@ -1,0 +1,2373 @@
+openapi: 3.1.1
+info:
+  title: DCC Control Server API
+  version: 1.34.0
+  description: >-
+    Contract for native DCC clients. User administration is deliberately absent
+    from this public API and is available only over the local administration socket.
+servers:
+  - url: https://dcc-server.example:8443
+  - url: http://127.0.0.1:8080
+security:
+  - bearerAuth: []
+paths:
+  /healthz:
+    get:
+      security: []
+      operationId: health
+      responses:
+        '200':
+          description: Process and HTTP API are alive.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: ok }
+  /readyz:
+    get:
+      security: []
+      operationId: readiness
+      description: Tests bounded database reads, a committed write to a dedicated probe row, and essential worker progress. Station connectivity and track power are independent operational states.
+      responses:
+        '200':
+          description: Management services are ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: ready }
+        '503':
+          description: Management services are not ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: unavailable }
+  /api/v1/system/info:
+    get:
+      security: []
+      operationId: getSystemInfo
+      responses:
+        '200':
+          description: Server and command-station capabilities.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SystemInfo' }
+  /api/v1/auth/login:
+    post:
+      security: []
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Authenticated session.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/auth/refresh:
+    post:
+      security: []
+      operationId: refreshSession
+      description: >-
+        Rotates both tokens. The previous access and refresh tokens become invalid
+        immediately. Existing WebSocket connections close no later than the
+        original access-token expiry and must reconnect with the new access token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string, minLength: 20 }
+      responses:
+        '200':
+          description: Rotated access and refresh tokens.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/track-power:
+    get:
+      operationId: getTrackPowerStatus
+      deprecated: true
+      description: Compatibility alias for the complete command-station status.
+      responses:
+        '200':
+          description: Current command-station status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StationStatus' }
+    put:
+      operationId: setTrackPower
+      description: >-
+        Enables or disables track power. Requires drive permission. Power-off is
+        a priority safety command. A successful explicit power-on clears the
+        emergency-stop interlock and permits new driving commands.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        '204': { description: Track-power command accepted by the station driver. }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/emergency-stop:
+    post:
+      operationId: emergencyStop
+      description: >-
+        Sends the command station's global priority emergency-stop command.
+        Requires drive permission. Positive throttle and function commands remain
+        inhibited until a subsequent explicit power-on succeeds.
+      responses:
+        '204': { description: Emergency-stop command accepted by the station driver. }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/station/status:
+    get:
+      operationId: getStationStatus
+      description: Queries the command station for its current power, operating, fault and telemetry status.
+      responses:
+        '200':
+          description: Current command-station status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StationStatus' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      responses:
+        '204': { description: Session revoked. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/me:
+    get:
+      operationId: getCurrentUser
+      responses:
+        '200':
+          description: Current user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/locomotives:
+    get:
+      operationId: listLocomotives
+      responses:
+        '200':
+          description: Rolling-stock locomotives.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Locomotive' }
+    post:
+      operationId: createLocomotive
+      description: Creates a locomotive. Requires the administrator role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocomotiveInput' }
+      responses:
+        '201':
+          description: Locomotive created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Locomotive' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/locomotives/{locomotiveId}:
+    parameters:
+      - $ref: '#/components/parameters/LocomotiveId'
+    get:
+      operationId: getLocomotive
+      responses:
+        '200':
+          description: Locomotive details.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Locomotive' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: updateLocomotive
+      description: >-
+        Replaces the writable locomotive properties. Omitted or null functions
+        preserve existing definitions; an empty array clears them.
+        Requires the administrator role and no active control lease.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocomotiveInput' }
+      responses:
+        '200':
+          description: Locomotive updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Locomotive' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: deleteLocomotive
+      description: Deletes an unused locomotive. Requires the administrator role. Locomotives referenced by control history are retained and return 409.
+      responses:
+        '204': { description: Locomotive deleted. }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/locomotives/{locomotiveId}/control-lease:
+    parameters:
+      - $ref: '#/components/parameters/LocomotiveId'
+    post:
+      operationId: acquireLocomotiveControl
+      description: Atomically acquires exclusive control of a free locomotive.
+      responses:
+        '201':
+          description: Exclusive control acquired.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ControlLease' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Another live lease already owns the locomotive.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/control-leases/{leaseId}/heartbeat:
+    parameters:
+      - $ref: '#/components/parameters/LeaseId'
+    put:
+      operationId: heartbeatControlLease
+      description: >-
+        Renews the lease inactivity deadline. A heartbeat received at or after
+        expiresAt is rejected and never revives an expired unswept lease.
+      responses:
+        '200':
+          description: Lease renewed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ControlLease' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/control-leases/{leaseId}/takeover:
+    parameters:
+      - $ref: '#/components/parameters/LeaseId'
+    post:
+      operationId: takeoverControlLease
+      summary: Take over a locomotive control lease from another session of the same user
+      description: >-
+        Explicitly transfers an active, unexpired lease from another session of
+        the authenticated user. The locomotive is stopped at zero under the
+        safety command barrier before the atomic transfer. The lease ID is
+        preserved. Calling this operation from the current owner is idempotent.
+        It never takes over a lease owned by another user and does not change
+        standard acquisition semantics.
+      responses:
+        '200':
+          description: Lease transferred, or already owned by the authenticated session.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ControlLease' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: >-
+            Takeover refused. Stable problem codes are `lease_not_active`,
+            `lease_owned_by_other_user` and `lease_takeover_conflict`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/control-leases/{leaseId}:
+    parameters:
+      - $ref: '#/components/parameters/LeaseId'
+    delete:
+      operationId: releaseControlLease
+      description: Commands speed zero and moves the lease to stopping before release.
+      responses:
+        '202': { description: Controlled stop and release accepted. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/locomotives/{locomotiveId}/throttle:
+    parameters:
+      - $ref: '#/components/parameters/LocomotiveId'
+    put:
+      operationId: setLocomotiveThrottle
+      description: >-
+        Sets speed and direction and renews the active lease inactivity deadline.
+        Speed zero is a safety command and preempts queued ordinary commands. A
+        positive speed is rejected while track power is off or unknown, while an
+        emergency stop is active, or when a safety command preempted it while queued.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ThrottleCommand' }
+      responses:
+        '204': { description: Command accepted by the station driver. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/locomotives/{locomotiveId}/functions/{functionNumber}:
+    parameters:
+      - $ref: '#/components/parameters/LocomotiveId'
+      - name: functionNumber
+        in: path
+        required: true
+        schema: { type: integer, minimum: 0, maximum: 68 }
+    put:
+      operationId: setLocomotiveFunction
+      description: >-
+        Sets a locomotive function and renews the active lease inactivity deadline.
+        The command is rejected while track power is off or unknown, while an
+        emergency stop is active, or when a safety command preempted it while queued.
+        For momentary functions clients send enabled=true on press and false on
+        release. Momentary OFF commands remain allowed with track power off or
+        unknown and during emergency stop. Closing the last event WebSocket for
+        the owning session also sends OFF. Lease expiry, release, takeover and
+        session revocation or expiry stop held momentary functions. Failed OFF
+        writes are retried by the server. A disconnected event client must
+        reconnect before sending a new momentary ON command.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [leaseId, enabled]
+              properties:
+                leaseId: { type: string, format: uuid }
+                enabled: { type: boolean }
+      responses:
+        '204': { description: Function command accepted. }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/blocks:
+    get:
+      operationId: listBlocks
+      responses:
+        '200':
+          description: Blocks and their current occupancy.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Block' }
+  /api/v1/blocks/{blockId}/occupancy-sources:
+    parameters:
+      - name: blockId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getBlockOccupancySources
+      description: Returns per-source runtime diagnostics for dispatcher and administrator roles.
+      responses:
+        '200':
+          description: Configured source states for the block.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/SensorOccupancyState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/occupancy/observations:
+    post:
+      operationId: postOccupancyObservation
+      description: >-
+        Accepts one observation from an external provider configured with
+        time-based freshness. Requires the sensor role and occupancy:write
+        capability. Identical duplicate sequences are accepted as no-ops.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OccupancyObservationInput' }
+      responses:
+        '202': { description: Observation accepted or identical duplicate ignored. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/occupancy/snapshot:
+    post:
+      operationId: postOccupancySnapshot
+      description: >-
+        Atomically validates and accepts 1 to 256 observations from one external
+        provider. Sensors omitted from a snapshot are not inferred to be free.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OccupancySnapshotInput' }
+      responses:
+        '202': { description: Snapshot accepted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/topology:
+    get:
+      operationId: getTopology
+      description: >-
+        Returns the canonical physical topology and its deterministic revision.
+        Runtime block occupancy and turnout state remain on their existing resources.
+      responses:
+        '200':
+          description: Complete persisted physical topology.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TopologyDefinition' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/layout/presentation:
+    get:
+      operationId: getLayoutPresentation
+      description: >-
+        Returns persisted drawing data and its independent deterministic revision.
+        Every authenticated role may read it. Coordinates use abstract layout units.
+      responses:
+        '200':
+          description: Canonical graphical layout presentation.
+          headers:
+            ETag:
+              required: true
+              description: Strong opaque token covering the canonical drawing and topology/signalling revisions. Send unchanged in If-Match.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LayoutPresentationDefinition' }
+              example:
+                revision: 66d1f79391497b6a68e617899f73e89ea16d900720a765039a2a15203677ad97
+                topologyRevision: '0000000000000000000000000000000000000000000000000000000000000000'
+                signallingRevision: ''
+                coordinateSystem: layout-units
+                gridSpacing: 20
+                nodes: []
+                trackSections: []
+                turnouts: []
+                blocks: []
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      operationId: updateLayoutPresentation
+      description: Administrator-only replacement of the complete drawing. Resolves signal anchors on oriented track geometry. Does not change logical definitions, reset occupancy or send DCC commands. Identical canonical content preserves the revision and emits no event.
+      parameters:
+        - in: header
+          name: If-Match
+          required: true
+          description: Single strong ETag from the latest GET. Weak tokens, lists and wildcard are rejected. All three revisions are checked atomically with the write.
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LayoutPresentationInput' }
+      responses:
+        '200':
+          description: Canonical persisted drawing, including resolved signal coordinates.
+          headers:
+            ETag:
+              required: true
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LayoutPresentationDefinition' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '412':
+          description: layout_presentation_revision_conflict; category conflict. Reload drawing and logical context before resolving the edit.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '428':
+          description: layout_presentation_precondition_required; category conflict. If-Match is absent.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /api/v1/signals:
+    post:
+      operationId: createSignal
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignalDefinitionInput' }
+      responses:
+        '201':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalDefinition' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    get:
+      operationId: listSignals
+      description: Signal definitions and current runtime states. Requires view permission.
+      responses:
+        '200':
+          description: 'Signals; an empty list is items: [].'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Signal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/signals/{signalId}:
+    put:
+      operationId: updateSignal
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignalDefinitionInput' }
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalDefinition' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      operationId: deleteSignal
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      responses:
+        '204':
+          description: Configuration deleted.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    parameters:
+      - { name: signalId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getSignal
+      responses:
+        '200':
+          description: Signal definition and current runtime state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Signal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/signal-profiles:
+    post:
+      operationId: createSignalProfile
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignalProfile' }
+      responses:
+        '201':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalProfile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    get:
+      operationId: listSignalProfiles
+      description: Configurable signalling profiles. Administration supports individual CRUD and atomic layout import.
+      responses:
+        '200':
+          description: 'Profiles; an empty list is items: [].'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/SignalProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/signal-profiles/{profileId}:
+    parameters:
+      - { name: profileId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getSignalProfile
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: updateSignalProfile
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignalProfile' }
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalProfile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      operationId: deleteSignalProfile
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      responses:
+        '204':
+          description: Configuration deleted.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/signal-decoder-profiles:
+    get:
+      operationId: listSignalDecoderProfiles
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalDecoderProfileList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: createSignalDecoderProfile
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignalDecoderProfile' }
+      responses:
+        '201':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalDecoderProfile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/signal-decoder-profiles/{profileId}:
+    parameters:
+      - { name: profileId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getSignalDecoderProfile
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalDecoderProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: updateSignalDecoderProfile
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignalDecoderProfile' }
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalDecoderProfile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      operationId: deleteSignalDecoderProfile
+      description: Administrator-only configuration change. Preserves referential integrity and resets runtime restrictively. Removing or changing an endpoint requires dispatching its old stop aspect first; failed dispatch leaves configuration unchanged.
+      responses:
+        '204':
+          description: Configuration deleted.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/signal-profile-presets:
+    get:
+      operationId: listSignalProfilePresets
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalProfileList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/signal-decoder-profile-presets:
+    get:
+      operationId: listSignalDecoderProfilePresets
+      responses:
+        '200':
+          description: Persisted configuration; not a physical acknowledgment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignalDecoderProfileList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/signals/{signalId}/journal:
+    get:
+      tags: [Signals]
+      operationId: getSignalJournal
+      summary: Read the bounded causal journal of one signal
+      description: |
+        Requires view permission. Returns up to 128 entries in ascending event
+        per-signal journal sequence, retained in memory for the lifetime of the signal service.
+        eventSequence correlates state/command entries with the public event bus;
+        context-only entries do not publish duplicate WebSocket state events.
+        This is not a durable audit or a complete WebSocket replay. An embedded
+        server without a controller returns an empty array for an existing signal.
+      parameters:
+        - name: signalId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Current journal window
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, capacity]
+                properties:
+                  capacity: { type: integer, const: 128 }
+                  items:
+                    type: array
+                    maxItems: 128
+                    items: { $ref: '#/components/schemas/SignalJournalEntry' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/signals/{signalId}/aspect:
+    parameters:
+      - { name: signalId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: setSignalAspect
+      description: >-
+        Dispatcher or administrator, manual mode only. Any non-stop role needs a
+        known-free protected block and usable station/power. Success means the
+        command was written; it is not physical confirmation. A stop preempts
+        a pending opening. No command is replayed after recovery.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [aspect]
+              properties:
+                aspect: { type: string, minLength: 1 }
+      responses:
+        '204': { description: Aspect command sent. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/signals/{signalId}/mode:
+    parameters:
+      - { name: signalId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: setSignalMode
+      description: >-
+        Dispatcher or administrator. Persists mode configuration and resets the
+        runtime target on transition. Automatic activation currently returns
+        409 signal_automatic_unavailable for profiles without a supported automatic ruleset (bal-3, bal-protected-4, direction-3 or declarative-v1).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [mode]
+              properties:
+                mode: { type: string, enum: [manual, automatic] }
+      responses:
+        '204': { description: Mode accepted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/turnouts:
+    get:
+      operationId: listTurnouts
+      responses:
+        '200':
+          description: Turnouts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Turnout' }
+  /api/v1/turnouts/diagnostics:
+    get:
+      operationId: turnoutDiagnostics
+      description: Read-only deployment-local DCC-EX preparation and initialization diagnostics; no I/O to hardware.
+      responses:
+        '200':
+          description: Mode, firmware, local identity, per-output binding state and errors. No mechanical confirmation.
+          content:
+            application/json:
+              schema: { type: object, required: [mode, firmware, stationIdentity, bindings], properties: { mode: { type: string }, firmware: { type: string }, stationIdentity: { type: string }, bindings: { type: array, items: { $ref: "#/components/schemas/DCCEXTurnoutDiagnostic" } }, lastError: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/turnouts/{id}/initialize:
+    post:
+      operationId: initializeTurnout
+      description: Explicit dispatcher initialization. Requires prepared DCC-EX outputs, powered track, known free turnout blocks, idle routes and restrictive signals. No automatic replay.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [position]
+              properties:
+                position: { type: string, minLength: 1 }
+      responses:
+        '204': { description: Target confirmed as logical station state, never mechanical confirmation. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/turnouts/{turnoutId}:
+    parameters:
+      - name: turnoutId
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      operationId: setTurnout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                position:
+                  type: string
+                  minLength: 1
+                  description: Stable ID of one position declared by the turnout definition.
+                state:
+                  type: string
+                  minLength: 1
+                  deprecated: true
+                  description: Deprecated compatibility field accepted only for simple turnouts. Use position.
+              oneOf:
+                - required: [position]
+                - required: [state]
+      responses:
+        '204': { description: Turnout position confirmed by all required endpoint reports. }
+        '400':
+          description: Missing, conflicting or invalid logical position (`invalid_turnout_position`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Turnout not found (`turnout_not_found`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409':
+          description: >-
+            Turnout requires explicit initialization, is busy, has a transition
+            or confirmation failure, or uses an unsupported
+            station (`turnout_busy`, `turnout_transition_failed`,
+            `turnout_confirmation_timeout`, `station_unsupported`,
+            `turnout_initialization_required`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/routes:
+    get:
+      operationId: listRoutes
+      responses:
+        '200':
+          description: Routes and their operational states.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Route' }
+  /api/v1/routes/{routeId}/reserve:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    post:
+      operationId: reserveRoute
+      responses:
+        '204': { description: Route reserved atomically. }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/routes/{routeId}/activate:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    post:
+      operationId: activateRoute
+      responses:
+        '204': { description: Required turnouts commanded and route activated. }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: >-
+            Route activation refused before any turnout command. The stable problem
+            code is `route_occupied` when a route block is occupied,
+            `route_occupancy_unknown` when its safe state is unavailable, or
+            `route_conflict` when another conflicting route is reserved or active.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Problem' }
+                  - type: object
+                    properties:
+                      status: { type: integer, enum: [409] }
+                      category: { type: string, enum: [conflict] }
+                      code: { type: string, enum: [route_occupied, route_occupancy_unknown, route_conflict] }
+  /api/v1/routes/{routeId}/release:
+    parameters: [{ $ref: '#/components/parameters/RouteId' }]
+    post:
+      operationId: releaseRoute
+      responses:
+        '204': { description: Route released. }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/exports/rolling-stock:
+    get:
+      operationId: exportRollingStock
+      description: Downloads a versioned ZIP archive containing the rolling-stock library.
+      responses:
+        '200':
+          description: Rolling-stock archive.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            application/vnd.dcc-control.package+zip:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/imports/rolling-stock:
+    post:
+      operationId: importRollingStock
+      description: Imports a native rolling-stock archive. Requires the administrator role.
+      parameters:
+        - $ref: '#/components/parameters/ImportMode'
+      requestBody:
+        required: true
+        content:
+          application/vnd.dcc-control.package+zip:
+            schema: { type: string, format: binary }
+          application/zip:
+            schema: { type: string, format: binary }
+      responses:
+        '204': { description: Archive imported. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/layout/export:
+    get:
+      operationId: exportLayout
+      description: Downloads blocks, turnouts, routes and feedback mappings as a versioned ZIP archive.
+      responses:
+        '200':
+          description: Layout archive.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            application/vnd.dcc-control.package+zip:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/layout/validate:
+    post:
+      operationId: validateLayoutArchive
+      description: >-
+        Validates a native layout archive against current server state using the
+        selected import mode. Requires the administrator role. All database
+        changes are rolled back; no station command or layout event is sent.
+      parameters:
+        - $ref: '#/components/parameters/ImportMode'
+      requestBody:
+        required: true
+        content:
+          application/vnd.dcc-control.package+zip:
+            schema: { type: string, format: binary }
+          application/zip:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: >-
+            Validation result. Invalid archive content is reported with
+            valid=false and structured errors.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LayoutValidationResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/layout/import:
+    post:
+      operationId: importLayout
+      description: Imports a native layout archive. Requires the administrator role.
+      parameters:
+        - $ref: '#/components/parameters/ImportMode'
+      requestBody:
+        required: true
+        content:
+          application/vnd.dcc-control.package+zip:
+            schema: { type: string, format: binary }
+          application/zip:
+            schema: { type: string, format: binary }
+      responses:
+        '204': { description: Archive imported. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/events:
+    get:
+      operationId: openEventWebSocket
+      description: >-
+        Upgrades to WebSocket. The first message is a complete system.snapshot.
+        Clients ignore events whose sequence is less than or equal to the latest
+        snapshot sequence and request another snapshot after a gap. The connection
+        closes when its access token expires, its session is revoked, or a write
+        exceeds 5 seconds. If its 64-event queue overflows, the oldest queued event
+        is replaced by the newest one; the resulting sequence gap lets the client
+        request a snapshot on the same connection. Reconnection starts with a
+        complete snapshot. Event schemas are defined in asyncapi.yaml.
+      responses:
+        '101': { description: WebSocket established. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+  parameters:
+    LocomotiveId:
+      name: locomotiveId
+      in: path
+      required: true
+      schema: { type: string }
+    LeaseId:
+      name: leaseId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RouteId:
+      name: routeId
+      in: path
+      required: true
+      schema: { type: string }
+    ImportMode:
+      name: mode
+      in: query
+      required: false
+      description: Merge archive objects into the database or replace the corresponding library.
+      schema: { type: string, enum: [merge, replace], default: merge }
+  responses:
+    BadRequest:
+      description: Invalid request.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: Missing, invalid, expired or revoked access token.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: Authenticated role is not authorised.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: Resource not found.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: >-
+        Operational state prevents the command. Safety-related problem codes are
+        `emergency_stop_active`, `track_power_off`, `track_power_unknown` and
+        `safety_command_preempted`.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ServiceUnavailable:
+      description: Command station or signal service is unavailable; codes include station_offline and signal_unavailable.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    LayoutValidationResult:
+      type: object
+      additionalProperties: false
+      required: [valid, errors, warnings, effects]
+      properties:
+        effects:
+          type: object
+          additionalProperties: false
+          required: [deletedSignalIds]
+          properties:
+            deletedSignalIds:
+              type: array
+              items: { type: string }
+              description: Sorted IDs removed by the effective import, including the section/signal cascade. Dry-run only; no reservation and no DCC command.
+        valid: { type: boolean }
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutValidationDiagnostic' }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutValidationDiagnostic' }
+    LayoutValidationDiagnostic:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: { type: string }
+        resourceType: { type: string }
+        resourceId: { type: string }
+        message: { type: string }
+    Problem:
+      type: object
+      required: [type, title, status, code, category]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string }
+        category:
+          type: string
+          enum: [authentication, authorization, validation, not_found, conflict, safety, station_unavailable, internal]
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [username, password, clientId]
+      properties:
+        username: { type: string, minLength: 3, maxLength: 32 }
+        password: { type: string, minLength: 10 }
+        clientId: { type: string, minLength: 1, maxLength: 128 }
+        clientName: { type: string, maxLength: 128 }
+        platform: { type: string, maxLength: 64 }
+    TokenPair:
+      type: object
+      required: [accessToken, refreshToken, accessExpiresAt, refreshExpiresAt, sessionId, user]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        accessExpiresAt: { type: string, format: date-time }
+        refreshExpiresAt: { type: string, format: date-time }
+        sessionId: { type: string, format: uuid }
+        user: { $ref: '#/components/schemas/User' }
+    User:
+      type: object
+      required: [id, username, role, enabled, mustChangePassword, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string }
+        displayName: { type: string }
+        role: { type: string, enum: [viewer, driver, dispatcher, administrator, sensor] }
+        enabled: { type: boolean }
+        mustChangePassword: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        lastLoginAt: { type: string, format: date-time }
+    Capabilities:
+      type: object
+      required: [driver, trackPower, locomotiveControl, functions, maxFunctionNumber, accessoryControl, feedback]
+      properties:
+        driver: { type: string, enum: [simulator, dccex, z21] }
+        trackPower: { type: boolean }
+        locomotiveControl: { type: boolean }
+        functions:
+          type: integer
+          minimum: 0
+          description: Number of supported function numbers, retained for compatibility.
+        maxFunctionNumber:
+          type: integer
+          minimum: 0
+          description: Inclusive maximum function number accepted by the current driver.
+        accessoryControl: { type: boolean }
+        extendedAccessoryControl:
+          type: boolean
+          default: false
+          description: Optional DCC extended accessory support; absent means unsupported.
+        extendedAccessoryLimits:
+          type: object
+          required: [minAddress, maxAddress, minAspect, maxAspect]
+          properties:
+            minAddress: { type: integer, minimum: 1, maximum: 2040 }
+            maxAddress: { type: integer, minimum: 1, maximum: 2040 }
+            minAspect: { type: integer, minimum: 0, maximum: 255 }
+            maxAspect: { type: integer, minimum: 0, maximum: 255 }
+        feedback: { type: boolean }
+    StationStatus:
+      type: object
+      additionalProperties: false
+      required: [connectivity, trackPower, emergencyStop, shortCircuit, programmingMode, mainCurrentMilliAmps, programmingCurrentMilliAmps, filteredMainCurrentMilliAmps, temperatureCelsius, supplyVoltageMilliVolts, trackVoltageMilliVolts, highTemperature, powerLost, externalShortCircuit, internalShortCircuit]
+      properties:
+        connectivity: { type: string, enum: [online, degraded, offline] }
+        lastSeen: { type: string, format: date-time }
+        trackPower: { type: string, enum: [on, off, unknown] }
+        emergencyStop: { type: boolean }
+        shortCircuit: { type: boolean }
+        programmingMode: { type: boolean }
+        mainCurrentMilliAmps: { type: integer }
+        programmingCurrentMilliAmps: { type: integer }
+        filteredMainCurrentMilliAmps: { type: integer }
+        temperatureCelsius: { type: integer }
+        supplyVoltageMilliVolts: { type: integer, minimum: 0 }
+        trackVoltageMilliVolts: { type: integer, minimum: 0 }
+        highTemperature: { type: boolean }
+        powerLost: { type: boolean }
+        externalShortCircuit: { type: boolean }
+        internalShortCircuit: { type: boolean }
+    SystemInfo:
+      type: object
+      required: [serverVersion, apiVersion, minimumClientApiVersion, eventApiVersion, minimumClientEventApiVersion, station]
+      properties:
+        signalling:
+          type: object
+          required: [manualControl, automaticControl]
+          properties:
+            manualControl: { type: boolean, description: Server has a signal controller; check station.extendedAccessoryControl separately. }
+            automaticControl: { type: boolean, description: Server supports automatic bal-3, bal-protected-4, direction-3 and declarative-v1 rules; check profile ruleset and station capability separately. }
+        serverVersion: { type: string }
+        build:
+          type: object
+          required: [version, commit, date]
+          description: Application build metadata; independent of API/event/archive versions.
+          properties:
+            version: { type: string }
+            commit: { type: string }
+            date: { type: string, description: UTC build time, or unknown in development. }
+        apiVersion: { type: string }
+        minimumClientApiVersion: { type: string }
+        eventApiVersion: { type: string }
+        minimumClientEventApiVersion: { type: string }
+        station: { $ref: '#/components/schemas/Capabilities' }
+    LocomotiveInput:
+      type: object
+      additionalProperties: false
+      required: [name, dccAddress, addressKind, speedSteps]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        dccAddress: { type: integer, minimum: 1, maximum: 10239 }
+        addressKind: { type: string, enum: [short, long] }
+        speedSteps: { type: integer, enum: [14, 28, 128] }
+        manufacturer: { type: string, maxLength: 128 }
+        model: { type: string, maxLength: 128 }
+        functions:
+          type: [array, 'null']
+          maxItems: 69
+          description: >-
+            Function definitions, with unique numbers. Unlisted functions are
+            normal (momentary=false). Omitted or null on creation means all
+            functions are normal. Omitted or null on update preserves existing
+            definitions; [] explicitly clears them.
+          items: { $ref: '#/components/schemas/LocomotiveFunction' }
+    LocomotiveFunction:
+      type: object
+      additionalProperties: false
+      required: [number]
+      properties:
+        number: { type: integer, minimum: 0, maximum: 68 }
+        momentary:
+          type: boolean
+          default: false
+          description: Active while pressed; clients send OFF when released.
+    Locomotive:
+      type: object
+      required: [id, name, dccAddress, addressKind, speedSteps]
+      properties:
+        id: { type: string }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        dccAddress: { type: integer, minimum: 1, maximum: 10239 }
+        addressKind: { type: string, enum: [short, long] }
+        speedSteps: { type: integer, enum: [14, 28, 128] }
+        manufacturer: { type: string, maxLength: 128 }
+        model: { type: string, maxLength: 128 }
+        functions:
+          type: array
+          maxItems: 69
+          description: Function definitions. Unlisted functions are normal.
+          items: { $ref: '#/components/schemas/LocomotiveFunction' }
+    ControlLease:
+      type: object
+      required: [id, locomotiveId, userId, sessionId, state, acquiredAt, renewedAt, expiresAt, heartbeatMillis]
+      properties:
+        id: { type: string, format: uuid }
+        locomotiveId: { type: string }
+        userId: { type: string, format: uuid }
+        sessionId: { type: string, format: uuid }
+        state: { type: string, enum: [active, stopping, released] }
+        acquiredAt: { type: string, format: date-time }
+        renewedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        releaseAfter: { type: string, format: date-time }
+        releaseReason: { type: string }
+        heartbeatMillis: { type: integer, minimum: 100 }
+    ThrottleCommand:
+      type: object
+      additionalProperties: false
+      required: [leaseId, speed, direction]
+      properties:
+        leaseId: { type: string, format: uuid }
+        speed: { type: integer, minimum: 0, maximum: 100 }
+        direction: { type: string, enum: [forward, reverse] }
+    Block:
+      type: object
+      required: [id, name, occupied, occupancy]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        occupied:
+          type: boolean
+          deprecated: true
+          description: Derived compatibility field; true only when occupancy.state is occupied.
+        occupancy: { $ref: '#/components/schemas/BlockOccupancy' }
+    BlockOccupancy:
+      type: object
+      required: [state, updatedAt]
+      properties:
+        state: { type: string, enum: [unknown, free, occupied] }
+        occupant: { $ref: '#/components/schemas/OccupantRef' }
+        updatedAt: { type: string, format: date-time }
+    OccupantRef:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type: { type: string, minLength: 1 }
+        id: { type: string, minLength: 1 }
+    OccupancyObservationInput:
+      type: object
+      additionalProperties: false
+      required: [providerId, sensorId, state, sequence, observedAt]
+      properties:
+        providerId: { type: string, minLength: 1 }
+        sensorId: { type: string, minLength: 1 }
+        state: { type: string, enum: [unknown, free, occupied] }
+        sequence: { type: integer, minimum: 1 }
+        observedAt: { type: string, format: date-time }
+        occupant: { $ref: '#/components/schemas/OccupantRef' }
+    OccupancySnapshotItem:
+      type: object
+      additionalProperties: false
+      required: [sensorId, state]
+      properties:
+        sensorId: { type: string, minLength: 1 }
+        state: { type: string, enum: [unknown, free, occupied] }
+        occupant: { $ref: '#/components/schemas/OccupantRef' }
+    OccupancySnapshotInput:
+      type: object
+      additionalProperties: false
+      required: [providerId, sequence, observedAt, observations]
+      properties:
+        providerId: { type: string, minLength: 1 }
+        sequence: { type: integer, minimum: 1 }
+        observedAt: { type: string, format: date-time }
+        observations:
+          type: array
+          minItems: 1
+          maxItems: 256
+          items: { $ref: '#/components/schemas/OccupancySnapshotItem' }
+    SensorOccupancyState:
+      type: object
+      required: [providerId, sensorId, blockId, state, sequence, observedAt, receivedAt, required, priority, fresh, available]
+      properties:
+        providerId: { type: string }
+        sensorId: { type: string }
+        blockId: { type: string }
+        state: { type: string, enum: [unknown, free, occupied] }
+        sequence: { type: integer, minimum: 0 }
+        observedAt: { type: string, format: date-time }
+        receivedAt: { type: string, format: date-time }
+        occupant: { $ref: '#/components/schemas/OccupantRef' }
+        required: { type: boolean }
+        priority: { type: integer, minimum: 0, maximum: 100 }
+        fresh: { type: boolean }
+        available: { type: boolean }
+        trackPowerDependent:
+          type: boolean
+          description: This source requires known ON track power without a track-affecting fault. Such observations are unavailable during OFF or unknown power and require fresh data after recovery.
+    TopologyDefinition:
+      type: object
+      additionalProperties: false
+      required: [revision, nodes, trackSections, turnoutTopologies, blocks]
+      properties:
+        routeDefinitions:
+          type: array
+          items: { $ref: '#/components/schemas/SignalRouteDefinition' }
+        signalDecoderProfiles:
+          type: array
+          items: { $ref: '#/components/schemas/SignalDecoderProfile' }
+        signallingRevision:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: Independent revision of canonical signal profiles and definitions.
+        signalProfiles:
+          type: array
+          items: { $ref: '#/components/schemas/SignalProfile' }
+        signals:
+          type: array
+          items: { $ref: '#/components/schemas/SignalDefinition' }
+        revision:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: SHA-256 of the canonical physical topology and block membership.
+        nodes:
+          type: array
+          items: { $ref: '#/components/schemas/TopologyNode' }
+        trackSections:
+          type: array
+          items: { $ref: '#/components/schemas/TrackSection' }
+        turnoutTopologies:
+          type: array
+          items: { $ref: '#/components/schemas/TurnoutTopology' }
+        blocks:
+          type: array
+          items: { $ref: '#/components/schemas/BlockDefinition' }
+    LayoutPresentationDefinition:
+      type: object
+      additionalProperties: false
+      required: [revision, topologyRevision, signallingRevision, coordinateSystem, gridSpacing, nodes, trackSections, turnouts, blocks]
+      properties:
+        topologyRevision: { type: string, pattern: '^[0-9a-f]{64}$' }
+        signallingRevision: { type: string, description: Signal configuration revision; empty on a layout without signal configuration. }
+        signals:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutSignalPosition' }
+        revision:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: SHA-256 of canonical persisted graphical presentation only.
+        coordinateSystem: { const: layout-units }
+        gridSpacing:
+          type: number
+          exclusiveMinimum: 0
+          description: Layout grid interval in abstract layout units; defaults to 20.
+        nodes:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutNodePosition' }
+        trackSections:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutTrackPath' }
+        turnouts:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutTurnoutPosition' }
+        blocks:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutBlockStyle' }
+    LayoutPoint:
+      type: object
+      additionalProperties: false
+      required: [x, y]
+      properties:
+        x: { type: number }
+        y: { type: number }
+    LayoutNodePosition:
+      type: object
+      additionalProperties: false
+      required: [nodeId, x, y]
+      properties:
+        nodeId: { type: string, minLength: 1 }
+        x: { type: number }
+        y: { type: number }
+    LayoutTrackPath:
+      type: object
+      additionalProperties: false
+      required: [trackSectionId, segments]
+      properties:
+        trackSectionId: { type: string, minLength: 1 }
+        segments:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/LayoutTrackSegment' }
+    LayoutTrackSegment:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [type, to]
+          properties:
+            type: { const: line }
+            to: { $ref: '#/components/schemas/LayoutPoint' }
+        - type: object
+          additionalProperties: false
+          required: [type, control1, control2, to]
+          properties:
+            type: { const: cubic }
+            control1: { $ref: '#/components/schemas/LayoutPoint' }
+            control2: { $ref: '#/components/schemas/LayoutPoint' }
+            to: { $ref: '#/components/schemas/LayoutPoint' }
+    LayoutTurnoutPosition:
+      type: object
+      additionalProperties: false
+      required: [turnoutId, x, y, rotationDegrees, mirrored]
+      description: Visual placement only. Rotation and mirroring never invert DCC commands.
+      properties:
+        turnoutId: { type: string, minLength: 1 }
+        x: { type: number }
+        y: { type: number }
+        rotationDegrees: { type: number }
+        mirrored: { type: boolean }
+    LayoutBlockStyle:
+      type: object
+      additionalProperties: false
+      required: [blockId, color, opacity]
+      properties:
+        blockId: { type: string, minLength: 1 }
+        color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        opacity: { type: number, minimum: 0, maximum: 1 }
+    TopologyNode:
+      type: object
+      additionalProperties: false
+      required: [id, kind]
+      properties:
+        id: { type: string, minLength: 1 }
+        name: { type: string }
+        kind: { type: string, enum: [joint, buffer, boundary] }
+    TrackSection:
+      type: object
+      additionalProperties: false
+      required: [id, name, nodeAId, nodeBId]
+      properties:
+        id: { type: string, minLength: 1 }
+        name: { type: string }
+        nodeAId: { type: string, minLength: 1 }
+        nodeBId: { type: string, minLength: 1 }
+        lengthMm: { type: integer, minimum: 0 }
+    TurnoutTopology:
+      type: object
+      additionalProperties: false
+      required: [turnoutId, ports, positions]
+      description: >-
+        Physical ports and connections keyed by logical turnout position.
+        When topology is supplied, every declared logical position must be
+        represented, and every topology position must be declared by the turnout.
+      properties:
+        turnoutId: { type: string, minLength: 1 }
+        ports:
+          type: array
+          minItems: 2
+          items: { $ref: '#/components/schemas/TurnoutPort' }
+        positions:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/TurnoutTopologyPosition' }
+    TurnoutPort:
+      type: object
+      additionalProperties: false
+      required: [id, nodeId]
+      properties:
+        id: { type: string, minLength: 1 }
+        nodeId: { type: string, minLength: 1 }
+    TurnoutTopologyPosition:
+      type: object
+      additionalProperties: false
+      required: [positionId, connections]
+      properties:
+        positionId: { type: string, minLength: 1 }
+        connections:
+          type: array
+          items: { $ref: '#/components/schemas/PortConnection' }
+    PortConnection:
+      type: object
+      additionalProperties: false
+      required: [portAId, portBId]
+      properties:
+        portAId: { type: string, minLength: 1 }
+        portBId: { type: string, minLength: 1 }
+    BlockDefinition:
+      type: object
+      additionalProperties: false
+      required: [id, name, trackSectionIds]
+      properties:
+        id: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        trackSectionIds:
+          type: array
+          items: { type: string, minLength: 1 }
+        turnoutIds:
+          type: array
+          items: { type: string, minLength: 1 }
+    DCCEXTurnoutDiagnostic:
+      type: object
+      required: [turnoutId, endpointId, objectId, linearAddress, createdAddress, revision, state]
+      properties:
+        turnoutId: { type: string }
+        endpointId: { type: string }
+        objectId: { type: integer, minimum: 1, maximum: 32767 }
+        linearAddress: { type: integer, minimum: 1, maximum: 2040 }
+        createdAddress: { type: integer, minimum: 0, maximum: 2040 }
+        revision: { type: integer, minimum: 1 }
+        state: { type: string, enum: [retired, firmware_unavailable, error, synchronizing, unprepared, querying, creating, ready, initialization_required] }
+        reason: { type: string }
+        reasonCode: { type: string, enum: [timeout, superseded, definition_conflict, object_missing, station_refused, invalid_response, offline, unsupported, preparation_failed] }
+    AccessoryEndpoint:
+      type: object
+      required: [id, linearAddress]
+      properties:
+        id: { type: string, minLength: 1 }
+        linearAddress:
+          type: integer
+          minimum: 1
+          maximum: 2040
+          description: Canonical linear DCC accessory address used by TrainPilot.
+        inverted:
+          type: boolean
+          default: false
+          description: >-
+            Swaps position1 and position2 at the driver boundary and when
+            resolving reports. Independent of graphical rotation and mirroring.
+    TurnoutPositionDefinition:
+      type: object
+      required: [id, endpoints]
+      properties:
+        id: { type: string, minLength: 1 }
+        label: { type: string }
+        endpoints:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [position1, position2]
+          description: Complete endpoint vector for this logical position.
+    Turnout:
+      type: object
+      required: [id, name, kind, endpoints, positions, desiredPosition, reportedPosition, pending, reportedStatus, commandStatus]
+      properties:
+        initializationSequence:
+          type: array
+          maxItems: 128
+          items:
+            type: object
+            required: [endpointId, position]
+            properties:
+              endpointId: { type: string, minLength: 1 }
+              position: { type: string, enum: [position1, position2] }
+              waitAfterMs: { type: integer, minimum: 0, maximum: 60000, default: 0 }
+        id: { type: string }
+        name: { type: string }
+        kind:
+          type: string
+          enum: [simple, three_way, double_slip, single_slip, custom]
+          description: >-
+            UI and domain classification. A simple turnout has one endpoint
+            and two positions. Declared vectors remain the source of truth.
+        endpoints:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/AccessoryEndpoint' }
+        positions:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/TurnoutPositionDefinition' }
+        desiredPosition:
+          type: string
+          description: Requested logical position. Empty when unknown.
+        reportedPosition:
+          type: string
+          description: Resolved logical position. Empty when unknown or physically invalid.
+        pending: { type: boolean }
+        reportedStatus:
+          type: string
+          enum: [known, unknown, invalid]
+          description: Whether the endpoint vector resolves to a declared logical position.
+        reportQuality:
+          type: string
+          enum: [assumed, station, physical]
+          description: Lowest confidence among all endpoint observations.
+        commandStatus:
+          type: string
+          enum: [idle, pending, succeeded, failed, timeout]
+        dccAddress:
+          type: integer
+          minimum: 1
+          deprecated: true
+          description: Compatibility field present only for a simple turnout.
+        desiredState:
+          type: string
+          enum: [straight, diverging, unknown]
+          deprecated: true
+        reportedState:
+          type: string
+          enum: [straight, diverging, unknown]
+          deprecated: true
+      example:
+        id: T3
+        name: Aiguille triple entrée gare
+        kind: three_way
+        endpoints:
+          - { id: A, linearAddress: 20 }
+          - { id: B, linearAddress: 21 }
+        positions:
+          - id: left
+            label: Gauche
+            endpoints: { A: position2, B: position1 }
+          - id: straight
+            label: Direct
+            endpoints: { A: position1, B: position1 }
+          - id: right
+            label: Droite
+            endpoints: { A: position1, B: position2 }
+        desiredPosition: right
+        reportedPosition: straight
+        pending: true
+        reportedStatus: known
+        reportQuality: station
+        commandStatus: pending
+    Route:
+      type: object
+      required: [id, name, state]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        state: { type: string, enum: [idle, reserved, active] }
+        reservedBySession: { type: string }
+
+    SignalAspect:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "name", "role"]
+      properties:
+        manualOnly:
+          type: boolean
+          default: false
+          description: An extra other-role aspect available in manual mode only. BAL still requires exactly three automatic stop/caution/proceed aspects.
+        id:
+          type: "string"
+          minLength: 1
+        name:
+          type: "string"
+          minLength: 1
+        role:
+          type: "string"
+          enum: ["stop", "caution", "proceed", "other"]
+        indications:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            required: ["lightId", "state"]
+            properties:
+              lightId:
+                type: "string"
+                minLength: 1
+              state:
+                type: "string"
+                enum: ["off", "on", "flashing"]
+
+    SignalProfile:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "name", "fallbackAspect", "aspects"]
+      description: Business aspects and optional client presentation. An API signal creation or reassignment copies a template to an exclusive owned profile. Legacy archive references retain their historical sharing. Targets/lights/indications are legacy presentation metadata and may be empty together. The server never renders or animates them.
+      properties:
+        ownerSignalId:
+          type: string
+          readOnly: true
+          description: Signal owning this instance; ownership cannot be changed by clients.
+        sourceProfileId:
+          type: string
+          readOnly: true
+          description: Informational source template; not an operational reference and may no longer exist.
+        selectionRules:
+          $ref: '#/components/schemas/SignalSelectionRules'
+        clientPresentation:
+          $ref: '#/components/schemas/SignalClientPresentation'
+        id:
+          type: "string"
+          minLength: 1
+        name:
+          type: "string"
+          minLength: 1
+        ruleSetId:
+          type: "string"
+          enum: ["bal-3", "shunting-2", "direction-3", "bal-protected-4", "declarative-v1"]
+        fallbackAspect:
+          type: "string"
+          minLength: 1
+        targets:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            required: ["id"]
+            properties:
+              id:
+                type: "string"
+                minLength: 1
+              name:
+                type: "string"
+        lights:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            required: ["id", "targetId", "color"]
+            properties:
+              id:
+                type: "string"
+                minLength: 1
+              targetId:
+                type: "string"
+                minLength: 1
+              color:
+                type: "string"
+                pattern: "^#[0-9a-fA-F]{6}$"
+              position:
+                type: object
+                additionalProperties: false
+                required: [x, y]
+                description: Local coordinates within the target.
+                properties:
+                  x: { type: number }
+                  y: { type: number }
+          minItems: 0
+          maxItems: 9
+        aspects:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/SignalAspect"
+          minItems: 1
+
+    SignalDecoderProfile:
+      type: object
+      additionalProperties: false
+      required: [id, name, aspectCodes]
+      properties:
+        id: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        aspectCodes:
+          type: object
+          minProperties: 1
+          additionalProperties: { type: integer, minimum: 0, maximum: 255 }
+        capabilities:
+          type: object
+          additionalProperties: false
+          required: [maxLights, maxTargets, flashing]
+          description: Optional installer declaration. Omission leaves legacy lamp capacity unknown. Flashing is performed by the decoder for its configured code.
+          properties:
+            maxLights: { type: integer, minimum: 1, maximum: 9 }
+            maxTargets: { type: integer, minimum: 1, maximum: 9 }
+            flashing: { type: boolean }
+      description: Reusable hardware function mapping. Clone an in-use profile before changing its codes. Logical aspects bind to hardware functions independently of signalling country or ruleset.
+    Signal:
+      type: object
+      required: [definition, state]
+      properties:
+        definition: { $ref: '#/components/schemas/SignalDefinition' }
+        state: { $ref: '#/components/schemas/SignalState' }
+    SignalState:
+      type: object
+      required: [id, computedAspect, desiredAspect, commandedAspect, reportedAspect, reportQuality, pending, synchronized, error]
+      properties:
+        id: { type: string }
+        computedAspect: { type: string }
+        desiredAspect: { type: string }
+        commandedAspect: { type: [string, 'null'] }
+        reportedAspect: { type: [string, 'null'] }
+        reportQuality: { type: [string, 'null'], enum: [assumed, station, physical, null] }
+        pending: { type: boolean }
+        synchronized: { type: boolean }
+        inhibitedReason: { type: string }
+        calculationRevision: { type: integer, minimum: 0, description: Revision of the logical calculation result. }
+        occupancyRevision: { type: integer, minimum: 0, description: Atomic occupancy snapshot used for this result. }
+        error:
+          type: [object, 'null']
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+    SignalDefinition:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "name", "profileId", "mode", "placement", "protectedBlockId", "downstream", "fallbackAspect", "endpoint"]
+      oneOf:
+        - not: { required: [routes] }
+          properties:
+            downstream: { $ref: '#/components/schemas/SignalDownstream' }
+        - required: [routes]
+          properties:
+            downstream: { type: object, maxProperties: 0 }
+      properties:
+        id:
+          type: "string"
+          minLength: 1
+        name:
+          type: "string"
+          minLength: 1
+        profileId:
+          type: "string"
+          minLength: 1
+        mainSignalId:
+          type: string
+          minLength: 1
+          description: Direction indicator association to a main signal at the same oriented placement. Independent DCC endpoint; never movement authority.
+        mode:
+          type: "string"
+          enum: ["manual", "automatic"]
+        placement:
+          type: "object"
+          additionalProperties: false
+          required: ["trackSectionId", "entryNodeId"]
+          properties:
+            trackSectionId:
+              type: "string"
+              minLength: 1
+            entryNodeId:
+              type: "string"
+              minLength: 1
+        protectedBlockId:
+          type: "string"
+          minLength: 1
+        downstream:
+          oneOf:
+            - $ref: '#/components/schemas/SignalDownstream'
+            - type: object
+              maxProperties: 0
+        routes:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/SignalRouteBinding' }
+        fallbackAspect:
+          type: "string"
+          minLength: 1
+        endpoint:
+          type: "object"
+          additionalProperties: false
+          required: ["kind", "linearAddress"]
+          anyOf:
+            - required: [aspectCodes]
+            - required: [decoderProfileId, aspectBindings]
+          properties:
+            decoderProfileId: { type: string, minLength: 1 }
+            aspectBindings:
+              type: object
+              minProperties: 1
+              additionalProperties: { type: string, minLength: 1 }
+            kind:
+              const: "dcc-extended"
+            linearAddress:
+              type: "integer"
+              minimum: 1
+              maximum: 2040
+            aspectCodes:
+              type: "object"
+              additionalProperties:
+                type: "integer"
+                minimum: 0
+                maximum: 255
+
+    SignalProfileList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/SignalProfile' }
+    SignalDecoderProfileList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/SignalDecoderProfile' }
+    SignalDefinitionInput:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "name", "profileId", "placement", "protectedBlockId", "downstream", "endpoint"]
+      oneOf:
+        - not: { required: [routes] }
+          properties:
+            downstream: { $ref: '#/components/schemas/SignalDownstream' }
+        - required: [routes]
+          properties:
+            downstream: { type: object, maxProperties: 0 }
+      properties:
+        profileConfiguration:
+          allOf:
+            - $ref: '#/components/schemas/SignalProfile'
+          writeOnly: true
+          description: Atomic inline profile plus endpoint update. ID must match profileId. The server saves an exclusive profile and returns its ID in profileId; this input field is never persisted or exported.
+        id:
+          type: "string"
+          minLength: 1
+        name:
+          type: "string"
+          minLength: 1
+        profileId:
+          type: "string"
+          minLength: 1
+        mainSignalId:
+          type: string
+          minLength: 1
+          description: Direction indicator association to a main signal at the same oriented placement. Independent DCC endpoint; never movement authority.
+        mode:
+          type: "string"
+          enum: ["manual", "automatic"]
+        placement:
+          type: "object"
+          additionalProperties: false
+          required: ["trackSectionId", "entryNodeId"]
+          properties:
+            trackSectionId:
+              type: "string"
+              minLength: 1
+            entryNodeId:
+              type: "string"
+              minLength: 1
+        protectedBlockId:
+          type: "string"
+          minLength: 1
+        downstream:
+          oneOf:
+            - $ref: '#/components/schemas/SignalDownstream'
+            - type: object
+              maxProperties: 0
+        routes:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/SignalRouteBinding' }
+        fallbackAspect:
+          type: "string"
+          minLength: 1
+        endpoint:
+          type: "object"
+          additionalProperties: false
+          required: ["kind", "linearAddress"]
+          anyOf:
+            - required: [aspectCodes]
+            - required: [decoderProfileId, aspectBindings]
+          properties:
+            decoderProfileId: { type: string, minLength: 1 }
+            aspectBindings:
+              type: object
+              minProperties: 1
+              additionalProperties: { type: string, minLength: 1 }
+            kind:
+              const: "dcc-extended"
+            linearAddress:
+              type: "integer"
+              minimum: 1
+              maximum: 2040
+            aspectCodes:
+              type: "object"
+              additionalProperties:
+                type: "integer"
+                minimum: 0
+                maximum: 255
+
+    LayoutSignalPosition:
+      type: object
+      additionalProperties: false
+      required: [signalId, x, y, rotationDegrees, mirrored, anchor]
+      properties:
+        anchor:
+          oneOf:
+            - $ref: '#/components/schemas/LayoutSignalAnchor'
+            - type: 'null'
+          description: Track-relative anchor, or explicit null for a free symbol. With an anchor, input coordinates and rotation are provisional and replaced by server resolution.
+        signalId: { type: string, minLength: 1 }
+        x: { type: number }
+        y: { type: number }
+        rotationDegrees: { type: number }
+        mirrored: { type: boolean }
+
+    LayoutSignalAnchor:
+      type: object
+      additionalProperties: false
+      required: [kind, trackSectionId, positionRatio, lateralOffset, rotationOffsetDegrees]
+      description: Position along the full graphical track section from A to B, measured by arc length. Must match the signal logical placement. Positive lateral offset follows the canvas normal (-ty,tx). Logical direction adds 180 degrees when entry is B. See docs/LAYOUT_SIGNAL_ANCHOR_CONTRACT.md and shared geometry fixtures.
+      properties:
+        kind: { const: track-section }
+        trackSectionId: { type: string, minLength: 1 }
+        positionRatio: { type: number, minimum: 0, maximum: 1 }
+        lateralOffset: { type: number }
+        rotationOffsetDegrees: { type: number }
+
+    LayoutPresentationInput:
+      type: object
+      additionalProperties: false
+      required: [coordinateSystem, gridSpacing, nodes, trackSections, turnouts, blocks, signals]
+      properties:
+        coordinateSystem: { const: layout-units }
+        gridSpacing: { type: number, exclusiveMinimum: 0 }
+        nodes:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutNodePosition' }
+        trackSections:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutTrackPath' }
+        turnouts:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutTurnoutPosition' }
+        blocks:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutBlockStyle' }
+        signals:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutSignalPosition' }
+
+    SignalDownstream:
+      oneOf:
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["kind", "signalId"]
+          properties:
+            kind:
+              const: "signal"
+            signalId:
+              type: "string"
+              minLength: 1
+        -
+          type: "object"
+          additionalProperties: false
+          required: ["kind", "aspect"]
+          properties:
+            kind:
+              const: "terminal"
+            aspect:
+              type: "string"
+              minLength: 1
+    SignalRouteBinding:
+      type: object
+      additionalProperties: false
+      required: [routeId, downstream]
+      properties:
+        routeId: { type: string, minLength: 1 }
+        indication: { type: string, minLength: 1, description: Required for direction-3; explicit direction aspect for this established route. }
+        downstream: { $ref: '#/components/schemas/SignalDownstream' }
+    SignalRouteDefinition:
+      type: object
+      additionalProperties: false
+      required: [id, name, blockIds, turnoutStates]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        blockIds: { type: [array, "null"], items: { type: string } }
+        turnoutStates: { type: object, additionalProperties: { type: string } }
+        conflictRouteIds: { type: array, items: { type: string } }
+        entryNodeId: { type: string }
+        exitNodeId: { type: string }
+
+    SignalJournalEntry:
+      type: object
+      additionalProperties: false
+      required: [sequence, timestamp, kind, signalId, protectedBlockId, protectedOccupancy, contextOccupancyRevision, runtimeGeneration, linearAddress, networkGeneration, powerGeneration, connectivity, trackPower, reason, state]
+      properties:
+        sequence: { type: integer, minimum: 1 }
+        timestamp: { type: string, format: date-time }
+        eventSequence: { type: integer, minimum: 1 }
+        kind: { type: string, enum: [state, context, commanded, command_failed] }
+        signalId: { type: string }
+        routeId: { type: string }
+        protectedBlockId: { type: string }
+        protectedOccupancy: { type: string, enum: [free, occupied, unknown] }
+        downstreamBlockId: { type: string }
+        downstreamOccupancy: { type: string, enum: [free, occupied, unknown] }
+        contextOccupancyRevision: { type: integer, minimum: 0 }
+        runtimeGeneration: { type: integer, minimum: 0 }
+        commandGeneration: { type: integer, minimum: 1 }
+        linearAddress: { type: integer, minimum: 1, maximum: 2040 }
+        aspectCode: { type: integer, minimum: 0, maximum: 255 }
+        networkGeneration: { type: integer, minimum: 0 }
+        powerGeneration: { type: integer, minimum: 0 }
+        connectivity: { type: string, enum: [unknown, online, degraded, offline] }
+        trackPower: { type: string, enum: [unknown, on, off] }
+        aspect: { type: string }
+        reason: { type: string }
+        state: { $ref: '#/components/schemas/SignalState' }
+
+    SignalClientPresentation:
+      type: object
+      additionalProperties: false
+      required: [schema, data]
+      description: Optional opaque client metadata. The server validates the bounded envelope, stores and synchronizes it; it does not interpret colors, animation, timing or themes. Data is limited to 65536 UTF-8 JSON bytes. Updating only this metadata does not reset occupancy or send DCC commands.
+      properties:
+        schema: { type: string, minLength: 1, maxLength: 128 }
+        data: {}
+    SignalSelectionRules:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, fallbackAspectId, rules]
+      description: Requires declarative-v1. First true rule wins after mandatory station, synchronization, occupancy and route protections. False and unknown are distinct; NOT unknown remains unknown. A proceed result requires all facts in its matching rule to be known and no earlier rule to be unknown. Pending stability is unknown. The fallback must match the profile stop fallback. No scripts are accepted. Total expression budget is 256 nodes, depth 8, offsets 0..16.
+      properties:
+        schemaVersion: { type: integer, const: 1 }
+        fallbackAspectId: { type: string, minLength: 1 }
+        rules:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, when, aspectId]
+            properties:
+              id: { type: string, minLength: 1 }
+              aspectId: { type: string, minLength: 1 }
+              when: { $ref: '#/components/schemas/SignalCondition' }
+    SignalCondition:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [all]
+          properties:
+            all:
+              type: array
+              minItems: 1
+              items: { $ref: '#/components/schemas/SignalCondition' }
+        - type: object
+          additionalProperties: false
+          required: [any]
+          properties:
+            any:
+              type: array
+              minItems: 1
+              items: { $ref: '#/components/schemas/SignalCondition' }
+        - type: object
+          additionalProperties: false
+          required: [not]
+          properties:
+            not: { $ref: '#/components/schemas/SignalCondition' }
+        - $ref: '#/components/schemas/SignalPredicate'
+    SignalPredicate:
+      type: object
+      additionalProperties: false
+      required: [type]
+      description: Predicates have strict type-specific target/value validation. Boolean comparisons use the strings true/false. Stable wraps condition and durationMs instead of equals; operator.request must stay outside stable. See docs/SIGNAL_RULES.md for the complete catalogue and reference rules.
+      properties:
+        type:
+          type: string
+          enum: [block.occupancy, data.validity, route.state, route.established, route.conflict, turnout.position, signal.aspect, signal.role, path.direction, path.end, station.availability, operation.mode, operator.request, condition.stable]
+        target: { $ref: '#/components/schemas/SignalConditionTarget' }
+        equals: { type: string }
+        durationMs: { type: integer, minimum: 1, maximum: 60000 }
+        condition: { $ref: '#/components/schemas/SignalCondition' }
+    SignalConditionTarget:
+      type: object
+      additionalProperties: false
+      maxProperties: 1
+      properties:
+        offset: { type: integer, minimum: 0, maximum: 16, description: Block offset on the unambiguous oriented path; zero is the protected block. Uncovered track or an unselected branch does not get skipped. }
+        blockId: { type: string, minLength: 1 }
+        routeId: { type: string, minLength: 1 }
+        turnoutId: { type: string, minLength: 1 }
+        signalId: { type: string, minLength: 1 }

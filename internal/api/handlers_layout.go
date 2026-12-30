@@ -20,6 +20,9 @@ func (s *Server) listTurnouts(w http.ResponseWriter, r *http.Request) {
 		writeOperationProblem(w, err, "turnout_list_failed")
 		return
 	}
+	if items == nil {
+		items = []model.Turnout{}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 func (s *Server) setTurnout(w http.ResponseWriter, r *http.Request) {
@@ -63,6 +66,9 @@ func (s *Server) listRoutes(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeOperationProblem(w, err, "route_list_failed")
 		return
+	}
+	if items == nil {
+		items = []model.Route{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
