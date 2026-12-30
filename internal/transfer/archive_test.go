@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -19,7 +20,7 @@ import (
 
 func TestRollingStockArchiveRoundTrip(t *testing.T) {
 	ctx := context.Background()
-	source, err := store.Open(":memory:")
+	source, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +33,7 @@ func TestRollingStockArchiveRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := store.Open(":memory:")
+	target, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +53,7 @@ func TestRollingStockArchiveRoundTrip(t *testing.T) {
 }
 func TestLayoutArchiveRoundTrip(t *testing.T) {
 	ctx := context.Background()
-	source, err := store.Open(":memory:")
+	source, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +66,7 @@ func TestLayoutArchiveRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := store.Open(":memory:")
+	target, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +86,7 @@ func TestLayoutArchiveRoundTrip(t *testing.T) {
 
 func TestTopologyLayoutArchiveRoundTripIsDeterministic(t *testing.T) {
 	ctx := context.Background()
-	source, err := store.Open(":memory:")
+	source, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +107,7 @@ func TestTopologyLayoutArchiveRoundTripIsDeterministic(t *testing.T) {
 	}
 	assertTopologyArchiveFields(t, first)
 
-	target, err := store.Open(":memory:")
+	target, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +157,7 @@ func TestVersionThreeLayoutArchiveImportsEmptyTopology(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := store.Open(":memory:")
+	target, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +196,7 @@ func TestVersionFourBlockImportsWithoutMembershipOrRuntimeState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := store.Open(":memory:")
+	target, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +246,7 @@ func TestBlockMembershipArchiveRoundTripOmitsOccupancy(t *testing.T) {
 		t.Fatalf("layout archive omits block membership: %s", contents)
 	}
 
-	target, err := store.Open(":memory:")
+	target, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +285,7 @@ func TestOccupancyConfigurationArchiveRoundTrip(t *testing.T) {
 	if contents := archiveEntry(t, data, "layout.json"); !bytes.Contains(contents, []byte(`"staleAfter": "3m0s"`)) {
 		t.Fatalf("archive does not contain readable occupancy freshness: %s", contents)
 	}
-	target, err := store.Open(":memory:")
+	target, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +321,7 @@ func TestLegacyLayoutArchiveImportsAsSimpleTurnout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := store.Open(":memory:")
+	target, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +341,7 @@ func TestLegacyLayoutArchiveImportsAsSimpleTurnout(t *testing.T) {
 
 func TestCompoundLayoutArchiveRoundTripIsDeterministic(t *testing.T) {
 	ctx := context.Background()
-	source, err := store.Open(":memory:")
+	source, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +375,7 @@ func TestCompoundLayoutArchiveRoundTripIsDeterministic(t *testing.T) {
 	if !bytes.Equal(first, second) {
 		t.Fatal("two exports of unchanged layout differ")
 	}
-	target, err := store.Open(":memory:")
+	target, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +405,7 @@ func TestCompoundLayoutArchiveRoundTripIsDeterministic(t *testing.T) {
 
 func TestLayoutArchiveRoundTripsSimpleTripleAndDoubleSlipConfiguration(t *testing.T) {
 	ctx := context.Background()
-	source, err := store.Open(":memory:")
+	source, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,7 +437,7 @@ func TestLayoutArchiveRoundTripsSimpleTripleAndDoubleSlipConfiguration(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := store.Open(":memory:")
+	target, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -461,7 +462,7 @@ func sameTurnoutConfiguration(a, b model.Turnout) bool {
 }
 func TestDriverCannotImport(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -475,7 +476,7 @@ func TestDriverCannotImport(t *testing.T) {
 
 func TestInvalidLayoutDoesNotModifyDatabase(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -510,7 +511,7 @@ func TestInvalidLayoutDoesNotModifyDatabase(t *testing.T) {
 
 func TestLayoutImportedEventIsPublishedOnlyAfterSuccessfulCommit(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,6 +3,7 @@ package transfer
 import (
 	"bytes"
 	"context"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -64,7 +65,7 @@ func TestReferenceTopologyFixturesArchiveRoundTrip(t *testing.T) {
 
 func openFixtureStore(t *testing.T) *store.Store {
 	t.Helper()
-	db, err := store.Open(":memory:")
+	db, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,13 +7,14 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/model/topologyfixture"
 	"github.com/agm650/TrainPilot-server/internal/store"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
 
 func TestTurnoutInitializationArchiveRoundTrip(t *testing.T) {
 	ctx := context.Background()
-	source, err := store.Open(":memory:")
+	source, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +29,7 @@ func TestTurnoutInitializationArchiveRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := store.Open(":memory:")
+	target, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

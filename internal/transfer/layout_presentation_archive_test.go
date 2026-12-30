@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -40,7 +41,9 @@ func visualLayout() model.LayoutDefinition {
 
 func openArchiveStore(t *testing.T) *store.Store {
 	t.Helper()
-	db, err := store.Open(":memory:")
+	// Audit write cancellation can cause database/sql to replace its connection.
+	// Use a temporary file so the imported layout survives that replacement.
+	db, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

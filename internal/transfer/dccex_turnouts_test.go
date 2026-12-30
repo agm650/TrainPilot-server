@@ -2,6 +2,7 @@ package transfer
 
 import (
 	"context"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -14,7 +15,7 @@ import (
 
 func TestLayoutArchiveNeverTransfersDCCEXOwnership(t *testing.T) {
 	ctx := context.Background()
-	source, err := store.Open(":memory:")
+	source, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +49,7 @@ func TestLayoutArchiveNeverTransfersDCCEXOwnership(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(before, after) {
 		t.Fatal("local archive erased associations", before, after, err)
 	}
-	target, err := store.Open(":memory:")
+	target, err := store.Open(filepath.Join(t.TempDir(), "archive.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
