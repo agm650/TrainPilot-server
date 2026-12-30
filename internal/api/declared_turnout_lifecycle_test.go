@@ -47,6 +47,12 @@ func newDeclaredLifecycleBank(t *testing.T) *declaredLifecycleBank {
 		t.Fatal(err)
 	}
 	b := &declaredLifecycleBank{listener: listener, online: true, connections: map[net.Conn]bool{}, objects: map[int]lifecycleTurnoutObject{99: {77, 1}}}
+	b.acceptConnections(listener)
+	t.Cleanup(func() { _ = b.setOnline(false); b.wg.Wait() })
+	return b
+}
+
+func (b *declaredLifecycleBank) acceptConnections(listener net.Listener) {
 	b.wg.Add(1)
 	go func() {
 		defer b.wg.Done()
@@ -79,8 +85,6 @@ func newDeclaredLifecycleBank(t *testing.T) *declaredLifecycleBank {
 			}()
 		}
 	}()
-	t.Cleanup(func() { _ = listener.Close(); b.setOnline(false); b.wg.Wait() })
-	return b
 }
 
 func (b *declaredLifecycleBank) respond(command string) string {
@@ -147,15 +151,30 @@ func (b *declaredLifecycleBank) respond(command string) string {
 	return "<X>"
 }
 
-func (b *declaredLifecycleBank) setOnline(online bool) {
+func (b *declaredLifecycleBank) setOnline(online bool) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.online == online {
+		return nil
+	}
+	if online {
+		listener, err := net.Listen("tcp", b.listener.Addr().String())
+		if err != nil {
+			return err
+		}
+		b.listener = listener
+		b.acceptConnections(listener)
+	}
 	b.online = online
 	if !online {
+		// A disconnected station refuses new TCP connections. Accepting and
+		// immediately closing them creates successful reconnects in a tight loop.
+		_ = b.listener.Close()
 		for c := range b.connections {
 			_ = c.Close()
 		}
 	}
+	return nil
 }
 func (b *declaredLifecycleBank) resetCommands() { b.mu.Lock(); b.commands = nil; b.mu.Unlock() }
 func (b *declaredLifecycleBank) assertMetadataOnly(t *testing.T, allowCreate bool) {
@@ -372,7 +391,9 @@ func TestDeclaredTurnoutServerLifecycleRequiresExplicitInitialization(t *testing
 	defer connected.close()
 	readTestSnapshot(t, connected)
 	bank.resetCommands()
-	bank.setOnline(false)
+	if err := bank.setOnline(false); err != nil {
+		t.Fatal(err)
+	}
 	awaitDeclaredLifecycle(t, "TCP loss invalidates readiness", func() bool { return !first.driver.BasicAccessorySynchronization(10).Ready })
 	// Drain the connected client before making the additional REST/WS
 	// assertions. Status and signal notifications can precede the turnout
@@ -397,7 +418,9 @@ func TestDeclaredTurnoutServerLifecycleRequiresExplicitInitialization(t *testing
 	}
 	first.assertUnknown(t)
 	connected.close()
-	bank.setOnline(true)
+	if err := bank.setOnline(true); err != nil {
+		t.Fatal(err)
+	}
 	recovered := first.awaitPrepared(t)
 	if recovered.ObjectID != initial.ObjectID || recovered.Revision != initial.Revision {
 		t.Fatal(initial, recovered)
@@ -435,12 +458,16 @@ func TestDeclaredTurnoutServerLifecycleRequiresExplicitInitialization(t *testing
 
 	// Model central reboot with missing owned objects but intact foreign data.
 	bank.resetCommands()
-	bank.setOnline(false)
+	if err := bank.setOnline(false); err != nil {
+		t.Fatal(err)
+	}
 	awaitDeclaredLifecycle(t, "loss before central reboot", func() bool { return !second.driver.BasicAccessorySynchronization(10).Ready })
 	bank.mu.Lock()
 	delete(bank.objects, initial.ObjectID)
 	bank.mu.Unlock()
-	bank.setOnline(true)
+	if err := bank.setOnline(true); err != nil {
+		t.Fatal(err)
+	}
 	recreated := second.awaitPrepared(t)
 	if recreated.ObjectID != initial.ObjectID {
 		t.Fatal(initial, recreated)
