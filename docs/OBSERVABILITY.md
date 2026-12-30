@@ -147,8 +147,9 @@ Le résultat de commande reste celui effectivement établi. L'arrêt tente un
 drainage borné de deux secondes. L'audit ne confond jamais un résultat
 transmis avec une confirmation physique.
 
-La politique proposée pour REF-023 est une conservation minimale de 90 jours,
-avec revue opérateur lorsque l'audit dépasse 100 Mio. Le volume est évalué
+La politique validée pour REF-023 le 30 décembre 2026 est une conservation
+minimale de 90 jours, avec revue opérateur lorsque l'audit dépasse 100 Mio.
+Le volume est évalué
 sur une copie ou en lecture protégée (nombre de lignes et taille des champs);
 les métriques de taille SQLite permettent de suivre la croissance globale.
 L'administrateur choisira les modalités d'archivage, de sauvegarde et de
