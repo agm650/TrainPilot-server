@@ -60,12 +60,28 @@ func (s *Store) UpdateLocomotive(ctx context.Context, x model.Locomotive) error 
 	if err != nil {
 		return err
 	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE locomotives SET name=?,dcc_address=?,address_kind=?,speed_steps=?,manufacturer=?,model=?,functions_json=COALESCE(?,functions_json) WHERE id=?`,
-		x.Name, x.DCCAddress, x.AddressKind, x.SpeedSteps, x.Manufacturer, x.Model, functions, x.ID)
+	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
+		if err := ensureLocomotiveEditable(ctx, tx, x.ID); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE locomotives SET name=?,dcc_address=?,address_kind=?,speed_steps=?,manufacturer=?,model=?,functions_json=COALESCE(?,functions_json) WHERE id=?`,
+			x.Name, x.DCCAddress, x.AddressKind, x.SpeedSteps, x.Manufacturer, x.Model, functions, x.ID)
+		if err != nil {
+			return err
+		}
+		return requireAffected(res)
+	})
+}
+
+func ensureLocomotiveEditable(ctx context.Context, tx *sqlite.Tx, id string) error {
+	busy, err := hasRows(ctx, tx, `SELECT 1 FROM control_leases WHERE locomotive_id=? AND state IN ('active','stopping') LIMIT 1`, id)
 	if err != nil {
 		return err
 	}
-	return requireAffected(res)
+	if busy {
+		return ErrConflict
+	}
+	return nil
 }
 
 func scanLocomotive(scanner interface{ Scan(...any) error }) (x model.Locomotive, err error) {
@@ -96,18 +112,20 @@ func locomotiveFunctionsJSON(functions []model.LocomotiveFunction) (any, error) 
 func (s *Store) DeleteLocomotive(ctx context.Context, id string) error {
 	// Keep control history intact. A locomotive that has ever been referenced by
 	// a lease cannot be physically removed; callers may update it instead.
-	var leases int
-	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM control_leases WHERE locomotive_id=?`, id).Scan(&leases); err != nil {
-		return err
-	}
-	if leases > 0 {
-		return ErrConflict
-	}
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM locomotives WHERE id=?`, id)
-	if err != nil {
-		return err
-	}
-	return requireAffected(res)
+	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
+		used, err := hasRows(ctx, tx, "SELECT 1 FROM control_leases WHERE locomotive_id=? LIMIT 1", id)
+		if err != nil {
+			return err
+		}
+		if used {
+			return ErrConflict
+		}
+		res, err := tx.ExecContext(ctx, "DELETE FROM locomotives WHERE id=?", id)
+		if err != nil {
+			return err
+		}
+		return requireAffected(res)
+	})
 }
 func (s *Store) ListBlocks(ctx context.Context) ([]model.Block, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id,name,occupied FROM blocks ORDER BY name,id`)
@@ -293,17 +311,30 @@ func loadTurnoutDefinitions(ctx context.Context, reader signalReader, turnouts [
 func (s *Store) GetTurnout(ctx context.Context, id string) (x model.Turnout, err error) {
 	started := time.Now()
 	defer func() { s.observe("get_turnout", started, err) }()
+	return readCommandTurnout(ctx, s.DB, id)
+}
+
+func readCommandTurnout(ctx context.Context, reader signalReader, id string) (x model.Turnout, err error) {
 	var pending int
-	err = s.DB.QueryRowContext(ctx, `SELECT id,name,kind,desired_position,reported_position,pending,reported_status,quality,command_status,dcc_address,desired_state,reported_state FROM turnouts WHERE id=?`, id).Scan(&x.ID, &x.Name, &x.Kind, &x.DesiredPosition, &x.ReportedPosition, &pending, &x.ReportedStatus, &x.Quality, &x.CommandStatus, &x.DCCAddress, &x.DesiredState, &x.ReportedState)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = ErrNotFound
+	rows, err := reader.QueryContext(ctx, `SELECT id,name,kind,desired_position,reported_position,pending,reported_status,quality,command_status,dcc_address,desired_state,reported_state FROM turnouts WHERE id=?`, id)
+	if err != nil {
 		return x, err
 	}
+	if !rows.Next() {
+		err := rows.Err()
+		rows.Close()
+		if err == nil {
+			err = ErrNotFound
+		}
+		return x, err
+	}
+	err = rows.Scan(&x.ID, &x.Name, &x.Kind, &x.DesiredPosition, &x.ReportedPosition, &pending, &x.ReportedStatus, &x.Quality, &x.CommandStatus, &x.DCCAddress, &x.DesiredState, &x.ReportedState)
+	rows.Close()
 	if err != nil {
 		return x, err
 	}
 	x.Pending = pending != 0
-	if err := s.loadTurnoutDefinition(ctx, &x); err != nil {
+	if err := loadTurnoutDefinition(ctx, reader, &x); err != nil {
 		return model.Turnout{}, err
 	}
 	normalized, err := model.NormalizeTurnout(x)
@@ -541,8 +572,8 @@ func (s *Store) SetTurnoutCommandResult(ctx context.Context, id string, pending 
 	return requireAffected(res)
 }
 
-func (s *Store) loadTurnoutDefinition(ctx context.Context, turnout *model.Turnout) error {
-	endpointRows, err := s.DB.QueryContext(ctx, `SELECT endpoint_id,linear_address,inverted FROM turnout_endpoints WHERE turnout_id=? ORDER BY ordinal,endpoint_id`, turnout.ID)
+func loadTurnoutDefinition(ctx context.Context, reader signalReader, turnout *model.Turnout) error {
+	endpointRows, err := reader.QueryContext(ctx, `SELECT endpoint_id,linear_address,inverted FROM turnout_endpoints WHERE turnout_id=? ORDER BY ordinal,endpoint_id`, turnout.ID)
 	if err != nil {
 		return err
 	}
@@ -562,7 +593,7 @@ func (s *Store) loadTurnoutDefinition(ctx context.Context, turnout *model.Turnou
 	}
 	endpointRows.Close()
 
-	positionRows, err := s.DB.QueryContext(ctx, `SELECT position_id,label FROM turnout_positions WHERE turnout_id=? ORDER BY ordinal,position_id`, turnout.ID)
+	positionRows, err := reader.QueryContext(ctx, `SELECT position_id,label FROM turnout_positions WHERE turnout_id=? ORDER BY ordinal,position_id`, turnout.ID)
 	if err != nil {
 		return err
 	}
@@ -581,7 +612,7 @@ func (s *Store) loadTurnoutDefinition(ctx context.Context, turnout *model.Turnou
 	}
 	positionRows.Close()
 	for i := range turnout.Positions {
-		vectorRows, err := s.DB.QueryContext(ctx, `SELECT endpoint_id,required_position FROM turnout_position_endpoints WHERE turnout_id=? AND position_id=? ORDER BY endpoint_id`, turnout.ID, turnout.Positions[i].ID)
+		vectorRows, err := reader.QueryContext(ctx, `SELECT endpoint_id,required_position FROM turnout_position_endpoints WHERE turnout_id=? AND position_id=? ORDER BY endpoint_id`, turnout.ID, turnout.Positions[i].ID)
 		if err != nil {
 			return err
 		}
@@ -600,7 +631,7 @@ func (s *Store) loadTurnoutDefinition(ctx context.Context, turnout *model.Turnou
 		}
 		vectorRows.Close()
 	}
-	steps, err := readTurnoutInitialization(ctx, s.DB, turnout.ID)
+	steps, err := readTurnoutInitialization(ctx, reader, turnout.ID)
 	if err != nil {
 		return err
 	}
@@ -660,17 +691,15 @@ func (s *Store) SetFeedbackMapping(ctx context.Context, provider string, address
 }
 
 func (s *Store) ReplaceLocomotives(ctx context.Context, items []model.Locomotive, replace bool) error {
-	if replace {
-		var live int
-		if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM control_leases WHERE state IN ('active','stopping')`).Scan(&live); err != nil {
-			return err
-		}
-		if live > 0 {
-			return ErrConflict
-		}
-	}
 	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
 		if replace {
+			live, err := hasRows(ctx, tx, "SELECT 1 FROM control_leases WHERE state IN ('active','stopping') LIMIT 1")
+			if err != nil {
+				return err
+			}
+			if live {
+				return ErrConflict
+			}
 			if _, err := tx.ExecContext(ctx, `DELETE FROM control_leases`); err != nil {
 				return err
 			}
@@ -679,6 +708,11 @@ func (s *Store) ReplaceLocomotives(ctx context.Context, items []model.Locomotive
 			}
 		}
 		for _, x := range items {
+			if !replace {
+				if err := ensureLocomotiveEditable(ctx, tx, x.ID); err != nil {
+					return err
+				}
+			}
 			functions, err := locomotiveFunctionsJSON(x.Functions)
 			if err != nil {
 				return err

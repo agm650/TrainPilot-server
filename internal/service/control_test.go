@@ -522,3 +522,19 @@ func TestHeartbeatCannotReviveExpiredUnsweptLease(t *testing.T) {
 		t.Fatalf("expired lease was modified: expires=%v want=%v", stored.ExpiresAt, renewed.ExpiresAt)
 	}
 }
+
+func TestHeartbeatAroundWholeSecondExpiry(t *testing.T) {
+	ctx := context.Background()
+	for _, offset := range []time.Duration{-time.Nanosecond, 0, time.Nanosecond, 100 * time.Millisecond} {
+		c, _, _, clk, user, sess := newControlFixture(t)
+		l, err := c.Acquire(ctx, user, sess, "loco-bb26001")
+		if err != nil {
+			t.Fatal(err)
+		}
+		clk.Set(l.ExpiresAt.Add(offset))
+		_, err = c.Heartbeat(ctx, l.ID, sess)
+		if offset < 0 && err != nil || offset >= 0 && !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("heartbeat at expiry %+v: %v", offset, err)
+		}
+	}
+}

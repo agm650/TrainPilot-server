@@ -32,13 +32,14 @@ func NewAuthService(s *store.Store, u *UserService, c clock.Clock, access, refre
 	return &AuthService{store: s, users: u, clock: c, accessTTL: access, refreshTTL: refresh}
 }
 func (a *AuthService) Login(ctx context.Context, username, password, clientID, clientName, platform string) (TokenPair, error) {
-	user, err := a.users.Verify(ctx, username, password)
+	user, err := a.users.verifyCredentials(ctx, username, password)
 	if err != nil {
 		return TokenPair{}, err
 	}
 	return a.newSession(ctx, user, clientID, clientName, platform)
 }
-func (a *AuthService) newSession(ctx context.Context, user model.User, clientID, clientName, platform string) (TokenPair, error) {
+func (a *AuthService) newSession(ctx context.Context, verified store.UserAuth, clientID, clientName, platform string) (TokenPair, error) {
+	user := verified.User
 	at, ah, err := auth.NewToken()
 	if err != nil {
 		return TokenPair{}, err
@@ -49,7 +50,7 @@ func (a *AuthService) newSession(ctx context.Context, user model.User, clientID,
 	}
 	now := a.clock.Now()
 	sess := model.Session{ID: newID(), UserID: user.ID, ClientID: clientID, ClientName: clientName, Platform: platform, AccessHash: ah, RefreshHash: rh, AccessExpiry: now.Add(a.accessTTL), RefreshExpiry: now.Add(a.refreshTTL), CreatedAt: now, LastSeenAt: now}
-	if err := a.store.CreateSession(ctx, sess); err != nil {
+	if err := a.store.CreateVerifiedSession(ctx, sess, verified.PasswordHash); err != nil {
 		return TokenPair{}, err
 	}
 	_ = a.store.UpdateLastLogin(ctx, user.ID, now)

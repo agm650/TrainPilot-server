@@ -30,25 +30,27 @@ func TurnoutCommandDefinitionEqual(a, b model.Turnout) bool {
 func (s *Store) PrepareDCCEXTurnoutCommand(ctx context.Context, expected model.Turnout, position string) error {
 	unlock := s.lockSignalRoutingMutation()
 	defer unlock()
-	current, err := s.GetTurnout(ctx, expected.ID)
-	if err != nil {
-		return err
-	}
-	if !TurnoutCommandDefinitionEqual(current, expected) {
-		return fmt.Errorf("%w: turnout definition changed before command preparation", ErrConflict)
-	}
-	if _, ok := current.Position(position); !ok {
-		return fmt.Errorf("%w: turnout position is no longer declared", ErrConflict)
-	}
-	legacy := position
-	if legacy != "straight" && legacy != "diverging" {
-		legacy = "unknown"
-	}
-	result, err := s.DB.ExecContext(ctx, `UPDATE turnouts SET desired_position=?,pending=1,command_status='pending',desired_state=? WHERE id=?`, position, legacy, expected.ID)
-	if err != nil {
-		return err
-	}
-	return requireAffected(result)
+	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
+		current, err := readCommandTurnout(ctx, tx, expected.ID)
+		if err != nil {
+			return err
+		}
+		if !TurnoutCommandDefinitionEqual(current, expected) {
+			return fmt.Errorf("%w: turnout definition changed before command preparation", ErrConflict)
+		}
+		if _, ok := current.Position(position); !ok {
+			return fmt.Errorf("%w: turnout position is no longer declared", ErrConflict)
+		}
+		legacy := position
+		if legacy != "straight" && legacy != "diverging" {
+			legacy = "unknown"
+		}
+		result, err := tx.ExecContext(ctx, `UPDATE turnouts SET desired_position=?,pending=1,command_status='pending',desired_state=? WHERE id=?`, position, legacy, expected.ID)
+		if err != nil {
+			return err
+		}
+		return requireAffected(result)
+	})
 }
 
 // SyncDCCEXTurnoutBindings reserves stable IDs from one atomic layout snapshot.

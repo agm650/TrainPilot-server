@@ -8,8 +8,28 @@ import (
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
+	driver "modernc.org/sqlite"
 )
+
+// Chronological ordering for persisted RFC3339 values, including historical
+// variable fractions and offsets. Invalid values sort before valid instants:
+// they cannot renew a lease, and scanning a due row surfaces the parse error.
+func init() {
+	driver.MustRegisterCollationUtf8("trainpilot_instant", func(a, b string) int {
+		x, ex := time.Parse(time.RFC3339Nano, a)
+		y, ey := time.Parse(time.RFC3339Nano, b)
+		switch {
+		case ex == nil && ey == nil:
+			return x.Compare(y)
+		case ex == nil:
+			return 1
+		case ey == nil:
+			return -1
+		default:
+			return strings.Compare(a, b)
+		}
+	})
+}
 
 // DB wraps database/sql while keeping the small API used by the store package.
 //

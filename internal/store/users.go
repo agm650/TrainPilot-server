@@ -47,13 +47,26 @@ func (s *Store) UserCount(ctx context.Context) (int, error) {
 }
 
 func (s *Store) CreateUser(ctx context.Context, user model.User, passwordHash string) error {
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO users(id,username,display_name,password_hash,role,enabled,must_change_password,created_at,updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?)`, user.ID, strings.TrimSpace(user.Username), user.DisplayName, passwordHash, user.Role,
+	return s.createUser(ctx, user, passwordHash, false)
+}
+func (s *Store) CreateFirstUser(ctx context.Context, user model.User, passwordHash string) error {
+	return s.createUser(ctx, user, passwordHash, true)
+}
+func (s *Store) createUser(ctx context.Context, user model.User, passwordHash string, first bool) error {
+	query := `INSERT INTO users(id,username,display_name,password_hash,role,enabled,must_change_password,created_at,updated_at)
+		SELECT ?,?,?,?,?,?,?,?,?`
+	if first {
+		query += " WHERE NOT EXISTS(SELECT 1 FROM users)"
+	}
+	res, err := s.DB.ExecContext(ctx, query, user.ID, strings.TrimSpace(user.Username), user.DisplayName, passwordHash, user.Role,
 		boolInt(user.Enabled), boolInt(user.MustChangePassword), timeText(user.CreatedAt), timeText(user.UpdatedAt))
 	if isUnique(err) {
 		return ErrConflict
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return requireAffected(res)
 }
 
 func (s *Store) GetUserByUsername(ctx context.Context, username string) (UserAuth, error) {
@@ -92,11 +105,7 @@ func (s *Store) ListUsers(ctx context.Context) ([]model.User, error) {
 }
 
 func (s *Store) SetUserEnabled(ctx context.Context, username string, enabled bool, now time.Time) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE users SET enabled=?,updated_at=? WHERE username=? COLLATE NOCASE`, boolInt(enabled), timeText(now), username)
-	if err != nil {
-		return err
-	}
-	return requireAffected(res)
+	return s.updateUserCredentials(ctx, username, now, !enabled, `UPDATE users SET enabled=?,updated_at=? WHERE username=? COLLATE NOCASE`, boolInt(enabled), timeText(now), username)
 }
 
 func (s *Store) SetUserRole(ctx context.Context, username string, role model.Role, now time.Time) error {
@@ -108,13 +117,24 @@ func (s *Store) SetUserRole(ctx context.Context, username string, role model.Rol
 }
 
 func (s *Store) SetPassword(ctx context.Context, username, passwordHash string, mustChange bool, now time.Time) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE users SET password_hash=?,must_change_password=?,updated_at=? WHERE username=? COLLATE NOCASE`, passwordHash, boolInt(mustChange), timeText(now), username)
-	if err != nil {
-		return err
-	}
-	return requireAffected(res)
+	return s.updateUserCredentials(ctx, username, now, true, `UPDATE users SET password_hash=?,must_change_password=?,updated_at=? WHERE username=? COLLATE NOCASE`, passwordHash, boolInt(mustChange), timeText(now), username)
 }
 
+func (s *Store) updateUserCredentials(ctx context.Context, username string, now time.Time, revoke bool, query string, args ...any) error {
+	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
+		res, err := tx.ExecContext(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		if err := requireAffected(res); err != nil {
+			return err
+		}
+		if revoke {
+			_, err = tx.ExecContext(ctx, `UPDATE sessions SET revoked_at=? WHERE user_id=(SELECT id FROM users WHERE username=? COLLATE NOCASE) AND revoked_at IS NULL`, timeText(now), username)
+		}
+		return err
+	})
+}
 func (s *Store) UpdateLastLogin(ctx context.Context, userID string, now time.Time) error {
 	_, err := s.DB.ExecContext(ctx, `UPDATE users SET last_login_at=?,updated_at=? WHERE id=?`, timeText(now), timeText(now), userID)
 	return err

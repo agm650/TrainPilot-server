@@ -4,10 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/agm650/TrainPilot-server/internal/sqlite"
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/sqlite"
 )
 
 func scanLease(scanner interface{ Scan(...any) error }) (model.ControlLease, error) {
@@ -65,7 +65,7 @@ func (s *Store) LiveLeaseForLoco(ctx context.Context, locoID string) (model.Cont
 func (s *Store) LiveLeases(ctx context.Context, _ time.Time) (leases []model.ControlLease, err error) {
 	started := time.Now()
 	defer func() { s.observe("list_live_leases", started, err) }()
-	rows, err := s.DB.QueryContext(ctx, `SELECT id,locomotive_id,user_id,session_id,state,acquired_at,renewed_at,expires_at,release_after,release_reason FROM control_leases WHERE state IN ('active','stopping') ORDER BY acquired_at,id`)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id,locomotive_id,user_id,session_id,state,acquired_at,renewed_at,expires_at,release_after,release_reason FROM control_leases WHERE state IN ('active','stopping') ORDER BY acquired_at COLLATE trainpilot_instant,id`)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +83,7 @@ func (s *Store) LiveLeases(ctx context.Context, _ time.Time) (leases []model.Con
 }
 
 func (s *Store) LiveLeasesForSession(ctx context.Context, sessionID string) ([]model.ControlLease, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id,locomotive_id,user_id,session_id,state,acquired_at,renewed_at,expires_at,release_after,release_reason FROM control_leases WHERE session_id=? AND state IN ('active','stopping') ORDER BY acquired_at`, sessionID)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id,locomotive_id,user_id,session_id,state,acquired_at,renewed_at,expires_at,release_after,release_reason FROM control_leases WHERE session_id=? AND state IN ('active','stopping') ORDER BY acquired_at COLLATE trainpilot_instant`, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,7 @@ func (s *Store) LiveLeasesForSession(ctx context.Context, sessionID string) ([]m
 func (s *Store) HeartbeatLease(ctx context.Context, id, sessionID string, renewed, expires time.Time) (err error) {
 	started := time.Now()
 	defer func() { s.observe("heartbeat_lease", started, err) }()
-	res, err := s.DB.ExecContext(ctx, `UPDATE control_leases SET renewed_at=?,expires_at=? WHERE id=? AND session_id=? AND state='active' AND expires_at>?`, timeText(renewed), timeText(expires), id, sessionID, timeText(renewed))
+	res, err := s.DB.ExecContext(ctx, `UPDATE control_leases SET renewed_at=?,expires_at=? WHERE id=? AND session_id=? AND state='active' AND expires_at COLLATE trainpilot_instant>?`, timeText(renewed), timeText(expires), id, sessionID, timeText(renewed))
 	if err != nil {
 		return err
 	}
@@ -112,7 +112,7 @@ func (s *Store) HeartbeatLease(ctx context.Context, id, sessionID string, renewe
 func (s *Store) TransferActiveLease(ctx context.Context, leaseID, userID, fromSessionID, toSessionID string, renewedAt, expiresAt time.Time) (model.ControlLease, error) {
 	row := s.DB.QueryRowContext(ctx, `UPDATE control_leases
 		SET session_id=?,renewed_at=?,expires_at=?
-		WHERE id=? AND user_id=? AND session_id=? AND state='active' AND expires_at>?
+		WHERE id=? AND user_id=? AND session_id=? AND state='active' AND expires_at COLLATE trainpilot_instant>?
 		RETURNING id,locomotive_id,user_id,session_id,state,acquired_at,renewed_at,expires_at,release_after,release_reason`,
 		toSessionID, timeText(renewedAt), timeText(expiresAt), leaseID, userID, fromSessionID, timeText(renewedAt))
 	lease, err := scanLease(row)
@@ -128,7 +128,7 @@ func (s *Store) TransferActiveLease(ctx context.Context, leaseID, userID, fromSe
 func (s *Store) RenewActiveLeaseForCommand(ctx context.Context, id, locomotiveID, sessionID string, now, expires time.Time) (err error) {
 	started := time.Now()
 	defer func() { s.observe("renew_lease", started, err) }()
-	res, err := s.DB.ExecContext(ctx, `UPDATE control_leases SET renewed_at=?,expires_at=? WHERE id=? AND locomotive_id=? AND session_id=? AND state='active' AND expires_at>?`,
+	res, err := s.DB.ExecContext(ctx, `UPDATE control_leases SET renewed_at=?,expires_at=? WHERE id=? AND locomotive_id=? AND session_id=? AND state='active' AND expires_at COLLATE trainpilot_instant>?`,
 		timeText(now), timeText(expires), id, locomotiveID, sessionID, timeText(now))
 	if err != nil {
 		return err
@@ -137,7 +137,7 @@ func (s *Store) RenewActiveLeaseForCommand(ctx context.Context, id, locomotiveID
 	return err
 }
 func (s *Store) ExpiredActiveLeases(ctx context.Context, now time.Time) ([]model.ControlLease, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id,locomotive_id,user_id,session_id,state,acquired_at,renewed_at,expires_at,release_after,release_reason FROM control_leases WHERE state='active' AND expires_at<=?`, timeText(now))
+	rows, err := s.DB.QueryContext(ctx, `SELECT id,locomotive_id,user_id,session_id,state,acquired_at,renewed_at,expires_at,release_after,release_reason FROM control_leases WHERE state='active' AND expires_at COLLATE trainpilot_instant<=?`, timeText(now))
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +168,7 @@ func (s *Store) MarkLeaseStoppingForSession(ctx context.Context, id, sessionID, 
 	return requireAffected(res)
 }
 func (s *Store) StoppingLeasesReady(ctx context.Context, now time.Time) ([]model.ControlLease, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id,locomotive_id,user_id,session_id,state,acquired_at,renewed_at,expires_at,release_after,release_reason FROM control_leases WHERE state='stopping' AND release_after<=?`, timeText(now))
+	rows, err := s.DB.QueryContext(ctx, `SELECT id,locomotive_id,user_id,session_id,state,acquired_at,renewed_at,expires_at,release_after,release_reason FROM control_leases WHERE state='stopping' AND release_after COLLATE trainpilot_instant<=?`, timeText(now))
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +236,7 @@ func (s *Store) BeginLeaseStop(ctx context.Context, l model.ControlLease, reason
 	query := `UPDATE control_leases SET state='stopping',release_reason=?,release_after=NULL WHERE id=? AND session_id=? AND state='active'`
 	args := []any{reason, l.ID, l.SessionID}
 	if reason == "heartbeat_timeout" {
-		query += " AND expires_at=?"
+		query += " AND expires_at COLLATE trainpilot_instant=?"
 		args = append(args, timeText(l.ExpiresAt))
 	}
 	res, err := s.DB.ExecContext(ctx, query, args...)

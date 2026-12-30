@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/model/topologyfixture"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -59,5 +60,36 @@ func TestInitializationAndRouteReservationAreMutuallyExclusive(t *testing.T) {
 	}
 	if err := s.ReserveRoute(ctx, "route-main", "owner"); !errors.Is(err, ErrConflict) {
 		t.Fatal("route reserved during initialization", err)
+	}
+}
+
+func TestIndependentInitializationAndReservation(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "layout.db")
+	a, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if err := a.SeedDemo(ctx); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	turnout, err := a.GetTurnout(ctx, "turnout-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	go func() { <-start; results <- a.BeginTurnoutInitialization(ctx, turnout, "straight") }()
+	go func() { <-start; results <- b.ReserveRoute(ctx, "route-a-b", "owner") }()
+	close(start)
+	x, y := <-results, <-results
+	if (x == nil) == (y == nil) {
+		t.Fatalf("expected one winner: %v / %v", x, y)
 	}
 }

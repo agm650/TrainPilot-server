@@ -225,3 +225,33 @@ func TestTransferActiveLease(t *testing.T) {
 		}
 	})
 }
+
+func TestLeaseHistoricalTimestampOrdering(t *testing.T) {
+	ctx := context.Background()
+	f := newTransferLeaseFixture(t)
+	deadline := f.now.Truncate(time.Second)
+	if _, err := f.db.DB.ExecContext(ctx, "UPDATE control_leases SET expires_at=? WHERE id=?", deadline.Format(time.RFC3339), f.lease.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, offset := range []time.Duration{-time.Nanosecond, 0, time.Nanosecond} {
+		now := deadline.Add(offset)
+		due, err := f.db.ExpiredActiveLeases(ctx, now)
+		if err != nil || (len(due) == 1) != (offset >= 0) {
+			t.Fatalf("expiry offset %s: %d rows, %v", offset, len(due), err)
+		}
+		if offset >= 0 {
+			if _, err := f.db.TransferActiveLease(ctx, f.lease.ID, f.lease.UserID, f.session1.ID, f.session2.ID, now, now.Add(time.Hour)); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("expired transfer: %v", err)
+			}
+		}
+	}
+	if err := f.db.MarkLeaseStopping(ctx, f.lease.ID, "test", deadline.Add(time.Nanosecond)); err != nil {
+		t.Fatal(err)
+	}
+	for _, offset := range []time.Duration{0, time.Nanosecond, 100 * time.Millisecond} {
+		ready, err := f.db.StoppingLeasesReady(ctx, deadline.Add(offset))
+		if err != nil || (len(ready) == 1) != (offset > 0) {
+			t.Fatalf("release offset %s: %d rows, %v", offset, len(ready), err)
+		}
+	}
+}

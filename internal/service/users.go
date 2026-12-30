@@ -51,24 +51,19 @@ func (u *UserService) Create(ctx context.Context, username, display, password st
 	}
 	now := u.clock.Now()
 	user := model.User{ID: newID(), Username: username, DisplayName: display, Role: role, Enabled: true, MustChangePassword: mustChange, CreatedAt: now, UpdatedAt: now}
-	if err := u.store.CreateUser(ctx, user, hash); err != nil {
+	if bootstrap {
+		err = u.store.CreateFirstUser(ctx, user, hash)
+	} else {
+		err = u.store.CreateUser(ctx, user, hash)
+	}
+	if err != nil {
 		return model.User{}, err
 	}
 	return user, nil
 }
 func (u *UserService) List(ctx context.Context) ([]model.User, error) { return u.store.ListUsers(ctx) }
 func (u *UserService) SetEnabled(ctx context.Context, username string, enabled bool) error {
-	found, err := u.store.GetUserByUsername(ctx, username)
-	if err != nil {
-		return err
-	}
-	if err := u.store.SetUserEnabled(ctx, username, enabled, u.clock.Now()); err != nil {
-		return err
-	}
-	if !enabled {
-		return u.store.RevokeUserSessions(ctx, found.User.ID, u.clock.Now())
-	}
-	return nil
+	return u.store.SetUserEnabled(ctx, username, enabled, u.clock.Now())
 }
 func (u *UserService) SetRole(ctx context.Context, username string, role model.Role) error {
 	if !role.Valid() {
@@ -81,28 +76,26 @@ func (u *UserService) SetPassword(ctx context.Context, username, password string
 	if err != nil {
 		return err
 	}
-	found, err := u.store.GetUserByUsername(ctx, username)
-	if err != nil {
-		return err
-	}
-	if err := u.store.SetPassword(ctx, username, hash, mustChange, u.clock.Now()); err != nil {
-		return err
-	}
-	return u.store.RevokeUserSessions(ctx, found.User.ID, u.clock.Now())
+	return u.store.SetPassword(ctx, username, hash, mustChange, u.clock.Now())
 }
 func (u *UserService) Verify(ctx context.Context, username, password string) (model.User, error) {
+	found, err := u.verifyCredentials(ctx, username, password)
+	return found.User, err
+}
+
+func (u *UserService) verifyCredentials(ctx context.Context, username, password string) (store.UserAuth, error) {
 	found, err := u.store.GetUserByUsername(ctx, username)
 	if err != nil {
-		return model.User{}, err
+		return store.UserAuth{}, err
 	}
 	if !found.User.Enabled {
-		return model.User{}, errors.New("user disabled")
+		return store.UserAuth{}, errors.New("user disabled")
 	}
 	ok, err := auth.VerifyPassword(found.PasswordHash, password)
 	if err != nil || !ok {
-		return model.User{}, errors.New("invalid credentials")
+		return store.UserAuth{}, errors.New("invalid credentials")
 	}
-	return found.User, nil
+	return found, nil
 }
 
 var _ = time.Second

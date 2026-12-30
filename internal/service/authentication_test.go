@@ -220,3 +220,18 @@ func TestRotationRechecksPreviouslyReadSession(t *testing.T) {
 		})
 	}
 }
+
+func TestVerifiedLoginCannotOutlivePasswordChange(t *testing.T) {
+	ctx := context.Background()
+	svc, users, _, _ := newAuthFixture(t, time.Minute, time.Hour)
+	verified, err := users.verifyCredentials(ctx, "alice", "correct-horse-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := users.SetPassword(ctx, "alice", "correct-horse-2", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.newSession(ctx, verified, "client", "Client", "test"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("stale login = %v", err)
+	}
+}

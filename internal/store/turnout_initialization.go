@@ -54,23 +54,35 @@ func preserveTurnoutInitializations(ctx context.Context, tx *sqlite.Tx, turnouts
 func (s *Store) BeginTurnoutInitialization(ctx context.Context, expected model.Turnout, target string) error {
 	unlock := s.lockSignalRoutingMutation()
 	defer unlock()
-	current, err := s.GetTurnout(ctx, expected.ID)
+	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
+		current, err := readCommandTurnout(ctx, tx, expected.ID)
+		if err != nil {
+			return err
+		}
+		if current.Pending || !TurnoutCommandDefinitionEqual(current, expected) {
+			return ErrConflict
+		}
+		locked, err := hasRows(ctx, tx, `SELECT 1 FROM route_turnouts rt JOIN routes r ON r.id=rt.route_id WHERE rt.turnout_id=? AND r.state IN ('reserved','active') LIMIT 1`, expected.ID)
+		if err != nil {
+			return err
+		}
+		if locked {
+			return fmt.Errorf("%w: turnout belongs to an established route", ErrRouteConflict)
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE turnouts SET desired_position=?,desired_state=?,pending=1,command_status='pending' WHERE id=?`, target, legacyState(target), expected.ID)
+		if err != nil {
+			return err
+		}
+		return requireAffected(res)
+	})
+}
+
+func hasRows(ctx context.Context, reader signalReader, query string, args ...any) (bool, error) {
+	rows, err := reader.QueryContext(ctx, query, args...)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if current.Pending || !TurnoutCommandDefinitionEqual(current, expected) {
-		return ErrConflict
-	}
-	var locked bool
-	if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM route_turnouts rt JOIN routes r ON r.id=rt.route_id WHERE rt.turnout_id=? AND r.state IN ('reserved','active'))`, expected.ID).Scan(&locked); err != nil {
-		return err
-	}
-	if locked {
-		return fmt.Errorf("%w: turnout belongs to an established route", ErrRouteConflict)
-	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE turnouts SET desired_position=?,desired_state=?,pending=1,command_status='pending' WHERE id=?`, target, legacyState(target), expected.ID)
-	if err != nil {
-		return err
-	}
-	return requireAffected(res)
+	defer rows.Close()
+	found := rows.Next()
+	return found, rows.Err()
 }

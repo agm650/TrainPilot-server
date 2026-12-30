@@ -66,12 +66,12 @@ Dépôt SQLite. La vérification et la mutation forment une unité de travail.
 | dccex_turnouts.go | `ConfirmDCCEXTurnoutDeclaration` |
 | leases.go | `CreateLease`, `HeartbeatLease`, `TransferActiveLease`, `RenewActiveLeaseForCommand`, `MarkLeaseStopping`, `MarkLeaseStoppingForSession`, `ReleaseLease`, `BeginLeaseStop`, `RecordLeaseStop`, `RequireFunctionOff`, `CompleteFunctionOff` |
 | railway.go | `SetBlockOccupiedObserved`, `CreateLocomotive`, `UpdateLocomotive`, `DeleteLocomotive`, `ReplaceLocomotives` |
-| sessions.go | `RotateSessionTokens`, `TouchSession`, `RevokeSession`, `RevokeUserSessions` |
+| sessions.go | `CreateVerifiedSession`, `RotateSessionTokens`, `TouchSession`, `RevokeSession`, `RevokeUserSessions` |
 | signal_crud.go | `CreateSignal`, `UpdateSignal`, `CreateSignalProfile`, `UpdateSignalProfile`, `CreateSignalDecoderProfile`, `UpdateSignalDecoderProfile` |
 | signal_decoder_profiles.go | `SetSignalDecoderProfile`, `DeleteSignalDecoderProfile` |
 | signals.go | `SetSignalProfile`, `SetSignal`, `DeleteSignal`, `DeleteSignalProfile`, `ReplaceSignalDefinitions` |
 | topology.go | `ReplaceTopologyDefinition` |
-| users.go | `SetUserEnabled`, `SetUserRole`, `SetPassword` |
+| users.go | `CreateFirstUser`, `SetUserEnabled`, `SetUserRole`, `SetPassword` |
 
 ### Décision métier avec accès aux données
 

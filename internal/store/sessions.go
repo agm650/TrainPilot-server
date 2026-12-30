@@ -15,9 +15,24 @@ import (
 const SessionTouchInterval = 30 * time.Second
 
 func (s *Store) CreateSession(ctx context.Context, sess model.Session) error {
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO sessions(id,user_id,client_id,client_name,platform,access_token_hash,refresh_token_hash,access_expires_at,refresh_expires_at,created_at,last_seen_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?)`, sess.ID, sess.UserID, sess.ClientID, sess.ClientName, sess.Platform, sess.AccessHash, sess.RefreshHash,
-		timeText(sess.AccessExpiry), timeText(sess.RefreshExpiry), timeText(sess.CreatedAt), timeText(sess.LastSeenAt))
+	return s.insertSession(ctx, sess, nil)
+}
+func (s *Store) CreateVerifiedSession(ctx context.Context, sess model.Session, verifiedHash string) error {
+	return s.insertSession(ctx, sess, &verifiedHash)
+}
+func (s *Store) insertSession(ctx context.Context, sess model.Session, verifiedHash *string) error {
+	query := `INSERT INTO sessions(id,user_id,client_id,client_name,platform,access_token_hash,refresh_token_hash,access_expires_at,refresh_expires_at,created_at,last_seen_at)
+		SELECT ?,?,?,?,?,?,?,?,?,?,?`
+	args := []any{sess.ID, sess.UserID, sess.ClientID, sess.ClientName, sess.Platform, sess.AccessHash, sess.RefreshHash,
+		timeText(sess.AccessExpiry), timeText(sess.RefreshExpiry), timeText(sess.CreatedAt), timeText(sess.LastSeenAt)}
+	if verifiedHash != nil {
+		query += " WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND enabled=1 AND password_hash=?)"
+		args = append(args, sess.UserID, *verifiedHash)
+	}
+	res, err := s.DB.ExecContext(ctx, query, args...)
+	if err == nil {
+		err = requireAffected(res)
+	}
 	return err
 }
 
@@ -86,7 +101,7 @@ func (s *Store) RotateSessionTokens(ctx context.Context, expected model.Session,
 			return ErrSessionExpired
 		}
 		res, err := tx.ExecContext(ctx, `UPDATE sessions SET access_token_hash=?,refresh_token_hash=?,access_expires_at=?,refresh_expires_at=?,last_seen_at=?
-          WHERE id=? AND refresh_token_hash=? AND refresh_expires_at=? AND revoked_at IS NULL
+          WHERE id=? AND refresh_token_hash=? AND refresh_expires_at COLLATE trainpilot_instant=? AND revoked_at IS NULL
           AND EXISTS (SELECT 1 FROM users WHERE id=sessions.user_id AND enabled=1)`,
 			accessHash, refreshHash, timeText(accessExp), timeText(refreshExp), timeText(at), expected.ID, expected.RefreshHash, timeText(expected.RefreshExpiry))
 		if err != nil {
@@ -99,7 +114,7 @@ func (s *Store) RotateSessionTokens(ctx context.Context, expected model.Session,
 func (s *Store) TouchSession(ctx context.Context, id string, now time.Time) (err error) {
 	started := time.Now()
 	defer func() { s.observe("touch_session", started, err) }()
-	_, err = s.DB.ExecContext(ctx, `UPDATE sessions SET last_seen_at=? WHERE id=? AND revoked_at IS NULL AND julianday(last_seen_at)<=julianday(?)`,
+	_, err = s.DB.ExecContext(ctx, `UPDATE sessions SET last_seen_at=? WHERE id=? AND revoked_at IS NULL AND last_seen_at COLLATE trainpilot_instant<=?`,
 		timeText(now), id, timeText(now.Add(-SessionTouchInterval)))
 	return err
 }
