@@ -26,6 +26,7 @@ var (
 
 type ControlService struct {
 	sweepProgress                observability.WorkerProgress
+	inventoryAvailable           atomic.Bool
 	logger                       *slog.Logger
 	sweepMu                      sync.Mutex
 	storageFault                 atomic.Uint64 // Nonzero while the live lease inventory is uncertain.
@@ -75,8 +76,31 @@ func (c *ControlService) SetSignalService(signals *SignalService) {
 func NewControlService(s *store.Store, st station.CommandStation, b *events.Bus, c clock.Clock, leaseTTL, stopGrace, monitor time.Duration) *ControlService {
 	return &ControlService{store: s, station: st, events: b, clock: c, leaseTTL: leaseTTL, stopGrace: stopGrace, monitor: monitor, stop: make(chan struct{}), commands: newPriorityCommandGate(), lastDirection: make(map[string]station.Direction), momentary: make(map[momentaryKey]heldMomentaryFunction), clientConnections: make(map[string]int), clientGenerations: make(map[string]uint64)}
 }
-func (c *ControlService) SetLogger(logger *slog.Logger)             { c.logger = logger }
-func (c *ControlService) SetMetrics(metrics *observability.Metrics) { c.metrics = metrics }
+func (c *ControlService) SetLogger(logger *slog.Logger) { c.logger = logger }
+func (c *ControlService) SetMetrics(metrics *observability.Metrics) {
+	c.metrics = metrics
+	metrics.RegisterWorkerProgress("lease_monitor", &c.sweepProgress, max(5*time.Second, 3*c.monitor))
+	metrics.RegisterControlSafetyState(c.metricSafetySnapshot)
+	metrics.RegisterStationLastSeen(func() *time.Time {
+		if provider, ok := c.station.(station.HealthProvider); ok {
+			return provider.Health().LastSeen
+		}
+		return nil
+	})
+}
+func (c *ControlService) metricSafetySnapshot() (known, on, emergency bool) {
+	known, on, emergency = c.safetySnapshot()
+	if provider, ok := c.station.(station.HealthProvider); ok && provider.Health().Connectivity != station.Online {
+		known = false
+	}
+	c.statusMu.Lock()
+	if c.lastStationStatus != nil && c.lastStationStatus.TrackPower == "unknown" {
+		known = false
+	}
+	c.statusMu.Unlock()
+	return known, on, emergency
+}
+func (c *ControlService) InventoryAvailable() bool { return c.inventoryAvailable.Load() }
 
 // SetSafetyDispatchBudget configures the measured server-side target before
 // Start. It never drops a safety command when the target is exceeded.
@@ -84,6 +108,10 @@ func (c *ControlService) SetSafetyDispatchBudget(budget time.Duration) {
 	if budget > 0 {
 		c.safetyDispatchBudget = budget
 	}
+}
+
+func (c *ControlService) observeSafetyResult(ctx context.Context, operation string, start time.Time, err error) {
+	c.metrics.ObserveSafetyCompletion(operation, metricResult(err), time.Since(observability.OperationStarted(ctx, start)))
 }
 
 func (c *ControlService) observeSafetyDispatch(operation string, started time.Time) {
@@ -101,7 +129,10 @@ func (c *ControlService) SetOccupancyProvider(occupancy *OccupancyService, provi
 
 func (c *ControlService) Start() {
 	if c.metrics != nil {
-		if leases, err := c.store.LiveLeases(context.Background(), c.clock.Now()); err == nil {
+		probe, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+		leases, err := c.store.LiveLeases(probe, c.clock.Now())
+		cancel()
+		if err == nil {
 			c.metrics.SetActiveLeases(len(leases))
 		}
 		if provider, ok := c.station.(station.HealthProvider); ok {
@@ -389,6 +420,10 @@ func (c *ControlService) SetTrackPower(ctx context.Context, user model.User, ena
 	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", operation)
 	defer func() { finishLog(metricResult(err)) }()
 	defer func() { auditAction(ctx, c.store, "user", user.ID, operation, "track", "", metricResult(err)) }()
+	if !enabled {
+		start := time.Now()
+		defer func() { c.observeSafetyResult(ctx, "track_power_off", start, err) }()
+	}
 	started := time.Now()
 	if !Allowed(user.Role, PermissionDrive) {
 		return ErrPermissionDenied
@@ -518,12 +553,15 @@ func (c *ControlService) EmergencyStop(ctx context.Context, user model.User) (er
 	ctx, finishLog := observability.BeginOperation(ctx, c.logger, "control", "emergency_stop")
 	defer func() { finishLog(metricResult(err)) }()
 	if !Allowed(user.Role, PermissionDrive) {
+		c.observeSafetyResult(ctx, "emergency_stop", time.Now(), ErrPermissionDenied)
 		auditAction(ctx, c.store, "user", user.ID, "track.emergency_stop", "track", "", metricResult(ErrPermissionDenied))
 		return ErrPermissionDenied
 	}
 	return c.dispatchEmergencyStop(ctx, user.ID)
 }
 func (c *ControlService) dispatchEmergencyStop(ctx context.Context, userID string) (err error) {
+	metricStart := time.Now()
+	defer func() { c.observeSafetyResult(ctx, "emergency_stop", metricStart, err) }()
 	actor := "user"
 	if userID == "" {
 		actor = "system"
@@ -778,6 +816,10 @@ func (c *ControlService) Throttle(ctx context.Context, user model.User, sess mod
 			auditAction(ctx, c.store, "user", user.ID, "locomotive.stop", "locomotive", locoID, metricResult(err))
 		}()
 	}
+	if speed == 0 {
+		start := time.Now()
+		defer func() { c.observeSafetyResult(ctx, "locomotive_stop", start, err) }()
+	}
 	defer func() { c.metrics.ObserveControlCommand("throttle", metricResult(err)) }()
 	if speed < 0 || speed > 100 {
 		return invalid("speed must be between 0 and 100")
@@ -865,6 +907,10 @@ func (c *ControlService) Function(ctx context.Context, sess model.Session, locoI
 	}
 	momentary := loco.IsMomentary(fn)
 	safety := momentary && !on
+	if safety {
+		start := time.Now()
+		defer func() { c.observeSafetyResult(ctx, "function_off", start, err) }()
+	}
 	c.momentaryMu.Lock()
 	generation := c.clientGenerations[sess.ID]
 	c.momentaryMu.Unlock()
@@ -964,6 +1010,7 @@ func (c *ControlService) storageStop(ctx context.Context, cause error) error {
 	c.faultMu.Lock()
 	defer c.faultMu.Unlock()
 	now := c.clock.Now()
+	c.metrics.SetStorageInhibited(true)
 	if c.storageFault.Add(1) == 1 {
 		c.faultSince = now
 		observability.LogOperation(ctx, c.logger, "control", "lease_inventory", "result", "storage_unavailable", 0)
@@ -976,7 +1023,9 @@ func (c *ControlService) storageStop(ctx context.Context, cause error) error {
 	}
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
+	started := time.Now()
 	err := c.dispatchEmergencyStop(stopCtx, "")
+	c.observeSafetyResult(ctx, "storage_stop", started, err)
 	c.metrics.ObserveLeaseOperation("storage_stop", metricResult(err))
 	c.faultStopSent = err == nil
 	return err
@@ -989,6 +1038,7 @@ func (c *ControlService) clearStorageFaultLocked(ctx context.Context, generation
 	c.faultStopSent = false
 	c.faultStopRequired = false
 	c.faultSince = time.Time{}
+	c.metrics.SetStorageInhibited(false)
 	observability.LogOperation(ctx, c.logger, "control", "lease_inventory", "result", "reconciled", 0)
 	return true
 }
@@ -1013,6 +1063,24 @@ func (c *ControlService) Sweep(ctx context.Context) (result error) {
 	cancel()
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	c.inventoryAvailable.Store(err == nil)
+	if err != nil {
+		c.metrics.SetStopInventory(false, 0, 0)
+	} else {
+		pending, grace := 0, 0
+		for _, lease := range leases {
+			if lease.State == model.LeaseStopping {
+				if lease.ReleaseAfter == nil {
+					pending++
+				} else {
+					grace++
+				}
+			} else if !lease.ExpiresAt.After(now) {
+				pending++
+			}
+		}
+		c.metrics.SetStopInventory(true, pending, grace)
 	}
 	if err != nil {
 		stopErr := c.storageStop(ctx, err)
@@ -1119,6 +1187,14 @@ func (c *ControlService) stopAndScheduleRelease(ctx context.Context, l model.Con
 	return c.sendLeaseStop(ctx, l, reason)
 }
 func (c *ControlService) sendLeaseStop(ctx context.Context, l model.ControlLease, reason string) (err error) {
+	metricStart := time.Now()
+	attempted := true
+	defer func() {
+		if attempted {
+			c.observeSafetyResult(ctx, "lease_stop", metricStart, err)
+		}
+	}()
+
 	actor, actorID := "system", ""
 	if reason == "client_release" {
 		actor, actorID = "user", l.UserID
@@ -1136,6 +1212,7 @@ func (c *ControlService) sendLeaseStop(ctx context.Context, l model.ControlLease
 		return errors.Join(ErrStorageUnavailable, err)
 	}
 	if current.State != model.LeaseStopping || current.ReleaseAfter != nil {
+		attempted = false
 		return nil
 	}
 	loco, err := c.store.GetLocomotive(ctx, l.LocomotiveID)

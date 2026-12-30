@@ -260,6 +260,8 @@ func (r *RailwayService) SetTurnout(ctx context.Context, user model.User, id, po
 	if !Allowed(user.Role, PermissionDispatch) {
 		return ErrPermissionDenied
 	}
+	r.metrics.AddTurnoutInFlight(1)
+	defer r.metrics.AddTurnoutInFlight(-1)
 	var phase string
 	var phaseStarted time.Time
 	advancePhase := func(next string) {

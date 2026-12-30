@@ -17,7 +17,9 @@ const SessionTouchInterval = 30 * time.Second
 func (s *Store) CreateSession(ctx context.Context, sess model.Session) error {
 	return s.insertSession(ctx, sess, nil)
 }
-func (s *Store) CreateVerifiedSession(ctx context.Context, sess model.Session, verifiedHash string) error {
+func (s *Store) CreateVerifiedSession(ctx context.Context, sess model.Session, verifiedHash string) (err error) {
+	started := time.Now()
+	defer func() { s.observe(ctx, "insert_verified_session", started, err) }()
 	return s.insertSession(ctx, sess, &verifiedHash)
 }
 func (s *Store) insertSession(ctx context.Context, sess model.Session, verifiedHash *string) error {
@@ -94,7 +96,9 @@ var ErrSessionExpired = errors.New("session expired before rotation")
 
 // Sample the clock after acquiring the SQLite writer. A refresh waiting for
 // another writer must still be valid when its rotation is admitted.
-func (s *Store) RotateSessionTokens(ctx context.Context, expected model.Session, accessHash, refreshHash string, accessExp, refreshExp time.Time, now func() time.Time) error {
+func (s *Store) RotateSessionTokens(ctx context.Context, expected model.Session, accessHash, refreshHash string, accessExp, refreshExp time.Time, now func() time.Time) (err error) {
+	started := time.Now()
+	defer func() { s.observe(ctx, "rotate_session_tokens", started, err) }()
 	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
 		at := now()
 		if !at.Before(expected.RefreshExpiry) {

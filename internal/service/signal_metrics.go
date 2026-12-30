@@ -13,6 +13,7 @@ func (s *SignalService) SetMetrics(metrics *observability.Metrics) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.metrics = metrics
+	metrics.RegisterWorkerProgress("signal_reconcile", &s.progress, 5*time.Second)
 	s.updateSignalMetricsLocked()
 }
 

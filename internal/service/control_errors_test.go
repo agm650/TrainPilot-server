@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/station/simulator"
@@ -311,6 +312,8 @@ func TestStorageStopRetriesOfflineAndReconcilesLiveLease(t *testing.T) {
 func TestStorageContentionInhibitsBeforeEmergencyStop(t *testing.T) {
 	ctx := context.Background()
 	c, db, sim, clk, user, sess := newControlFixture(t)
+	metrics := observability.New(":memory:")
+	c.SetMetrics(metrics)
 	if err := c.SetTrackPower(ctx, user, true); err != nil {
 		t.Fatal(err)
 	}
@@ -364,10 +367,15 @@ func TestStorageContentionInhibitsBeforeEmergencyStop(t *testing.T) {
 		t.Fatalf("probe result %v", err)
 	}
 	clk.Advance(storageTimeoutBudget)
+	started := time.Now()
 	err = c.Sweep(ctx)
+	t.Logf("persistent DB contention probe to STOP result: %v", time.Since(started))
 	unlock()
 	if !errors.Is(err, ErrStorageUnavailable) || !sim.Snapshot().EmergencyStop || sim.Loco(2601).Speed != 0 {
 		t.Fatalf("persistent contention did not stop: %v", err)
+	}
+	if !strings.Contains(scrapeServiceMetrics(t, metrics), `trainpilot_safety_completion_seconds_count{operation="storage_stop",result="success"} 1`) {
+		t.Fatal("storage STOP latency metric missing")
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/station"
@@ -92,6 +93,7 @@ func (c *ControlService) stopMomentaryLocked(ctx context.Context, matches func(m
 		c.momentaryMu.Lock()
 		held := c.momentary[key]
 		c.momentaryMu.Unlock()
+		started := time.Now()
 		err := station.CheckCommandAllowed(c.station)
 		if err == nil {
 			err = c.observeStationCommand(ctx, "function", func() error { return c.station.SetLocoFunction(ctx, held.Address, key.Number, false) })
@@ -101,6 +103,7 @@ func (c *ControlService) stopMomentaryLocked(ctx context.Context, matches func(m
 				err = errors.Join(ErrStorageUnavailable, recordErr)
 			}
 		}
+		c.observeSafetyResult(ctx, "function_off", started, err)
 		if err != nil {
 			failures = append(failures, err)
 			continue

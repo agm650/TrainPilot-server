@@ -54,7 +54,9 @@ func (s *Store) Close() error {
 
 // CheckReady verifies that the control and authentication tables remain readable
 // without writing to SQLite or returning their contents.
-func (s *Store) CheckReady(ctx context.Context) error {
+func (s *Store) CheckReady(ctx context.Context) (err error) {
+	started := time.Now()
+	defer func() { s.observe(ctx, "check_ready", started, err) }()
 	var users, sessions, leases bool
 	return s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users), EXISTS(SELECT 1 FROM sessions), EXISTS(SELECT 1 FROM control_leases)`).Scan(&users, &sessions, &leases)
 }
@@ -77,7 +79,7 @@ func (s *Store) observe(ctx context.Context, operation string, started time.Time
 	switch {
 	case errors.Is(err, ErrNotFound):
 		result = "not_found"
-	case errors.Is(err, ErrConflict):
+	case errors.Is(err, ErrConflict), errors.Is(err, ErrSessionExpired):
 		result = "conflict"
 	case errors.Is(err, context.Canceled):
 		result = "canceled"

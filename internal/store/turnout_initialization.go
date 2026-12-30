@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
@@ -51,7 +52,9 @@ func preserveTurnoutInitializations(ctx context.Context, tx *sqlite.Tx, turnouts
 	return nil
 }
 
-func (s *Store) BeginTurnoutInitialization(ctx context.Context, expected model.Turnout, target string) error {
+func (s *Store) BeginTurnoutInitialization(ctx context.Context, expected model.Turnout, target string) (err error) {
+	started := time.Now()
+	defer func() { s.observe(ctx, "begin_turnout_initialization", started, err) }()
 	unlock := s.lockSignalRoutingMutation()
 	defer unlock()
 	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {

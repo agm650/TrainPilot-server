@@ -44,8 +44,11 @@ func TestSaturatedDiagnosticLogDoesNotDelayEmergencyStop(t *testing.T) {
 	}
 	c, _, sim, _, user, _ := newControlFixture(t)
 	c.SetLogger(log.Logger)
+	metrics := observability.New(":memory:")
+	c.SetMetrics(metrics)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+	started := time.Now()
 	done := make(chan error, 1)
 	go func() {
 		if err := c.EmergencyStop(ctx, user); err != nil {
@@ -65,6 +68,7 @@ func TestSaturatedDiagnosticLogDoesNotDelayEmergencyStop(t *testing.T) {
 	if !sim.Snapshot().EmergencyStop || sim.Snapshot().TrackPower {
 		t.Fatal("STOP/OFF was not transmitted")
 	}
+	t.Logf("STOP/OFF with blocked diagnostic sink: %v", time.Since(started))
 	dropped, _ := log.Stats()
 	if dropped == 0 {
 		t.Fatal("saturated sink loss was not measured")

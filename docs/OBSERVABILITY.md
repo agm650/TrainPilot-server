@@ -156,6 +156,46 @@ rétention lors de REF-023. Aucune purge automatique ni suppression des archives
 n'est activée par REF-033. Les historiques de contrôle associés aux leases
 restent distincts.
 
+## Métriques de fiabilité (REF-034)
+
+Les métriques HTTP, WS, centrale, SQLite, occupation, signalisation et
+benchmark existantes restent disponibles. Les nouveaux signaux complètent
+les scénarios REF-014, REF-016, REF-017, REF-018a et REF-037.
+
+| Métrique | Unité / signification |
+|---|---|
+| `trainpilot_control_stop_obligations{stage}` | Nombre de leases de la dernière lecture réussie : `pending` (expiration ou STOP à transmettre) et `grace_or_off` (délai de grâce/OFF à terminer). |
+| `trainpilot_control_inventory_available` | 1 si la dernière lecture du monitor a réussi, 0 sinon. Les compteurs d'obligations restent à leur dernière valeur connue quand cette lecture échoue. |
+| `trainpilot_control_storage_inhibited` | 1 pendant l'inhibition de conduite consécutive à une panne de persistance. |
+| `trainpilot_safety_operations_total{operation,result}` | Résultats des STOP individuels, STOP d'urgence, coupures de voie, OFF momentanés et STOP liés à la perte de la base. |
+| `trainpilot_safety_completion_seconds` | Histogramme, temps entre l'admission de la requête HTTP (avant authentification quand le contexte est disponible) ou le début de l'opération interne et le résultat serveur. Une tentative interne de STOP DB inclut le probe du cycle concerné. |
+| `trainpilot_auth_operations_total{operation,result}` | Résultats agrégés login, authentification, rotation et logout. |
+| `trainpilot_persistence_errors_total{engine,operation,result}` | Erreurs, timeouts et annulations du store, avec moteur `sqlite`. Les annulations ne prouvent pas une panne du fichier. |
+| `trainpilot_turnout_commands_in_flight` | Commandes d'aiguillage et initialisations en cours, y compris les attentes du gate. |
+| `trainpilot_feedback_last_observation_age_seconds{provider}` | Âge depuis la dernière observation acceptée par classe de fournisseur : `simulator`, `z21-rbus`, `dccex`, `other`; -1 si inconnue. La fraîcheur requise reste mesurée par `trainpilot_occupancy_source_stale`. |
+| `trainpilot_station_last_seen_age_seconds` | Âge depuis la dernière réponse valide de la centrale, -1 si inconnue. |
+| `trainpilot_track_power_state{state}` et `trainpilot_emergency_stop_active` | État serveur de l'alimentation (`on`, `off`, `unknown`) et interverrouillage d'arrêt d'urgence. |
+| `trainpilot_worker_last_progress_age_seconds{worker}` / `trainpilot_worker_ready{worker}` | Âge depuis le dernier cycle et progression dans le budget de readiness, -1/0 si worker arrêté. |
+| `trainpilot_management_ready` | Estimation de readiness issue de la progression des workers et du dernier inventaire. Le probe HTTP `/readyz` réalise sa propre lecture bornée. |
+| `trainpilot_build_info{version,commit}` | Valeur 1 avec les métadonnées du seul binaire actif. |
+
+Le résultat serveur de `trainpilot_safety_completion_seconds` inclut les
+attentes jusqu'au traitement de la commande. Le précédent histogramme
+`trainpilot_safety_dispatch_seconds` et son compteur de dépassement continuent
+de mesurer le serveur jusqu'à l'appel au driver. Ces mesures n'établissent
+aucun arrêt physique. Tous les labels sont bornés par listes ou par les
+métadonnées d'un binaire; aucune identité de session, locomotive, utilisateur,
+requête ou canton n'est utilisée comme label.
+
+La [capture simulateur REF-034](fixtures/observability/ref-034-simulator.txt)
+provient des tests `SafetyInventoryAndAuthDiagnostics`,
+`StorageContentionInhibitsBeforeEmergencyStop`,
+`SaturatedDiagnosticLogDoesNotDelayEmergencyStop` et
+`EmergencyStopDiagnosticCorrelation`. Elle documente un STOP HTTP,
+un STOP/OFF avec sink bloqué et une tentative automatique après contention
+SQLite, sans Loki. Le budget de tolérance de 2 s est exercé avec une horloge
+factice; les durées capturées mesurent les opérations serveur de test.
+
 ## Configuration
 
 ```json

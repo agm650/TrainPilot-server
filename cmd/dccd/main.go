@@ -160,6 +160,7 @@ func serve(args []string) (result error) {
 	authSvc := service.NewAuthService(db, userSvc, clk, cfg.Security.AccessTokenTTL, cfg.Security.RefreshTokenTTL)
 	stage = "station_connect"
 	authSvc.SetLogger(logger)
+	authSvc.SetMetrics(metrics)
 	st, sim, err := buildStation(cfg)
 	if err != nil {
 		return err
@@ -230,6 +231,7 @@ func serve(args []string) (result error) {
 	api := httpapi.New(authSvc, control, railway, routes, transferSvc, db, bus, st, sim, cfg.TestAPI, metrics)
 	api.SetLogger(logger)
 	api.SetSignalService(signals)
+	metrics.RegisterManagementReadiness(api.ManagementReadySnapshot)
 	httpServer := &http.Server{Addr: cfg.HTTP.Listen, Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second}
 	var diagnosticsServer *http.Server
 	if cfg.Diagnostics.Enabled {

@@ -79,6 +79,7 @@ func (s *OccupancyService) SetMetrics(metrics *observability.Metrics) {
 	configs, _ := s.resolvedMappings(context.Background())
 	s.mu.Lock()
 	s.metrics = metrics
+	metrics.RegisterWorkerProgress("occupancy_freshness", &s.progress, 5*time.Second)
 	s.updateMetricsLocked(configs, s.clock.Now().UTC())
 	s.mu.Unlock()
 }
@@ -505,6 +506,15 @@ func (s *OccupancyService) updateMetricsLocked(configs []model.ResolvedOccupancy
 			occupied++
 		}
 	}
+	latest := map[string]time.Duration{}
+	for key, observation := range s.observations {
+		provider := observability.BoundedProvider(key.providerID)
+		age := now.Sub(observation.ReceivedAt)
+		if previous, exists := latest[provider]; !exists || age < previous {
+			latest[provider] = age
+		}
+	}
+	s.metrics.SetFeedbackAges(latest)
 	var staleRequired, staleOptional int
 	for _, config := range configs {
 		key := occupancySourceKey{providerID: config.ProviderID, sensorID: config.SensorID}

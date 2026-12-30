@@ -232,7 +232,9 @@ func (s *Store) migrateLeaseStops(ctx context.Context) error {
 	})
 }
 
-func (s *Store) BeginLeaseStop(ctx context.Context, l model.ControlLease, reason string) error {
+func (s *Store) BeginLeaseStop(ctx context.Context, l model.ControlLease, reason string) (err error) {
+	started := time.Now()
+	defer func() { s.observe(ctx, "begin_lease_stop", started, err) }()
 	query := `UPDATE control_leases SET state='stopping',release_reason=?,release_after=NULL WHERE id=? AND session_id=? AND state='active'`
 	args := []any{reason, l.ID, l.SessionID}
 	if reason == "heartbeat_timeout" {
@@ -246,7 +248,9 @@ func (s *Store) BeginLeaseStop(ctx context.Context, l model.ControlLease, reason
 	return requireAffected(res)
 }
 
-func (s *Store) RecordLeaseStop(ctx context.Context, id string, after time.Time) error {
+func (s *Store) RecordLeaseStop(ctx context.Context, id string, after time.Time) (err error) {
+	started := time.Now()
+	defer func() { s.observe(ctx, "record_lease_stop", started, err) }()
 	res, err := s.DB.ExecContext(ctx, `UPDATE control_leases SET release_after=? WHERE id=? AND state='stopping' AND release_after IS NULL`, timeText(after), id)
 	if err != nil {
 		return err

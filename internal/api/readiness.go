@@ -8,11 +8,19 @@ import (
 
 func (s *Server) SetShuttingDown() { s.shuttingDown.Store(true) }
 
-func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
+func (s *Server) workersReady() bool {
 	ready := !s.shuttingDown.Load() && s.control.WorkerReady() && s.railway.OccupancyService().WorkerReady()
 	if signals := s.signals.Load(); signals != nil && !signals.WorkerReady() {
 		ready = false
 	}
+	return ready
+}
+func (s *Server) ManagementReadySnapshot() bool {
+	return s.workersReady() && s.control.InventoryAvailable()
+}
+
+func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
+	ready := s.workersReady()
 	if ready {
 		ctx, cancel := context.WithTimeout(r.Context(), 200*time.Millisecond)
 		ready = s.store.CheckReady(ctx) == nil

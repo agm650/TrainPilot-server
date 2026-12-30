@@ -20,11 +20,16 @@ func TestEmergencyStopDiagnosticCorrelation(t *testing.T) {
 	log := observability.NewDiagnosticLog(&sink, "json", slog.LevelInfo)
 	f.api.SetLogger(log.Logger)
 	f.control.SetLogger(log.Logger)
+	metrics := observability.New(":memory:")
+	f.control.SetMetrics(metrics)
+	f.api.metrics = metrics
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/emergency-stop?secret=sentinel-query", nil)
 	request.Header.Set("Authorization", "Bearer "+f.dispatcher.AccessToken)
 	request.Header.Set("X-Request-ID", "sentinel-untrusted")
 	response := httptest.NewRecorder()
+	started := time.Now()
 	f.api.Handler().ServeHTTP(response, request)
+	elapsed := time.Since(started)
 	if response.Code != http.StatusNoContent || !f.simulator.Snapshot().EmergencyStop {
 		t.Fatalf("STOP result: HTTP %d", response.Code)
 	}
@@ -36,6 +41,12 @@ func TestEmergencyStopDiagnosticCorrelation(t *testing.T) {
 	if strings.Contains(sink.String(), f.dispatcher.AccessToken) || strings.Contains(sink.String(), "sentinel-") {
 		t.Fatal("request credentials or caller supplied identifier were logged")
 	}
+	recorder := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if !strings.Contains(recorder.Body.String(), `trainpilot_safety_completion_seconds_count{operation="emergency_stop",result="success"} 1`) {
+		t.Fatal("end-to-end STOP timing missing")
+	}
+	t.Logf("HTTP emergency stop completed in %v", elapsed)
 	var operationID string
 	states := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimSpace(sink.String()), "\n") {

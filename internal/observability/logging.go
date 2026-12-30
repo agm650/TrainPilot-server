@@ -156,6 +156,7 @@ func (m *Metrics) RegisterDiagnosticLog(l *DiagnosticLog, sink string) {
 }
 
 type operationIDKey struct{}
+type operationStartedKey struct{}
 
 var fallbackOperationID atomic.Uint64
 
@@ -165,6 +166,7 @@ func EnsureOperation(ctx context.Context) context.Context {
 	if OperationID(ctx) != "" {
 		return ctx
 	}
+	ctx = context.WithValue(ctx, operationStartedKey{}, time.Now())
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err == nil {
 		return context.WithValue(ctx, operationIDKey{}, hex.EncodeToString(id[:]))
@@ -177,9 +179,18 @@ func OperationID(ctx context.Context) string {
 	return id
 }
 
+// OperationStarted returns the original API admission time when available.
+func OperationStarted(ctx context.Context, fallback time.Time) time.Time {
+	if at, ok := ctx.Value(operationStartedKey{}).(time.Time); ok {
+		return at
+	}
+	return fallback
+}
+
 // CorrelateOperation carries only the correlation ID into an independently
 // canceled worker context.
 func CorrelateOperation(ctx, request context.Context) context.Context {
+	ctx = context.WithValue(ctx, operationStartedKey{}, OperationStarted(request, time.Now()))
 	return context.WithValue(ctx, operationIDKey{}, OperationID(request))
 }
 

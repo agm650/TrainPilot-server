@@ -1,0 +1,15 @@
+# Go 1.27.5 darwin/arm64, base fbb3dba avec les changements REF-034.
+# Scénarios simulateur; horloge de délai de contention avancée artificiellement dans le test.
+# Capturé le 30 décembre 2026 avec go test -race -v.
+persistent DB contention probe to STOP result: 252.180333ms
+STOP/OFF with blocked diagnostic sink: 550.166µs
+trainpilot_build_info{commit="unknown",version="dev"} 1
+trainpilot_control_inventory_available 0
+trainpilot_control_stop_obligations{stage="grace_or_off"} 0
+trainpilot_control_stop_obligations{stage="pending"} 0
+trainpilot_control_storage_inhibited 1
+trainpilot_safety_operations_total{operation="emergency_stop",result="success"} 1
+trainpilot_safety_operations_total{operation="lease_stop",result="error"} 2
+trainpilot_safety_operations_total{operation="lease_stop",result="success"} 1
+trainpilot_safety_operations_total{operation="storage_stop",result="success"} 1
+HTTP emergency stop completed in 1.161583ms

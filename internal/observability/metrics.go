@@ -25,10 +25,19 @@ const otherLabel = "other"
 // registered with prometheus.DefaultRegisterer so tests and multiple server
 // instances in one process cannot collide.
 type Metrics struct {
-	signalCommands *prometheus.CounterVec
-	signalDuration *prometheus.HistogramVec
-	signalStates   *prometheus.GaugeVec
-	registry       *prometheus.Registry
+	stopObligations    *prometheus.GaugeVec
+	inventoryAvailable prometheus.Gauge
+	storageInhibited   prometheus.Gauge
+	safetyOutcomes     *prometheus.CounterVec
+	safetyCompletion   *prometheus.HistogramVec
+	authOperations     *prometheus.CounterVec
+	turnoutsInFlight   prometheus.Gauge
+	feedbackAge        *prometheus.GaugeVec
+	persistenceErrors  *prometheus.CounterVec
+	signalCommands     *prometheus.CounterVec
+	signalDuration     *prometheus.HistogramVec
+	signalStates       *prometheus.GaugeVec
+	registry           *prometheus.Registry
 
 	httpRequests      *prometheus.CounterVec
 	httpInFlight      *prometheus.GaugeVec
@@ -292,6 +301,7 @@ func New(databasePath string) *Metrics {
 		m.safetyDispatch, m.safetyDispatchOverBudget,
 		m.storeOperations, m.storeDuration, m.storeTransactions,
 	)
+	m.registerFunctionalMetrics()
 	m.registerDatabaseSize(databasePath)
 	m.SetStationState("unknown")
 	return m
@@ -347,6 +357,9 @@ func (m *Metrics) HTTPMiddleware(next http.Handler) http.Handler {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if OperationID(r.Context()) == "" {
+			r = r.WithContext(EnsureOperation(r.Context()))
+		}
 		method := boundedMethod(r.Method)
 		m.httpInFlight.WithLabelValues(method).Inc()
 		started := time.Now()
@@ -651,6 +664,9 @@ func (m *Metrics) ObserveStoreOperationResult(operation, result string, duration
 	result = bounded(result, "success", "not_found", "conflict", "canceled", "timeout", "error")
 	m.storeOperations.WithLabelValues(operation, result).Inc()
 	m.storeDuration.WithLabelValues(operation, result).Observe(duration.Seconds())
+	if result == "error" || result == "timeout" || result == "canceled" {
+		m.persistenceErrors.WithLabelValues("sqlite", operation, result).Inc()
+	}
 }
 
 func (m *Metrics) RegisterSQLiteStats(stats func() sql.DBStats) {
@@ -763,6 +779,7 @@ func boundedTurnoutResult(result string) string {
 
 func boundedStoreOperation(operation string) string {
 	return bounded(operation,
+		"rotate_session_tokens", "prepare_turnout", "begin_turnout_initialization", "record_lease_stop", "begin_lease_stop", "insert_verified_session", "check_ready",
 		"get_locomotive", "list_locomotives", "get_lease", "create_lease", "heartbeat_lease",
 		"renew_lease", "list_live_leases", "release_lease", "map_feedback", "update_block",
 		"get_turnout", "get_turnout_state", "list_turnouts", "update_turnout", "list_routes", "reserve_route",

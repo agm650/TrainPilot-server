@@ -154,6 +154,8 @@ func (r *RailwayService) InitializeTurnout(ctx context.Context, user model.User,
 	if !Allowed(user.Role, PermissionDispatch) {
 		return ErrPermissionDenied
 	}
+	r.metrics.AddTurnoutInFlight(1)
+	defer r.metrics.AddTurnoutInFlight(-1)
 	initializer, ok := r.station.(station.BasicAccessoryInitializer)
 	if !ok {
 		return station.ErrUnsupported

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
@@ -27,7 +28,9 @@ func TurnoutCommandDefinitionEqual(a, b model.Turnout) bool {
 // PrepareDCCEXTurnoutCommand closes the get-definition/import race before a
 // declared command becomes pending. Subsequent imports cannot remap a pending
 // turnout. The routing lock is acquired once, without a recursive store call.
-func (s *Store) PrepareDCCEXTurnoutCommand(ctx context.Context, expected model.Turnout, position string) error {
+func (s *Store) PrepareDCCEXTurnoutCommand(ctx context.Context, expected model.Turnout, position string) (err error) {
+	started := time.Now()
+	defer func() { s.observe(ctx, "prepare_turnout", started, err) }()
 	unlock := s.lockSignalRoutingMutation()
 	defer unlock()
 	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
