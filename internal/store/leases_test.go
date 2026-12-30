@@ -255,3 +255,23 @@ func TestLeaseHistoricalTimestampOrdering(t *testing.T) {
 		}
 	}
 }
+
+func TestRollingStockMergeWithLiveLease(t *testing.T) {
+	ctx := context.Background()
+	f := newTransferLeaseFixture(t)
+	loco, err := f.db.GetLocomotive(ctx, f.lease.LocomotiveID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.ReplaceLocomotives(ctx, []model.Locomotive{loco}, false); err != nil {
+		t.Fatalf("idempotent merge: %v", err)
+	}
+	loco.DCCAddress++
+	if err := f.db.ReplaceLocomotives(ctx, []model.Locomotive{loco}, false); !errors.Is(err, ErrConflict) {
+		t.Fatalf("address mutation during lease: %v", err)
+	}
+	stored, err := f.db.GetLocomotive(ctx, loco.ID)
+	if err != nil || stored.DCCAddress == loco.DCCAddress {
+		t.Fatalf("unsafe address mutation: %v", err)
+	}
+}

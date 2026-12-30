@@ -4,9 +4,11 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/client"
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 func TestLocomotiveFunctionsAPICompatibility(t *testing.T) {
@@ -60,12 +62,17 @@ func TestLocomotiveFunctionsAPICompatibility(t *testing.T) {
 
 func TestMomentaryWebSocketDisconnectStopsFunctionAndNotifiesOtherClients(t *testing.T) {
 	ctx := context.Background()
-	fixture := newWebsocketFixture(t)
+	fixture := newWebsocketFixtureWithStationAndMetrics(t, 15*time.Minute, nil, nil, func(db *store.Store) {
+		loco, err := db.GetLocomotive(ctx, "loco-bb26001")
+		if err != nil {
+			t.Fatal(err)
+		}
+		loco.Functions = []model.LocomotiveFunction{{Number: 2, Momentary: true}}
+		if err := db.UpdateLocomotive(ctx, loco); err != nil {
+			t.Fatal(err)
+		}
+	})
 	loco := fixture.locomotives[0]
-	loco.Functions = []model.LocomotiveFunction{{Number: 2, Momentary: true}}
-	if err := fixture.api.store.UpdateLocomotive(ctx, loco); err != nil {
-		t.Fatal(err)
-	}
 	owner := dialTestWebSocket(t, fixture.server.URL, fixture.accessToken)
 	defer owner.close()
 	snapshot := readTestSnapshot(t, owner)

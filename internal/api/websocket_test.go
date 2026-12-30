@@ -58,7 +58,7 @@ func newWebsocketFixtureWithStation(t *testing.T, accessTTL time.Duration, wrap 
 	return newWebsocketFixtureWithStationAndMetrics(t, accessTTL, wrap, nil)
 }
 
-func newWebsocketFixtureWithStationAndMetrics(t *testing.T, accessTTL time.Duration, wrap func(*simulator.Simulator) station.CommandStation, metrics *observability.Metrics) websocketFixture {
+func newWebsocketFixtureWithStationAndMetrics(t *testing.T, accessTTL time.Duration, wrap func(*simulator.Simulator) station.CommandStation, metrics *observability.Metrics, configure ...func(*store.Store)) websocketFixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	db, err := store.Open(":memory:")
@@ -73,6 +73,9 @@ func newWebsocketFixtureWithStationAndMetrics(t *testing.T, accessTTL time.Durat
 		t.Fatal(err)
 	}
 
+	for _, setup := range configure {
+		setup(db)
+	}
 	authClock := clock.Real{}
 	users := service.NewUserServiceWithPasswordParams(db, authClock, auth.PasswordParams{Iterations: 100_000, SaltLength: 16, KeyLength: 32})
 	user, err := users.Create(ctx, "alice", "Alice", "correct-horse-1", model.RoleDriver, false, false)

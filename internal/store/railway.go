@@ -708,14 +708,27 @@ func (s *Store) ReplaceLocomotives(ctx context.Context, items []model.Locomotive
 			}
 		}
 		for _, x := range items {
-			if !replace {
-				if err := ensureLocomotiveEditable(ctx, tx, x.ID); err != nil {
-					return err
-				}
-			}
 			functions, err := locomotiveFunctionsJSON(x.Functions)
 			if err != nil {
 				return err
+			}
+			if !replace {
+				busy, err := hasRows(ctx, tx, "SELECT 1 FROM control_leases WHERE locomotive_id=? AND state IN ('active','stopping') LIMIT 1", x.ID)
+				if err != nil {
+					return err
+				}
+				if busy {
+					// An idempotent import of the current definition is safe
+					// and remains compatible with export/merge while driving.
+					same, err := hasRows(ctx, tx, `SELECT 1 FROM locomotives WHERE id=? AND name=? AND dcc_address=? AND address_kind=? AND speed_steps=? AND manufacturer=? AND model=? AND json(functions_json)=json(COALESCE(?,functions_json))`, x.ID, x.Name, x.DCCAddress, x.AddressKind, x.SpeedSteps, x.Manufacturer, x.Model, functions)
+					if err != nil {
+						return err
+					}
+					if !same {
+						return ErrConflict
+					}
+					continue
+				}
 			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO locomotives(id,name,dcc_address,address_kind,speed_steps,manufacturer,model,functions_json) VALUES(?,?,?,?,?,?,?,COALESCE(?,'[]')) ON CONFLICT(id) DO UPDATE SET name=excluded.name,dcc_address=excluded.dcc_address,address_kind=excluded.address_kind,speed_steps=excluded.speed_steps,manufacturer=excluded.manufacturer,model=excluded.model,functions_json=COALESCE(?,locomotives.functions_json)`, x.ID, x.Name, x.DCCAddress, x.AddressKind, x.SpeedSteps, x.Manufacturer, x.Model, functions, functions); err != nil {
 				return err
