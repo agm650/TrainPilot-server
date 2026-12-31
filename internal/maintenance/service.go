@@ -206,11 +206,12 @@ func WithActor(ctx context.Context, id string) context.Context {
 }
 func (s *Service) scan(ctx context.Context, kind string, cutoffs map[string]time.Time, dry bool) (total BatchResult, err error) {
 	cursor := ""
+	limit := s.config.BatchSize
 	for {
 		if err = ctx.Err(); err != nil {
 			return
 		}
-		request := BatchRequest{Before: cutoffs[kind], AfterID: cursor, Limit: s.config.BatchSize, DryRun: dry}
+		request := BatchRequest{Before: cutoffs[kind], AfterID: cursor, Limit: limit, DryRun: dry}
 		if dry {
 			if at, ok := cutoffs["audit"]; ok {
 				request.ProjectAuditBefore = &at
@@ -219,17 +220,33 @@ func (s *Service) scan(ctx context.Context, kind string, cutoffs map[string]time
 				request.ProjectLeaseBefore = &at
 			}
 		}
-		batchCtx, cancel := context.WithTimeout(ctx, BatchBudget)
 		var result BatchResult
-		switch kind {
-		case "audit":
-			result, err = s.repository.PurgeAuditBatch(batchCtx, request)
-		case "leases":
-			result, err = s.repository.PurgeLeaseBatch(batchCtx, request)
-		case "sessions":
-			result, err = s.sessions.Batch(batchCtx, request)
+		for attempt := 0; ; attempt++ {
+			request.Limit = limit
+			batchCtx, cancel := context.WithTimeout(ctx, BatchBudget)
+			switch kind {
+			case "audit":
+				result, err = s.repository.PurgeAuditBatch(batchCtx, request)
+			case "leases":
+				result, err = s.repository.PurgeLeaseBatch(batchCtx, request)
+			case "sessions":
+				result, err = s.sessions.Batch(batchCtx, request)
+			}
+			cancel()
+			// Only retry a deadline after a confirmed rollback. Retain the same
+			// cursor and discard rolled-back counts; never replay an uncertain
+			// or partially committed result. All attempts keep the 50 ms budget.
+			if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil || result.Uncertain || errors.Is(err, faults.ErrTransactionUncertain) || result.Deleted != 0 || attempt >= 3 {
+				break
+			}
+			limit = max(1, limit/2)
+			if s.logger != nil {
+				s.logger.Warn("retrying retention batch", "component", "maintenance", "reason", "batch_timeout", "batch_size", limit)
+			}
+			if err = yieldBatch(ctx); err != nil {
+				return total, err
+			}
 		}
-		cancel()
 		total.Scanned += result.Scanned
 		total.Candidates += result.Candidates
 		total.Deleted += result.Deleted
@@ -250,13 +267,20 @@ func (s *Service) scan(ctx context.Context, kind string, cutoffs map[string]time
 		}
 		cursor = result.AfterID
 		// Yield the connection pool between batches; no database lock spans this wait.
-		timer := time.NewTimer(5 * time.Millisecond)
-		select {
-		case <-timer.C:
-		case <-ctx.Done():
-			timer.Stop()
-			return total, ctx.Err()
+		if err = yieldBatch(ctx); err != nil {
+			return total, err
 		}
+	}
+}
+
+func yieldBatch(ctx context.Context) error {
+	timer := time.NewTimer(5 * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 func (s *Service) Start(ctx context.Context) {

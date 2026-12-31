@@ -178,3 +178,66 @@ func TestRetentionRequestValidationAndOverrideIsolation(t *testing.T) {
 		t.Fatal("override persisted", report, err)
 	}
 }
+
+func TestRetentionShrinksTimedOutBatchWithoutCountingRolledBackRows(t *testing.T) {
+	calls := 0
+	repo := &fakeRetentionRepository{batch: func(ctx context.Context, r BatchRequest) (BatchResult, error) {
+		calls++
+		deadline, ok := ctx.Deadline()
+		if !ok || time.Until(deadline) > BatchBudget {
+			t.Fatal("batch lost its safety deadline")
+		}
+		if r.AfterID != "" {
+			t.Fatal("failed cursor advanced", r.AfterID)
+		}
+		if calls == 1 {
+			if r.Limit != 100 {
+				t.Fatal(r.Limit)
+			}
+			return BatchResult{Scanned: 20, Candidates: 20, AfterID: "rolled-back"}, context.DeadlineExceeded
+		}
+		if r.Limit != 50 {
+			t.Fatal("batch did not shrink", r.Limit)
+		}
+		return BatchResult{Scanned: 2, Candidates: 2, Deleted: 2, Done: true}, nil
+	}}
+	s := testRetentionService(t, repo, nil, clock.NewFake(time.Now()))
+	r, err := s.scan(context.Background(), "audit", map[string]time.Time{"audit": time.Now()}, false)
+	if err != nil || calls != 2 || r.Scanned != 2 || r.Candidates != 2 || r.Deleted != 2 || !r.Done {
+		t.Fatal(r, calls, err)
+	}
+}
+
+func TestRetentionBoundsRetriesAndNeverRetriesUncertainOrCanceledWork(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		result   BatchResult
+		failure  error
+		canceled bool
+		calls    int
+	}{
+		{"persistent-deadline", BatchResult{}, context.DeadlineExceeded, false, 4},
+		{"uncertain-deadline", BatchResult{Uncertain: true}, errors.Join(context.DeadlineExceeded, faults.ErrTransactionUncertain), false, 1},
+		{"committed-deadline", BatchResult{Deleted: 1}, context.DeadlineExceeded, false, 1},
+		{"storage-failure", BatchResult{}, faults.ErrUnavailable, false, 1},
+		{"parent-canceled", BatchResult{}, context.DeadlineExceeded, true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			calls := 0
+			repo := &fakeRetentionRepository{batch: func(context.Context, BatchRequest) (BatchResult, error) {
+				calls++
+				if tc.canceled {
+					cancel()
+				}
+				return tc.result, tc.failure
+			}}
+			s := testRetentionService(t, repo, nil, clock.NewFake(time.Now()))
+			_, err := s.scan(ctx, "sessions", map[string]time.Time{"sessions": time.Now()}, false)
+			if !errors.Is(err, tc.failure) || calls != tc.calls {
+				t.Fatal(calls, tc.calls, err)
+			}
+		})
+	}
+}

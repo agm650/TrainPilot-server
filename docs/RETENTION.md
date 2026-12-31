@@ -119,7 +119,10 @@ l'opérateur peut devoir libérer de l'espace ailleurs. La rétention ne remplac
 pas une limite de capacité disque ni une copie sur un autre support.
 
 Un seul traitement s'exécute à la fois. Chaque transaction est limitée à 50 ms,
-avec un nombre de lignes borné, puis cède le pool entre les lots. Les sessions
+avec un nombre de lignes borné, puis cède le pool entre les lots. Après un
+timeout avec rollback confirmé, trois reprises au maximum réduisent la taille
+du lot sans avancer le curseur ni allonger le budget. Les compteurs annulés
+ne sont pas comptés deux fois. Une issue incertaine interdit toute reprise. Les sessions
 sont revalidées avec leurs références et admissions en cours. Aucun verrou
 n'englobe la sauvegarde, l'archive ou l'attente entre lots. Les workers de
 sécurité démarrent avant la maintenance initiale et restent indépendants.

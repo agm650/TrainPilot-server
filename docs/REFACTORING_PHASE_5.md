@@ -194,3 +194,23 @@ La qualification GitHub doit porter sur le commit publié de fin de phase.
 Les jobs Linux, macOS Intel et Apple Silicon restent distincts des tests locaux.
 Conformément à la décision opérateur, une annulation Apple Silicon par GitHub
 ne déclenche pas de relance automatique et est acceptée pour la phase.
+
+## Correction CI REF-023 — lots adaptatifs
+
+Le premier run GitHub `53039366349` valide snapshot, benchmark et fuzzing, mais
+le test de volume Intel s'arrête sur le budget de 50 ms : audit et leases
+supprimés, 580 sessions confirmées, puis rollback d'un lot de 20. Aucun résultat
+incertain ni violation de protection n'est signalé.
+
+Le moteur peut désormais retenter trois fois un lot arrivé à échéance après
+rollback confirmé, en divisant sa taille par deux et en cédant le pool entre
+les essais. Il conserve son curseur et ne compte pas les écritures annulées.
+Le budget de 50 ms par tentative et la limite globale de deux minutes restent
+inchangés. Une annulation, erreur de stockage distincte, issue incertaine ou
+suppression déjà confirmée interdit cette reprise automatique. Des régressions
+déterministes couvrent ces cas ; le test de volume continue d'exiger toutes
+les suppressions et une sauvegarde vérifiée.
+
+Validation du correctif : suite maintenance complète sous race detector, puis
+répétée trois fois avec `GOMAXPROCS=2` (20,384 s), tests API/maintenance sans CGO,
+et go vet. Les budgets et le test de volume restent actifs sur chaque plateforme.
