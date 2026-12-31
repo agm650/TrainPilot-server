@@ -10,6 +10,7 @@
 - Les commandes de conduite vérifient le propriétaire du lease et la session.
 - Les corps HTTP sont limités à 1 Mio et les champs JSON inconnus sont refusés sur les commandes sensibles.
 - Les messages WebSocket sont limités à 1 Mio.
+- Le transport WebSocket vérifie l'origine lorsqu'un en-tête `Origin` est présent : seul le même hôte est accepté. Les clients natifs sans cet en-tête restent soumis à l'authentification bearer.
 - Les erreurs publiques utilisent des catégories et codes stables ; les détails d'erreur interne sont masqués.
 
 ## Durcissements avant production

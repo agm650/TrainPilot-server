@@ -38,6 +38,7 @@ jobs:
           ./internal/station/dccex FuzzSplitFrames
           ./internal/station/dccex FuzzTurnoutFrames
           ./internal/transfer FuzzArchiveImports
+          ./internal/websocket FuzzReadFrames
           TARGETS
       - name: Save reproducible fuzz failures
         if: failure()
@@ -48,6 +49,7 @@ jobs:
             internal/station/z21/testdata/fuzz/
             internal/station/dccex/testdata/fuzz/
             internal/transfer/testdata/fuzz/
+            internal/websocket/testdata/fuzz/
           if-no-files-found: ignore
           retention-days: 14
 

@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- REF-020: replace the WebSocket wire implementation with pinned coder/websocket.
+  Preserve JSON events and native clients; accept fragmented text messages with
+  a 1 MiB aggregate limit, reject malformed frames and enforce bounded shutdown.
+  Browser origins must match the server host; native clients without Origin
+  remain supported. Snapshot payloads above 1 MiB remain unsupported.
+
 - REL-007: file logs with a preserved logrotate policy (14 archives, daily or
   100 MB at the next check) and service-aware SIGHUP reopening. Installation
   supports SysVinit, OpenRC and systemd; systemd can write its protected log

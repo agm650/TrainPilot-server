@@ -14,6 +14,7 @@ utilisé pendant cette implémentation.
 - Nettoyage après migration au démarrage puis à 01 h 00 locale, en ligne par petits lots, sans chevauchement. Protéger les références, réservations et obligations STOP/OFF.
 - `dccctl maintenance purge` : catégories sélectionnables et durée personnalisée pour une invocation. Diagnostic par défaut et application explicite par administrateur. Même moteur que le nettoyage automatique.
 - Logs fichiers : logrotate. Sauvegardes et archives ont une politique distincte.
+- Les sauvegardes automatiques pré-purge sont conservées **7 jours**, selon la décision complémentaire de l'opérateur.
 
 ## REF-011 — Codecs Z21 purs
 
@@ -56,3 +57,32 @@ go test ./internal/transfer -run '^$' -fuzz '^FuzzArchiveImports$' -fuzztime=5m 
 ```
 
 Les cibles WebSocket relèvent de REF-020.
+
+## REF-020 — Transport WebSocket maintenu
+
+`coder/websocket` v1.8.17 remplace le framing maison derrière l'adaptateur JSON.
+Le protocole conserve la limite agrégée de 1 Mio et la compression désactivée.
+Les textes fragmentés sont réassemblés ; les trames malformées sont rejetées.
+La vérification d'origine de la bibliothèque reste active (même hôte ou client
+natif sans Origin), avec authentification bearer inchangée. Cette restriction
+des origines navigateur est documentée dans API_COMPATIBILITY et le changelog.
+
+Une capture de la connexion physique permet d'interrompre le handshake de
+fermeture après 250 ms, sans attendre les cinq secondes de la bibliothèque.
+Les échéances d'écriture réseau sont réutilisées pour éviter un contexte et un
+timer supplémentaires à chaque événement. Les tests couvrent fermeture concurrente,
+lecteur/écrivain bloqués, ping/pong, limites exactes, corpus et fuzzing en mémoire.
+
+Les snapshots complets de référence mesurent 16 261, 76 843, 251 472 et 1 112 422
+octets pour small/medium/large/xlarge. Ce dernier dépasse la limite historique :
+aucune troncature ou nouveau découpage incompatible n'est introduit.
+
+Le benchmark JSON utilise le même test et des connexions TCP locales avant/après,
+trois répétitions séquentielles, Go 1.27.5 sur darwin/arm64 Apple M5. Les allocations
+passent de 5 à 4 par message ; le coût à 4 Kio passe d'environ 6,3 à 7,1 µs et reste
+proche de 37 µs à 64 Kio. Le remplacement n'est pas présenté comme un gain de
+débit ; la maintenance et la conformité justifient ce léger coût de transport.
+Les mesures du benchmark simulateur de fin de phase complètent ce microbenchmark.
+
+La suite API complète passe sous race detector ; les vérifications globales et
+la qualification multiplateforme seront exécutées en fin de phase.

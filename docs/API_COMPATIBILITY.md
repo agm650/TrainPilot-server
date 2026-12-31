@@ -281,3 +281,31 @@ Les anciens imports menaçant des ancrages sont refusés en 409
 `layout_signal_anchor_upgrade_required`. Les suppressions de signaux calculées
 apparaissent dans `layout/validate.effects.deletedSignalIds`.
 Voir [le contrat livré](LAYOUT_SIGNAL_ANCHOR_CONTRACT.md).
+
+## REF-020 — Transport WebSocket
+
+Les schémas JSON, séquences, authentification, expiration, révocation et
+resynchronisation restent inchangés. Le transport utilise `coder/websocket`
+v1.8.17 derrière l'adaptateur interne ; aucune dépendance ne doit être installée
+chez les clients ou sur le serveur distribué.
+
+La limite est **1 Mio par message**, en lecture et en écriture. Les messages
+texte fragmentés sont désormais acceptés ; la limite porte sur leur contenu
+total réassemblé. Les frames binaires restent refusées et la compression reste
+désactivée. Les clients doivent masquer leurs frames et respecter les limites
+des contrôles ping/pong/close. Les handshakes invalides retournent désormais
+une erreur HTTP explicite (400, 405 ou 426 selon le défaut).
+
+La vérification d'origine de la bibliothèque est conservée : un en-tête `Origin`
+doit désigner le même hôte que la requête ; les clients natifs sans cet en-tête
+restent acceptés. Une page hébergée sur un autre hôte ne peut pas ouvrir cette
+connexion. L'authentification bearer reste nécessaire dans tous les cas.
+
+Les snapshots ne sont jamais tronqués ni découpés en un nouveau format. Sur les
+jeux de référence, `large` représente environ 251 Ko et `xlarge` environ 1,11 Mo.
+Ce dernier dépasse la limite historique et reste non supporté par ce transport.
+Ces tailles mesurent le JSON complet sur simulateur, pas une capacité matérielle.
+
+Le protocole de fermeture est tenté pendant au plus 250 ms, puis la connexion
+physique est fermée pour libérer lecteurs et écrivains. Le délai des écritures
+API reste de cinq secondes, sans bloquer le bus ni les autres connexions.

@@ -3,6 +3,7 @@ module github.com/agm650/TrainPilot-server
 go 1.26
 
 require (
+	github.com/coder/websocket v1.8.17
 	github.com/prometheus/client_golang v1.24.1
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2
 	github.com/spf13/cobra v1.10.2
