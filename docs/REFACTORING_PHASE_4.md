@@ -222,3 +222,16 @@ isolés, avec conservation du format et des métriques existants.
 des connexions indépendantes, y compris les issues incertaines. Aucun backend
 serveur n'est ajouté. Les tests de panne, de mode dégradé, de sélection et les
 suites concernées passent sous race detector et CGO=0.
+
+## REF-031 — Transfert hors ligne vers une installation vide
+
+`dccd database transfer` réutilise les sauvegardes existantes sous verrou source
+conservé. Les interfaces de records et l'adaptateur SQLite appliquent une copie
+atomique, avec contrôle complet du contenu et des références. Le staging marqué
+reste interdit au démarrage ; seule une destination vérifiée est publiée.
+
+[La procédure](OFFLINE_DATABASE_TRANSFER.md) détaille les politiques validées :
+historique et références conservés, sessions révoquées, runtime invalidé, refus
+des obligations STOP/OFF et retour arrière restrictif. Les tests couvrent source
+inchangée, dry run, cible vide, interruption, intégrité, credentials, reprise
+simulator et sauvegarde/restauration. Aucun format public ou moteur supplémentaire.

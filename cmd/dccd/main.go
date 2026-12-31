@@ -46,6 +46,10 @@ func main() {
 	switch os.Args[1] {
 	case "backup":
 		err = backupCommand(os.Args[2:])
+	case "database":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		err = databaseCommand(ctx, os.Args[2:], os.Stdout)
 	case "serve":
 		err = serve(os.Args[2:])
 	case "user":
@@ -66,7 +70,7 @@ func main() {
 	}
 }
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: dccd backup <create|restore> [options] | dccd --version | dccd serve [--config file] [--log-feedback] | dccd user <bootstrap|add|list|enable|disable|role|passwd> [options] | dccd diagnostic extended-accessory [options]")
+	fmt.Fprintln(os.Stderr, "usage: dccd database transfer [options] | dccd backup <create|restore> [options] | dccd --version | dccd serve [--config file] [--log-feedback] | dccd user <bootstrap|add|list|enable|disable|role|passwd> [options] | dccd diagnostic extended-accessory [options]")
 }
 func loadServeConfig(args []string) (config.Config, error) {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)

@@ -5,6 +5,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/agm650/TrainPilot-server/internal/buildinfo"
 	"github.com/agm650/TrainPilot-server/internal/config"
+	"github.com/agm650/TrainPilot-server/internal/database"
 	"github.com/agm650/TrainPilot-server/internal/instance"
 )
 
@@ -43,11 +45,21 @@ func Create(configPath, output string) (err error) {
 	if cfg.Database.Path == ":memory:" {
 		return errors.New("a backup requires a disk database")
 	}
+	if err := database.Validate(cfg.Database); err != nil {
+		return err
+	}
 	release, err := instance.Lock(cfg.Database.Path)
 	if err != nil {
 		return err
 	}
 	defer release()
+	return createLocked(context.Background(), cfg, configPath, output)
+}
+
+func createLocked(ctx context.Context, cfg config.Config, configPath, output string) (err error) {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	configBytes, err := os.ReadFile(configPath)
 	if err != nil {
 		return err
@@ -80,7 +92,7 @@ func Create(configPath, output string) (err error) {
 			return err
 		}
 		hash := sha256.New()
-		n, err := io.CopyN(io.MultiWriter(archive, hash), reader, size)
+		n, err := io.CopyN(io.MultiWriter(archive, hash), contextReader{ctx: ctx, reader: reader}, size)
 		if err != nil {
 			return err
 		}
@@ -142,9 +154,49 @@ func Create(configPath, output string) (err error) {
 	return nil
 }
 
+// WithOfflineSnapshot retains the source maintenance lock for the entire use
+// of the existing backup artifact. It never opens or changes source SQLite.
+func WithOfflineSnapshot(ctx context.Context, configPath string, use func(string) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return err
+	}
+	if cfg.Database.Path == ":memory:" {
+		return errors.New("an offline snapshot requires a disk database")
+	}
+	if err := database.Validate(cfg.Database); err != nil {
+		return err
+	}
+	release, err := instance.Lock(cfg.Database.Path)
+	if err != nil {
+		return err
+	}
+	defer release()
+	dir, err := os.MkdirTemp("", "trainpilot-offline-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "source.tar.gz")
+	if err := createLocked(ctx, cfg, configPath, path); err != nil {
+		return err
+	}
+	return use(path)
+}
+
 // Restore refuses any existing destination. Its configuration uses isolated
 // local paths; the operator must explicitly apply it to the original installation.
-func Restore(input, destination string) (err error) {
+func Restore(input, destination string) error {
+	return RestoreContext(context.Background(), input, destination)
+}
+
+func RestoreContext(ctx context.Context, input, destination string) (err error) {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	destination, err = filepath.Abs(destination)
 	if err != nil {
 		return err
@@ -196,7 +248,7 @@ func Restore(input, destination string) (err error) {
 		if e != nil {
 			return e
 		}
-		n, e := io.Copy(io.MultiWriter(f, hash), archive)
+		n, e := io.Copy(io.MultiWriter(f, hash), contextReader{ctx: ctx, reader: archive})
 		closeErr := f.Close()
 		if e != nil {
 			return e
@@ -207,7 +259,7 @@ func Restore(input, destination string) (err error) {
 		actual[header.Name] = File{Size: n, SHA256: hex.EncodeToString(hash.Sum(nil))}
 	}
 	// Reading through gzip EOF verifies its CRC, including the trailer.
-	trailing, err := io.ReadAll(io.LimitReader(zipped, (1<<20)+1))
+	trailing, err := io.ReadAll(io.LimitReader(contextReader{ctx: ctx, reader: zipped}, (1<<20)+1))
 	if err != nil {
 		return err
 	}
@@ -240,7 +292,7 @@ func Restore(input, destination string) (err error) {
 	if _, err := config.Load(filepath.Join(destination, "config.json")); err != nil {
 		return err
 	}
-	if err := checkSQLiteSnapshot(filepath.Join(destination, "database.db")); err != nil {
+	if err := checkSQLiteSnapshot(ctx, filepath.Join(destination, "database.db")); err != nil {
 		return err
 	}
 	var values map[string]any
@@ -275,4 +327,16 @@ func Restore(input, destination string) (err error) {
 	}
 	success = true
 	return nil
+}
+
+type contextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r contextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(p)
 }
