@@ -2,6 +2,7 @@ package maintenance_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -27,7 +28,11 @@ func TestRetentionRepresentativeVolumeAndBatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() {
+		if db != nil {
+			_ = db.Close()
+		}
+	}()
 	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
 	old := now.Add(-30 * 24 * time.Hour)
 	stamp := old.Format(time.RFC3339Nano)
@@ -78,20 +83,88 @@ func TestRetentionRepresentativeVolumeAndBatches(t *testing.T) {
 	if total(grown) <= total(initial) {
 		t.Fatal("volume did not grow", initial, grown)
 	}
-	svc, err := maintenance.New(cfg.Maintenance, db, coordination.NewSessionReferences(), backup.NewManaged(cfg, ""), clock.NewFake(now), time.UTC, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
 	started := time.Now()
-	report, err := svc.Run(ctx, maintenance.Request{Types: []string{"all"}, Apply: true})
-	elapsed := time.Since(started)
-	if err != nil || !report.Complete {
-		t.Fatal(report, err)
-	}
-	for _, kind := range []string{"sessions", "leases", "audit"} {
-		if report.Results[kind].Deleted != 1000 {
-			t.Fatal(kind, report.Results)
+	remaining := map[string]int{"sessions": 1000, "leases": 1000, "audit": 1000}
+	var completed bool
+	var recoveries int
+	for invocation := 0; invocation < 6; invocation++ {
+		svc, err := maintenance.New(cfg.Maintenance, db, coordination.NewSessionReferences(), backup.NewManaged(cfg, ""), clock.NewFake(now), time.UTC, nil, nil)
+		if err != nil {
+			t.Fatal(err)
 		}
+		report, runErr := svc.Run(ctx, maintenance.Request{Types: []string{"all"}, Apply: true})
+		if runErr != nil && !errors.Is(runErr, context.DeadlineExceeded) {
+			t.Fatal(report, runErr)
+		}
+		if runErr != nil && report.Complete {
+			t.Fatal("failed maintenance claimed completion", report)
+		}
+		for kind, query := range map[string]string{
+			"sessions": "SELECT count(*) FROM sessions",
+			"leases":   "SELECT count(*) FROM control_leases",
+			"audit":    "SELECT count(*) FROM audit_events WHERE occurred_at COLLATE trainpilot_instant<=?",
+		} {
+			var left int
+			var args []any
+			if kind == "audit" {
+				args = []any{stamp}
+			}
+			if err := db.DB.QueryRowContext(ctx, query, args...).Scan(&left); err != nil {
+				t.Fatal(err)
+			}
+			deleted := remaining[kind] - left
+			result := report.Results[kind]
+			if deleted < result.Deleted || (!result.Uncertain && deleted != result.Deleted) {
+				t.Fatalf("%s: observed deletion=%d, reported=%+v", kind, deleted, result)
+			}
+			remaining[kind] = left
+		}
+		if runErr == nil {
+			if !report.Complete {
+				t.Fatal("successful run incomplete", report)
+			}
+			for kind, left := range remaining {
+				if left != 0 {
+					t.Fatal(kind, "eligible rows remain", left)
+				}
+			}
+			completed = true
+			break
+		}
+		// Race instrumentation can exhaust a production batch deadline. Never
+		// replay an uncertain batch: inspect the committed state, verify integrity,
+		// reopen a new store and explicitly start another operator invocation.
+		var integrity string
+		if err := db.DB.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integrity); err != nil || integrity != "ok" {
+			t.Fatal(integrity, err)
+		}
+		rows, err := db.DB.QueryContext(ctx, "PRAGMA foreign_key_check")
+		if err != nil {
+			t.Fatal(err)
+		}
+		violation := rows.Next()
+		rowsErr := rows.Err()
+		closeErr := rows.Close()
+		if violation || rowsErr != nil || closeErr != nil {
+			t.Fatal("foreign key violation", violation, rowsErr, closeErr)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		db, err = store.Open(cfg.Database.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.CheckReady(ctx); err != nil {
+			t.Fatal(err)
+		}
+		cfg.Maintenance.BatchSize = max(1, cfg.Maintenance.BatchSize/2)
+		recoveries++
+		t.Logf("validated explicit recovery %d after %v; remaining=%v, next batch=%d", recoveries, runErr, remaining, cfg.Maintenance.BatchSize)
+	}
+	elapsed := time.Since(started)
+	if !completed {
+		t.Fatal("bounded recovery did not complete", remaining)
 	}
 	after, err := db.RetentionInventory(ctx)
 	if err != nil {
@@ -100,5 +173,5 @@ func TestRetentionRepresentativeVolumeAndBatches(t *testing.T) {
 	if after.Rows["sessions"] != 0 || after.Rows["control_leases"] != 0 {
 		t.Fatal(after.Rows)
 	}
-	t.Logf("1000 rows/type: initial allocated=%d B, grown allocated=%d B, audit table=%d B, DB=%d B, WAL=%d B; purge+verified backup=%s; after allocated=%d B, DB=%d B", total(initial), total(grown), grown.AuditBytes, grown.DatabaseBytes, grown.WALBytes, elapsed, total(after), after.DatabaseBytes)
+	t.Logf("1000 rows/type: initial allocated=%d B, grown allocated=%d B, audit table=%d B, DB=%d B, WAL=%d B; purge+verified backup=%s; explicit recoveries=%d; after allocated=%d B, DB=%d B", total(initial), total(grown), grown.AuditBytes, grown.DatabaseBytes, grown.WALBytes, elapsed, recoveries, total(after), after.DatabaseBytes)
 }

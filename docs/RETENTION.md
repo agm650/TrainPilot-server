@@ -90,7 +90,11 @@ peuvent donc faire varier les comptages. Une erreur peut survenir après des lot
 déjà commités : `complete=false` et les comptages confirmés restent fournis.
 `uncertain=true` signale une issue transactionnelle non confirmée ; ne pas
 interpréter un tel rapport comme la preuve d'une suppression ou d'un rollback.
-`dccctl` affiche ce rapport et sort en échec. Un second traitement repart de la
+`dccctl` affiche ce rapport et sort en échec. Conserver la sauvegarde et le
+rapport d'une issue incertaine. Vérifier la base et la récupération sur une
+copie restaurée, puis contrôler readiness avant une nouvelle demande explicite.
+Une nouvelle invocation observe l'état effectivement conservé ; elle ne permet
+pas de déduire rétrospectivement le résultat d'une transaction incertaine. Un second traitement repart de la
 base courante, sans doubler les suppressions. HTTP 409 indique une maintenance
 déjà en cours, 503 un échec de stockage ou une échéance dépassée.
 

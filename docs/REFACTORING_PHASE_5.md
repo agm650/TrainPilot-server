@@ -214,3 +214,24 @@ les suppressions et une sauvegarde vérifiée.
 Validation du correctif : suite maintenance complète sous race detector, puis
 répétée trois fois avec `GOMAXPROCS=2` (20,384 s), tests API/maintenance sans CGO,
 et go vet. Les budgets et le test de volume restent actifs sur chaque plateforme.
+
+## Correction de recette REF-023 — reprise après résultat incertain
+
+Le run `53040478710` passe les tests normaux Intel et Ubuntu, mais la recette de
+volume sous race Ubuntu interrompt un lot de leases. SQLite annule lui-même la
+transaction ; le rollback explicite reçoit « no transaction is active ». Le
+moteur signale correctement l'issue incertaine et ne reprend pas ce lot.
+Cette protection reste inchangée.
+
+La recette de volume ne suppose plus que 3 000 suppressions terminent en une
+seule invocation malgré les échéances de production. Elle vérifie chaque
+comptage annoncé contre l'état réel, exige la conservation des données non
+supprimées, contrôle intégrité/FK, réouvre la base et effectue une nouvelle
+invocation explicite avec des lots plus petits. Le nombre d'invocations est
+borné à six. Une erreur autre qu'une échéance, une fausse déclaration de succès,
+un comptage incohérent, une FK invalide ou un solde non nul reste un échec.
+Toutes les lignes doivent finalement être supprimées ; aucun test n'est ignoré
+et aucun budget de production n'est augmenté.
+
+La suite complète de maintenance passe trois fois sous race detector avec deux
+processeurs (21,083 s), ainsi que sans CGO et go vet après ce changement de recette.
