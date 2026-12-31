@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // An EOF-terminated in-memory transport avoids sockets, blocked peers and real
@@ -47,7 +48,7 @@ func (w memoryUpgrade) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 }
 
 func FuzzReadFrames(f *testing.F) {
-	for _, data := range [][]byte{nil, {0x81, 0xff}, clientFrame(0x81, []byte(`{}`)), clientFrame(0xc1, []byte(`{}`)), clientFrame(0x89, []byte("ping")), append(clientFrame(0x01, []byte(`{"ok":`)), clientFrame(0x80, []byte(`true}`))...)} {
+	for _, data := range [][]byte{nil, {0x81, 0xff}, clientFrame(0x81, []byte(`{}`)), clientFrame(0x81, []byte{'"', 0xff, '"'}), clientFrame(0xc1, []byte(`{}`)), clientFrame(0x89, []byte("ping")), append(clientFrame(0x01, []byte(`{"ok":`)), clientFrame(0x80, []byte(`true}`))...)} {
 		f.Add(data)
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
@@ -67,7 +68,7 @@ func FuzzReadFrames(f *testing.F) {
 		defer c.Close()
 		var message json.RawMessage
 		err = c.ReadJSON(&message)
-		if err == nil && (!json.Valid(message) || len(message) > MaxMessageSize) {
+		if err == nil && (!json.Valid(message) || !utf8.Valid(message) || len(message) > MaxMessageSize) {
 			t.Fatal("accepted invalid or oversized JSON")
 		}
 		if err == nil && len(data) >= 2 && (data[0]&0x70 != 0 || data[1]&128 == 0) {

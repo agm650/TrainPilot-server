@@ -292,3 +292,34 @@ func TestWriteRejectsOversizeBeforeSending(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRejectInvalidTextAndBinaryWithProtocolStatus(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		frame  []byte
+		status uint16
+	}{
+		{"invalid-utf8", clientFrame(0x81, []byte{'"', 0xff, '"'}), 1007},
+		{"binary-json", clientFrame(0x82, []byte(`{}`)), 1003},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := make(chan error, 1)
+			c, r := openTestConnection(t, func(c *Conn) { var value any; got <- c.ReadJSON(&value) })
+			c.SetDeadline(time.Now().Add(2 * time.Second))
+			if _, err := c.Write(tc.frame); err != nil {
+				t.Fatal(err)
+			}
+			op, payload, err := serverFrame(r)
+			if err != nil || op != 8 || len(payload) < 2 {
+				t.Fatal("expected protocol close", op, payload, err)
+			}
+			if status := binary.BigEndian.Uint16(payload[:2]); status != tc.status {
+				t.Errorf("close status %d, want %d", status, tc.status)
+			}
+			c.Write(clientFrame(0x88, payload))
+			if err := <-got; err == nil {
+				t.Fatal("invalid message admitted")
+			}
+		})
+	}
+}

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	wire "github.com/coder/websocket"
 )
@@ -65,11 +66,14 @@ func Accept(w http.ResponseWriter, r *http.Request) (*Conn, error) {
 }
 
 func (c *Conn) Close() error {
+	return c.closeWithStatus(wire.StatusNormalClosure)
+}
+func (c *Conn) closeWithStatus(status wire.StatusCode) error {
 	c.closeOnce.Do(func() {
 		// CloseNow alone does not interrupt an already running close handshake.
 		// The physical close releases its reader/writer before the API joins them.
 		timer := time.AfterFunc(closeBudget, func() { _ = c.transport.Close() })
-		_ = c.conn.Close(wire.StatusNormalClosure, "")
+		_ = c.conn.Close(status, "")
 		timer.Stop()
 	})
 	return nil
@@ -116,7 +120,12 @@ func (c *Conn) ReadJSON(v any) error {
 		return err
 	}
 	if kind != wire.MessageText {
+		_ = c.closeWithStatus(wire.StatusUnsupportedData)
 		return fmt.Errorf("unsupported websocket message type %d", kind)
+	}
+	if !utf8.Valid(data) {
+		_ = c.closeWithStatus(wire.StatusInvalidFramePayloadData)
+		return errors.New("invalid UTF-8 websocket text")
 	}
 	return json.Unmarshal(data, v)
 }

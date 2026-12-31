@@ -155,3 +155,11 @@ Validation du ticket : suites complètes maintenance, backup, SQLite, store,
 application, architecture, configuration, observabilité et CLI avec `-race` ;
 contrats HTTP réels et schémas OpenAPI, contrôles sans CGO et tests promtool.
 La qualification globale et CI suit en fin de phase, pas entre les tickets.
+
+## Complément REF-020 — textes UTF-8 et distribution
+
+Une régression dédiée a montré que JSON accepte des octets UTF-8 invalides
+avec remplacement, alors que le transport ne les rejetait pas. L'adaptateur
+les refuse désormais avec le statut 1007 ; les messages binaires utilisent
+1003. La fermeture garde son budget existant. Le fuzzing vérifie aussi UTF-8.
+La notice ISC de coder/websocket accompagne les archives via `docs/licenses`.
