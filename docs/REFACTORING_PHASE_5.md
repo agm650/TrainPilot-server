@@ -30,3 +30,29 @@ d'observation. Le payload décodé emprunte le buffer UDP et n'est pas conservé
 
 Validation : paquets golden, concaténation/troncature, deux groupes R-BUS complets,
 observations typées et tests UDP existants. La recette matérielle reste distincte.
+
+## REF-012 — Fuzzing des protocoles et imports
+
+Cinq cibles natives Go couvrent les records LAN, observations typées Z21,
+framing DCC-EX avec lectures fragmentées, parsing des aiguillages et archives
+layout/matériel roulant. Aucun transport de centrale n'est ouvert. Le test
+d'import utilise SQLite temporaire et compare les données métier avant/après
+validation ou rejet, avec contrôle des clés étrangères. L'audit d'un refus
+reste un effet attendu distinct des données métier.
+
+Les campagnes bornent taille d'entrée et parallélisme. Les seeds passent via
+`go test` normal sur chaque plateforme ; le job Ubuntu `fuzz-smoke` exécute
+chaque cible pendant 10 secondes, sans multiplier ce coût sur macOS Intel.
+Les failures sont archivées et leurs corpus réduits doivent être commités avec
+une régression et un correctif documenté. Aucun crash absent pendant un run court
+ne constitue une preuve de robustesse complète.
+
+Exemple de campagne locale plus longue (une cible par commande) :
+
+```bash
+go test ./internal/station/z21 -run '^$' -fuzz '^FuzzLANRecords$' -fuzztime=5m -parallel=2
+go test ./internal/station/dccex -run '^$' -fuzz '^FuzzSplitFrames$' -fuzztime=5m -parallel=2
+go test ./internal/transfer -run '^$' -fuzz '^FuzzArchiveImports$' -fuzztime=5m -parallel=2
+```
+
+Les cibles WebSocket relèvent de REF-020.

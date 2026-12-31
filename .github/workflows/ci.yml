@@ -13,6 +13,44 @@ jobs:
   verify:
     uses: ./.github/workflows/verify.yml
 
+  fuzz-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Bounded protocol and archive fuzzing
+        shell: bash
+        env:
+          GOMAXPROCS: "2"
+        run: |
+          set -euo pipefail
+          while read -r package target; do
+            go test "$package" -run '^$' -fuzz "^${target}$" -fuzztime=10s -parallel=2
+          done <<'TARGETS'
+          ./internal/station/z21 FuzzLANRecords
+          ./internal/station/z21 FuzzTypedObservations
+          ./internal/station/dccex FuzzSplitFrames
+          ./internal/station/dccex FuzzTurnoutFrames
+          ./internal/transfer FuzzArchiveImports
+          TARGETS
+      - name: Save reproducible fuzz failures
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-reproducers
+          path: |
+            internal/station/z21/testdata/fuzz/
+            internal/station/dccex/testdata/fuzz/
+            internal/transfer/testdata/fuzz/
+          if-no-files-found: ignore
+          retention-days: 14
+
   benchmark-smoke:
     runs-on: ubuntu-latest
     steps:
