@@ -5,8 +5,8 @@ import (
 
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/station"
-	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 const SignalJournalCapacity = 128
@@ -18,7 +18,7 @@ func (s *SignalService) Journal(id string) ([]model.SignalJournalEntry, error) {
 	defer s.mu.RUnlock()
 	r := s.entries[id]
 	if r == nil {
-		return nil, store.ErrNotFound
+		return nil, faults.ErrNotFound
 	}
 	result := make([]model.SignalJournalEntry, len(r.journal))
 	for i, entry := range r.journal {

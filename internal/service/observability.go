@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/station"
-	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 func metricResult(err error) string {
@@ -14,9 +14,9 @@ func metricResult(err error) string {
 		return "success"
 	case errors.Is(err, ErrPermissionDenied):
 		return "denied"
-	case errors.Is(err, store.ErrConflict):
+	case errors.Is(err, faults.ErrConflict):
 		return "conflict"
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, faults.ErrNotFound):
 		return "not_found"
 	case errors.Is(err, station.ErrOffline):
 		return "offline"
@@ -58,7 +58,7 @@ func routeMetricResult(err error) string {
 		return "unknown"
 	case errors.Is(err, ErrRouteConflict):
 		return "conflict"
-	case errors.Is(err, store.ErrConflict):
+	case errors.Is(err, faults.ErrConflict):
 		return "conflict"
 	default:
 		return "error"

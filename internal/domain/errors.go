@@ -1,15 +1,12 @@
 // Package domain contains pure application decisions over model values.
 package domain
 
-import (
-	"errors"
-	"fmt"
-)
+import "github.com/agm650/TrainPilot-server/internal/persistence/faults"
 
 var (
-	ErrConflict                    = errors.New("conflict")
-	ErrRouteConflict               = errors.New("route conflicts with another reserved or active route")
-	ErrTurnoutConfigurationPending = fmt.Errorf("%w: turnout configuration is pending", ErrConflict)
-	ErrAccessoryAddressConflict    = fmt.Errorf("%w: accessory address is already assigned", ErrConflict)
-	ErrSignalAnchorUpgradeRequired = errors.New("layout signal anchor upgrade required")
+	ErrConflict                    = faults.ErrConflict
+	ErrRouteConflict               = faults.ErrRouteConflict
+	ErrTurnoutConfigurationPending = faults.ErrTurnoutConfigurationPending
+	ErrAccessoryAddressConflict    = faults.ErrAccessoryAddressConflict
+	ErrSignalAnchorUpgradeRequired = faults.ErrSignalAnchorUpgradeRequired
 )

@@ -2,16 +2,16 @@ package store
 
 import (
 	"context"
-	"errors"
 
 	"github.com/agm650/TrainPilot-server/internal/domain"
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/presentation"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
 	"github.com/agm650/TrainPilot-server/internal/topology"
 )
 
-var ErrPresentationRevisionConflict = errors.New("layout presentation revision conflict")
+var ErrPresentationRevisionConflict = faults.ErrPresentationRevisionConflict
 var ErrSignalAnchorUpgradeRequired = domain.ErrSignalAnchorUpgradeRequired
 
 func (s *Store) LayoutPresentationDefinition(ctx context.Context) (out model.LayoutPresentationDefinition, err error) {

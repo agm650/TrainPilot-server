@@ -16,9 +16,9 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
 	"github.com/agm650/TrainPilot-server/internal/presentation"
 	"github.com/agm650/TrainPilot-server/internal/service"
-	"github.com/agm650/TrainPilot-server/internal/store"
 	"github.com/agm650/TrainPilot-server/internal/topology"
 )
 
@@ -198,7 +198,7 @@ func (d *LayoutDocument) UnmarshalJSON(data []byte) error {
 type Service struct {
 	coordinator *coordination.Coordinator
 	signals     *service.SignalService
-	store       *store.Store
+	store       Repository
 	events      *events.Bus
 	clock       clock.Clock
 }
@@ -218,7 +218,7 @@ func (s *Service) SetCoordinator(c *coordination.Coordinator) {
 	}
 }
 
-func New(s *store.Store, b *events.Bus, c clock.Clock) *Service {
+func New(s Repository, b *events.Bus, c clock.Clock) *Service {
 	return &Service{coordinator: coordination.New(), store: s, events: b, clock: c}
 }
 
@@ -269,7 +269,7 @@ func (s *Service) ExportLayout(ctx context.Context) ([]byte, error) {
 
 func (s *Service) ImportRollingStock(ctx context.Context, user model.User, data []byte, replace bool) (err error) {
 	defer func() {
-		s.store.QueueAudit(ctx, store.AuditEvent{ActorType: "user", ActorID: user.ID, Action: "rolling_stock.import", TargetType: "archive", Details: map[string]any{"result": observability.Result(err), "replace": replace}})
+		s.store.QueueAudit(ctx, persistence.AuditEvent{ActorType: "user", ActorID: user.ID, Action: "rolling_stock.import", TargetType: "archive", Details: map[string]any{"result": observability.Result(err), "replace": replace}})
 	}()
 	if !service.Allowed(user.Role, service.PermissionConfigure) {
 		return service.ErrPermissionDenied
@@ -289,7 +289,7 @@ func (s *Service) ImportRollingStock(ctx context.Context, user model.User, data 
 }
 func (s *Service) ImportLayout(ctx context.Context, user model.User, data []byte, replace bool) (err error) {
 	defer func() {
-		s.store.QueueAudit(ctx, store.AuditEvent{ActorType: "user", ActorID: user.ID, Action: "layout.import", TargetType: "archive", Details: map[string]any{"result": observability.Result(err), "replace": replace}})
+		s.store.QueueAudit(ctx, persistence.AuditEvent{ActorType: "user", ActorID: user.ID, Action: "layout.import", TargetType: "archive", Details: map[string]any{"result": observability.Result(err), "replace": replace}})
 	}()
 	if !service.Allowed(user.Role, service.PermissionConfigure) {
 		return service.ErrPermissionDenied

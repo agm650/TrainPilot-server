@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/station"
-	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 type feedbackRecord struct {
@@ -46,14 +46,14 @@ func (r *RailwayService) handleFeedback(ctx context.Context, event station.Feedb
 		individual := station.FeedbackEvent{Source: event.Source, Kind: event.Kind, Address: input.Address, Active: input.Active, Generation: event.Generation, PowerGeneration: event.PowerGeneration}
 		sensorID, providerID := strconv.Itoa(input.Address), event.Source
 		mapping, err := r.store.ResolveOccupancySensorMapping(ctx, providerID, sensorID)
-		if errors.Is(err, store.ErrNotFound) {
+		if errors.Is(err, faults.ErrNotFound) {
 			providerID = "*"
 			mapping, err = r.store.ResolveOccupancySensorMapping(ctx, providerID, sensorID)
 		}
 		record := feedbackRecord{event: individual, result: "mapped", blockID: mapping.BlockID, err: err}
 		if err != nil {
 			record.result = "unmapped"
-			if !errors.Is(err, store.ErrNotFound) {
+			if !errors.Is(err, faults.ErrNotFound) {
 				record.result, mappingError = "mapping_error", err
 			}
 		} else {

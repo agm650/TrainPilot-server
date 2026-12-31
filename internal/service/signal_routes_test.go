@@ -20,22 +20,22 @@ func TestAutomaticSignalUsesEstablishedRouteAndStopsOnRelease(t *testing.T) {
 	l.Signals[0].Routes = []model.SignalRouteBinding{{RouteID: "r1", Downstream: l.Signals[0].Downstream}, {RouteID: "r2", Downstream: model.SignalDownstream{Kind: model.SignalDownstreamTerminal, Aspect: "S"}}}
 	l.Signals[0].Downstream = model.SignalDownstream{}
 	if err := s.ApplyLayout(ctx, func() error {
-		return s.coordinator.MutateLayout(false, func() error { return s.store.ImportLayout(ctx, l, true) })
+		return s.coordinator.MutateLayout(false, func() error { return sqliteFixtureRepository(s.store).ImportLayout(ctx, l, true) })
 	}); err != nil {
 		t.Fatal(err)
 	}
 	observeAutomaticBlocks(t, o, 1, model.OccupancyFree, model.OccupancyFree, model.OccupancyFree)
 	awaitAutomaticSignals(t, s, map[string]model.SignalAspectID{"a": "S", "b": "VL", "c": "A"})
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "r1", "session") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ReserveRoute(ctx, "r1", "session") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "r1", "session") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ActivateRoute(ctx, "r1", "session") }); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()
 	awaitAutomaticSignals(t, s, map[string]model.SignalAspectID{"a": "VL", "b": "VL", "c": "A"})
 	start := len(sim.ExtendedAccessoryCommands())
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ReleaseRoute(ctx, "r1", "session") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ReleaseRoute(ctx, "r1", "session") }); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()
@@ -45,10 +45,10 @@ func TestAutomaticSignalUsesEstablishedRouteAndStopsOnRelease(t *testing.T) {
 			t.Fatal("opening after release", r)
 		}
 	}
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "r2", "session") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ReserveRoute(ctx, "r2", "session") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "r2", "session") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ActivateRoute(ctx, "r2", "session") }); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()

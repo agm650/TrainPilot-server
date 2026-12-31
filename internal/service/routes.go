@@ -10,25 +10,25 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
-	"github.com/agm650/TrainPilot-server/internal/store"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 )
 
 type RouteService struct {
 	logger  *slog.Logger
-	store   *store.Store
+	store   RouteRepository
 	railway *RailwayService
 	events  *events.Bus
 	metrics *observability.Metrics
 }
 
-var ErrRouteOccupied = store.ErrRouteOccupied
-var ErrRouteOccupancyUnknown = store.ErrRouteOccupancyUnknown
-var ErrRouteConflict = store.ErrRouteConflict
+var ErrRouteOccupied = faults.ErrRouteOccupied
+var ErrRouteOccupancyUnknown = faults.ErrRouteOccupancyUnknown
+var ErrRouteConflict = faults.ErrRouteConflict
 
 func (r *RouteService) SetLogger(logger *slog.Logger)             { r.logger = logger }
 func (r *RouteService) SetMetrics(metrics *observability.Metrics) { r.metrics = metrics }
 
-func NewRouteService(s *store.Store, r *RailwayService, b *events.Bus) *RouteService {
+func NewRouteService(s RouteRepository, r *RailwayService, b *events.Bus) *RouteService {
 	return &RouteService{store: s, railway: r, events: b}
 }
 func (r *RouteService) List(ctx context.Context) ([]model.Route, error) {
@@ -60,7 +60,7 @@ func (r *RouteService) Reserve(ctx context.Context, user model.User, sess model.
 	}
 	if conflict {
 		result = "conflict"
-		return store.ErrConflict
+		return faults.ErrConflict
 	}
 	return r.railway.coordinator.MutateRouting(func() error {
 		return r.store.ReserveRouteWithAdmission(ctx, id, sess.ID, r.admission(ctx, id, events.RouteReserved, model.RouteReserved{RouteID: id, SessionID: sess.ID}))

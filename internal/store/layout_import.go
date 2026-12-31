@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+
 	"github.com/agm650/TrainPilot-server/internal/domain"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
@@ -28,7 +29,8 @@ func (s *Store) importLayout(ctx context.Context, layout model.LayoutDefinition,
 	return s.importLayoutVersion(ctx, layout, replace, dryRun, 0, nil)
 }
 
-func (s *Store) importLayoutVersion(ctx context.Context, layout model.LayoutDefinition, replace, dryRun bool, version int, plan *LayoutImportPlan) error {
+func (s *Store) importLayoutVersion(ctx context.Context, layout model.LayoutDefinition, replace, dryRun bool, version int, plan *LayoutImportPlan) (err error) {
+	defer func() { err = classifyLayoutError(err) }()
 	validatedLayout, err := domain.NormalizeLayoutRequest(layout)
 	if err != nil {
 		return err

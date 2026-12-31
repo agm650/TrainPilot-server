@@ -5,8 +5,8 @@ import (
 	"sort"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
 	"github.com/agm650/TrainPilot-server/internal/station"
-	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 func sortedSignalKeys[V any](values map[string]V) []string {
@@ -28,7 +28,7 @@ type SignalRouteSelection struct {
 // An established path is unique at this signal, conflict-free and has usable
 // observed turnout positions. Occupancy remains a separate BAL input so an
 // unknown next block retains WARNING, as for fixed downstream signals.
-func SelectSignalRoute(d model.SignalDefinition, snapshot store.SignalRoutingSnapshot) SignalRouteSelection {
+func SelectSignalRoute(d model.SignalDefinition, snapshot persistence.SignalRoutingSnapshot) SignalRouteSelection {
 	selection := SignalRouteSelection{Reason: "route_not_established"}
 	for _, binding := range d.Routes {
 		if snapshot.Routes[binding.RouteID].State != "active" {
@@ -79,7 +79,7 @@ func (s *SignalService) refreshSignalRouting(ctx context.Context) error {
 	if !needed {
 		return nil
 	}
-	var snapshot store.SignalRoutingSnapshot
+	var snapshot persistence.SignalRoutingSnapshot
 	err := s.coordinator.ReadRouting(func() error { var e error; snapshot, e = s.store.SignalRoutingSnapshot(ctx); return e })
 	s.mu.Lock()
 	s.routing = snapshot

@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
-	"github.com/agm650/TrainPilot-server/internal/store"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
 )
 
 type contextKey string
@@ -99,7 +99,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 		header := r.Header.Get("Authorization")
 		parts := strings.SplitN(header, " ", 2)
 		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-			s.store.QueueAudit(r.Context(), store.AuditEvent{ActorType: "unknown", Action: "auth.authenticate", TargetType: "account", Details: map[string]any{"result": "missing_token"}})
+			s.store.QueueAudit(r.Context(), persistence.AuditEvent{ActorType: "unknown", Action: "auth.authenticate", TargetType: "account", Details: map[string]any{"result": "missing_token"}})
 			writeProblem(w, http.StatusUnauthorized, "missing_token", "Bearer token required")
 			return
 		}

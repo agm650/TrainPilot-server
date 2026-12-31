@@ -7,12 +7,14 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
 )
 
 // SessionTouchInterval bounds the precision of last_seen_at. Authentication
 // and revocation still use the current session row on every request.
-const SessionTouchInterval = 30 * time.Second
+const SessionTouchInterval = persistence.SessionTouchInterval
 
 func (s *Store) CreateSession(ctx context.Context, sess model.Session) error {
 	return s.insertSession(ctx, sess, nil)
@@ -92,7 +94,7 @@ func (s *Store) SessionByRefreshHash(ctx context.Context, hash string) (model.Se
 	return sess, err
 }
 
-var ErrSessionExpired = errors.New("session expired before rotation")
+var ErrSessionExpired = faults.ErrSessionExpired
 
 // Sample the clock after acquiring the SQLite writer. A refresh waiting for
 // another writer must still be valid when its rotation is admitted.

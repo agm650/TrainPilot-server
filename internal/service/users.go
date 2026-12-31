@@ -11,21 +11,21 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/auth"
 	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/model"
-	"github.com/agm650/TrainPilot-server/internal/store"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
 )
 
 var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}$`)
 
 type UserService struct {
-	store          *store.Store
+	store          UserRepository
 	clock          clock.Clock
 	passwordParams auth.PasswordParams
 }
 
-func NewUserService(s *store.Store, c clock.Clock) *UserService {
+func NewUserService(s UserRepository, c clock.Clock) *UserService {
 	return &UserService{store: s, clock: c, passwordParams: auth.DefaultPasswordParams()}
 }
-func NewUserServiceWithPasswordParams(s *store.Store, c clock.Clock, params auth.PasswordParams) *UserService {
+func NewUserServiceWithPasswordParams(s UserRepository, c clock.Clock, params auth.PasswordParams) *UserService {
 	return &UserService{store: s, clock: c, passwordParams: params}
 }
 func (u *UserService) Create(ctx context.Context, username, display, password string, role model.Role, mustChange bool, bootstrap bool) (created model.User, err error) {
@@ -95,17 +95,17 @@ func (u *UserService) Verify(ctx context.Context, username, password string) (mo
 	return found.User, err
 }
 
-func (u *UserService) verifyCredentials(ctx context.Context, username, password string) (store.UserAuth, error) {
+func (u *UserService) verifyCredentials(ctx context.Context, username, password string) (persistence.UserAuth, error) {
 	found, err := u.store.GetUserByUsername(ctx, username)
 	if err != nil {
-		return store.UserAuth{}, err
+		return persistence.UserAuth{}, err
 	}
 	if !found.User.Enabled {
-		return store.UserAuth{}, errors.New("user disabled")
+		return persistence.UserAuth{}, errors.New("user disabled")
 	}
 	ok, err := auth.VerifyPassword(found.PasswordHash, password)
 	if err != nil || !ok {
-		return store.UserAuth{}, errors.New("invalid credentials")
+		return persistence.UserAuth{}, errors.New("invalid credentials")
 	}
 	return found, nil
 }

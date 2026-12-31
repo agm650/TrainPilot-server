@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
 	"github.com/agm650/TrainPilot-server/internal/station"
 )
@@ -347,15 +348,7 @@ func readCommandTurnout(ctx context.Context, reader signalReader, id string) (x 
 // TurnoutRuntimeState contains the persisted fields needed to confirm a
 // command and publish a state event, without reloading the static definition.
 // Callers must load the full turnout when they need to validate its geometry.
-type TurnoutRuntimeState struct {
-	ID               string
-	DesiredPosition  string
-	ReportedPosition string
-	Pending          bool
-	ReportedStatus   station.AccessoryReportState
-	Quality          station.AccessoryReportQuality
-	CommandStatus    model.TurnoutCommandStatus
-}
+type TurnoutRuntimeState = persistence.TurnoutRuntimeState
 
 func (s *Store) GetTurnoutRuntimeState(ctx context.Context, id string) (state TurnoutRuntimeState, err error) {
 	started := time.Now()

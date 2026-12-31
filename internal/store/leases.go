@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
 )
 
 func scanLease(scanner interface{ Scan(...any) error }) (model.ControlLease, error) {
@@ -228,10 +229,7 @@ func (s *Store) RecordLeaseStop(ctx context.Context, id string, after time.Time)
 	return requireAffected(res)
 }
 
-type FunctionOff struct {
-	LeaseID, SessionID, LocomotiveID string
-	Address, Number                  int
-}
+type FunctionOff = persistence.FunctionOff
 
 func (s *Store) PendingFunctionOffs(ctx context.Context) ([]FunctionOff, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT l.id,l.session_id,l.locomotive_id,f.address,f.number FROM lease_function_offs f JOIN control_leases l ON l.id=f.lease_id ORDER BY l.id,f.number`)

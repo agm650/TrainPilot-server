@@ -352,7 +352,7 @@ func TestSystemSnapshotTopologyRevisionChangesOnlyWithLayout(t *testing.T) {
 	if runtimeChanged.Payload.LayoutPresentationRevision != before.Payload.LayoutPresentationRevision {
 		t.Fatal("runtime block state changed presentation revision")
 	}
-	if err := fixture.api.store.ImportLayout(ctx, topologyfixture.PassingStation(), true); err != nil {
+	if err := sqliteFixtureRepository(fixture.api.store).ImportLayout(ctx, topologyfixture.PassingStation(), true); err != nil {
 		t.Fatal(err)
 	}
 	layoutChanged, err := fixture.api.buildSystemSnapshot(ctx, fixture.session)
@@ -366,7 +366,7 @@ func TestSystemSnapshotTopologyRevisionChangesOnlyWithLayout(t *testing.T) {
 		t.Fatal("topology-only import changed presentation revision")
 	}
 	p := model.LayoutPresentation{Nodes: []model.LayoutNodePosition{{NodeID: "west-boundary", X: 120, Y: 80}}}
-	if err := fixture.api.store.ReplaceLayoutPresentation(ctx, p); err != nil {
+	if err := sqliteFixtureRepository(fixture.api.store).ReplaceLayoutPresentation(ctx, p); err != nil {
 		t.Fatal(err)
 	}
 	presentationChanged, err := fixture.api.buildSystemSnapshot(ctx, fixture.session)
@@ -378,7 +378,7 @@ func TestSystemSnapshotTopologyRevisionChangesOnlyWithLayout(t *testing.T) {
 	}
 	renamed := topologyfixture.PassingStation()
 	renamed.TopologyNodes[0].Name = "Renamed boundary"
-	if err := fixture.api.store.ImportLayout(ctx, renamed, false); err != nil {
+	if err := sqliteFixtureRepository(fixture.api.store).ImportLayout(ctx, renamed, false); err != nil {
 		t.Fatal(err)
 	}
 	topologyChanged, err := fixture.api.buildSystemSnapshot(ctx, fixture.session)
@@ -388,7 +388,7 @@ func TestSystemSnapshotTopologyRevisionChangesOnlyWithLayout(t *testing.T) {
 	if topologyChanged.Payload.TopologyRevision == presentationChanged.Payload.TopologyRevision || topologyChanged.Payload.LayoutPresentationRevision != presentationChanged.Payload.LayoutPresentationRevision {
 		t.Fatal("topology-only change did not isolate cache invalidation")
 	}
-	if err := fixture.api.store.SetTurnoutDesiredPosition(ctx, "station-west", "diverging", false); err != nil {
+	if err := sqliteFixtureRepository(fixture.api.store).SetTurnoutDesiredPosition(ctx, "station-west", "diverging", false); err != nil {
 		t.Fatal(err)
 	}
 	turnoutChanged, err := fixture.api.buildSystemSnapshot(ctx, fixture.session)
@@ -428,7 +428,7 @@ func TestLayoutImportedEventAndSnapshotUseIndependentCacheKeys(t *testing.T) {
 	}
 
 	p := model.LayoutPresentation{Nodes: []model.LayoutNodePosition{{NodeID: "west-boundary", X: 120, Y: 80}}}
-	if err := fixture.api.store.ReplaceLayoutPresentation(ctx, p); err != nil {
+	if err := sqliteFixtureRepository(fixture.api.store).ReplaceLayoutPresentation(ctx, p); err != nil {
 		t.Fatal(err)
 	}
 	client.writeJSON(t, map[string]any{"type": "client.snapshot_request"})
@@ -474,17 +474,17 @@ func TestSystemSnapshotExposesControlAvailabilityWithoutOtherLeaseDetails(t *tes
 	ctx := context.Background()
 	fixture := newWebsocketFixture(t)
 	now := fixture.clock.Now()
-	sessionB := createWebsocketTestSession(t, fixture.api.store, now, fixture.user.ID, "session-b")
+	sessionB := createWebsocketTestSession(t, sqliteFixtureRepository(fixture.api.store), now, fixture.user.ID, "session-b")
 	otherUser := model.User{ID: "user-b", Username: "bob", Role: model.RoleDriver, Enabled: true, CreatedAt: now, UpdatedAt: now}
-	if err := fixture.api.store.CreateUser(ctx, otherUser, "test-hash"); err != nil {
+	if err := sqliteFixtureRepository(fixture.api.store).CreateUser(ctx, otherUser, "test-hash"); err != nil {
 		t.Fatal(err)
 	}
-	sessionC := createWebsocketTestSession(t, fixture.api.store, now, otherUser.ID, "session-c")
+	sessionC := createWebsocketTestSession(t, sqliteFixtureRepository(fixture.api.store), now, otherUser.ID, "session-c")
 	for _, locomotive := range []model.Locomotive{
 		{ID: "loco-c", Name: "Loco C", DCCAddress: 3, AddressKind: "short", SpeedSteps: 128},
 		{ID: "loco-free", Name: "Loco libre", DCCAddress: 4, AddressKind: "short", SpeedSteps: 128},
 	} {
-		if err := fixture.api.store.CreateLocomotive(ctx, locomotive); err != nil {
+		if err := sqliteFixtureRepository(fixture.api.store).CreateLocomotive(ctx, locomotive); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -612,7 +612,7 @@ func TestTakeoverEventReachesAllSessionsAndSnapshotsReflectOwnership(t *testing.
 	}
 	now := time.Now().UTC()
 	otherUser := model.User{ID: "user-b", Username: "bob", Role: model.RoleDriver, Enabled: true, CreatedAt: now, UpdatedAt: now}
-	if err := fixture.api.store.CreateUser(ctx, otherUser, passwordHash); err != nil {
+	if err := sqliteFixtureRepository(fixture.api.store).CreateUser(ctx, otherUser, passwordHash); err != nil {
 		t.Fatal(err)
 	}
 	pair3, err := fixture.api.auth.Login(ctx, "bob", "correct-horse-2", "takeover-3", "Takeover 3", "test")

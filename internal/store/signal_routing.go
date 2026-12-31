@@ -2,15 +2,13 @@ package store
 
 import (
 	"context"
+
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
 )
 
-type SignalRoutingSnapshot struct {
-	Definitions map[string]model.RouteDefinition
-	Routes      map[string]model.Route
-	Turnouts    map[string]model.Turnout
-}
+type SignalRoutingSnapshot = persistence.SignalRoutingSnapshot
 
 // Route definitions, reservations and observed turnout states share one read
 // transaction. Signal calculations never query the database under their mutex.

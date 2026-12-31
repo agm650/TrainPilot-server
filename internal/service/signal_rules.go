@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
 	"github.com/agm650/TrainPilot-server/internal/station"
-	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 type signalTruth uint8
@@ -217,7 +217,7 @@ func (s *SignalService) signalRuleContextLocked(r *signalRuntime, snapshot Occup
 	return ctx
 }
 
-func signalRouteConflict(route model.RouteDefinition, snapshot store.SignalRoutingSnapshot) bool {
+func signalRouteConflict(route model.RouteDefinition, snapshot persistence.SignalRoutingSnapshot) bool {
 	return model.HasRouteConflict(route, snapshot.Definitions, snapshot.Routes)
 }
 

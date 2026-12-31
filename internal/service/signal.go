@@ -14,8 +14,9 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/station"
-	"github.com/agm650/TrainPilot-server/internal/store"
 	"github.com/agm650/TrainPilot-server/internal/topology"
 )
 
@@ -50,7 +51,7 @@ type SignalService struct {
 	logger                      *slog.Logger
 	initializingBlocks          map[string]int
 	metrics                     *observability.Metrics
-	store                       *store.Store
+	store                       SignalRepository
 	station                     station.CommandStation
 	events                      *events.Bus
 	occupancy                   *OccupancyService
@@ -74,7 +75,7 @@ type SignalService struct {
 	queue                       *signalCommandQueue
 	openingDelay                time.Duration
 	routingReadMu               sync.Mutex
-	routing                     store.SignalRoutingSnapshot
+	routing                     persistence.SignalRoutingSnapshot
 	routingUnavailable          bool
 	turnoutDefinitions          map[string]model.Turnout
 	turnoutBlocks               map[string]bool
@@ -93,7 +94,7 @@ type SignalService struct {
 	emergencyStop               bool
 }
 
-func NewSignalService(db *store.Store, st station.CommandStation, bus *events.Bus, occupancy *OccupancyService) *SignalService {
+func NewSignalService(db SignalRepository, st station.CommandStation, bus *events.Bus, occupancy *OccupancyService) *SignalService {
 	c := coordination.New()
 	if occupancy != nil && occupancy.coordinator != nil {
 		c = occupancy.coordinator
@@ -390,7 +391,7 @@ func (s *SignalService) State(id string) (model.SignalState, error) {
 	defer s.mu.RUnlock()
 	r := s.entries[id]
 	if r == nil {
-		return model.SignalState{}, store.ErrNotFound
+		return model.SignalState{}, faults.ErrNotFound
 	}
 	return cloneSignalState(r.state), nil
 }

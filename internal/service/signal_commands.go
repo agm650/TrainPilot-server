@@ -8,8 +8,9 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/station"
-	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 var (
@@ -104,7 +105,7 @@ func (s *SignalService) CommandAspect(ctx context.Context, user model.User, id s
 	r := s.entries[id]
 	if r == nil {
 		s.mu.Unlock()
-		return store.ErrNotFound
+		return faults.ErrNotFound
 	}
 	aspect, found := r.profile.Aspect(target)
 	if !found {
@@ -244,7 +245,7 @@ func (s *SignalService) SetMode(ctx context.Context, user model.User, id string,
 	defer s.mu.Unlock()
 	r := s.entries[id]
 	if r == nil {
-		return store.ErrNotFound
+		return faults.ErrNotFound
 	}
 	if mode == model.SignalModeAutomatic && !r.profile.SupportsAutomatic() {
 		return ErrSignalAutomaticUnavailable
@@ -290,5 +291,5 @@ func (s *SignalService) auditSignal(ctx context.Context, user model.User, action
 	if phase == "attempt" || result == nil {
 		details["value"] = value
 	}
-	s.store.QueueAudit(ctx, store.AuditEvent{ActorType: "user", ActorID: user.ID, Action: action, TargetType: "signal", TargetID: id, Details: details})
+	s.store.QueueAudit(ctx, persistence.AuditEvent{ActorType: "user", ActorID: user.ID, Action: action, TargetType: "signal", TargetID: id, Details: details})
 }

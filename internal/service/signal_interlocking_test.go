@@ -3,11 +3,12 @@ package service
 import (
 	"context"
 	"errors"
-	"github.com/agm650/TrainPilot-server/internal/model"
-	"github.com/agm650/TrainPilot-server/internal/store"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 func manualRoutedSignalFixture(t *testing.T, slow bool) (*SignalService, *signalOpeningDriver) {
@@ -55,10 +56,10 @@ func TestManualSignalRespectsRouteLocksAndDoesNotReplay(t *testing.T) {
 	if err := s.CommandAspect(ctx, signalDispatcher, "s1", "VL"); !errors.Is(err, ErrSignalUnsafe) {
 		t.Fatal("idle route bypassed", err)
 	}
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "reverse", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ReserveRoute(ctx, "reverse", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "reverse", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ActivateRoute(ctx, "reverse", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.CommandAspect(ctx, signalDispatcher, "s1", "VL"); !errors.Is(err, ErrSignalUnsafe) {
@@ -67,13 +68,13 @@ func TestManualSignalRespectsRouteLocksAndDoesNotReplay(t *testing.T) {
 	if err := s.CommandAspect(ctx, signalDispatcher, "s1", "S"); err != nil {
 		t.Fatal("stop blocked", err)
 	}
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ReleaseRoute(ctx, "reverse", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ReleaseRoute(ctx, "reverse", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "forward", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ReserveRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "forward", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ActivateRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()
@@ -83,7 +84,7 @@ func TestManualSignalRespectsRouteLocksAndDoesNotReplay(t *testing.T) {
 	if err := s.CommandAspect(ctx, signalDispatcher, "s1", "VL"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ReleaseRoute(ctx, "forward", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ReleaseRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()
@@ -91,10 +92,10 @@ func TestManualSignalRespectsRouteLocksAndDoesNotReplay(t *testing.T) {
 		return !v.Pending && v.CommandedAspect != nil && *v.CommandedAspect == "S"
 	})
 	before := len(driver.ExtendedAccessoryCommands())
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "forward", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ReserveRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "forward", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ActivateRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	s.reconcile()
@@ -123,10 +124,10 @@ func TestManualSignalRespectsRouteLocksAndDoesNotReplay(t *testing.T) {
 func TestSignalModeChangePreemptsConcurrentOpening(t *testing.T) {
 	s, driver := manualRoutedSignalFixture(t, true)
 	ctx := context.Background()
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "forward", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ReserveRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "forward", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ActivateRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()
@@ -153,9 +154,9 @@ func TestSignalModeChangePreemptsConcurrentOpening(t *testing.T) {
 	if err != nil || d.Mode != model.SignalModeAutomatic {
 		t.Fatal(d, err)
 	}
-	awaitAuditDrain(t, s.store)
+	awaitAuditDrain(t, sqliteFixtureRepository(s.store))
 	var audits int
-	if err := s.store.DB.QueryRowContext(ctx, `SELECT count(*) FROM audit_events WHERE actor_id=? AND action='signal.mode' AND json_extract(details_json,'$.phase')='result'`, signalDispatcher.ID).Scan(&audits); err != nil || audits != 1 {
+	if err := sqliteFixtureRepository(s.store).DB.QueryRowContext(ctx, `SELECT count(*) FROM audit_events WHERE actor_id=? AND action='signal.mode' AND json_extract(details_json,'$.phase')='result'`, signalDispatcher.ID).Scan(&audits); err != nil || audits != 1 {
 		t.Fatal("mode actor/result missing", audits, err)
 	}
 }
@@ -169,16 +170,16 @@ func TestFixedManualSignalCannotOpenAgainstActiveRoute(t *testing.T) {
 	}
 	d.Downstream = d.Routes[0].Downstream
 	d.Routes = nil
-	if err := s.store.UpdateSignal(ctx, d); err != nil {
+	if err := sqliteFixtureRepository(s.store).UpdateSignal(ctx, d); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Reload(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "reverse", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ReserveRoute(ctx, "reverse", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "reverse", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ActivateRoute(ctx, "reverse", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()
@@ -193,10 +194,10 @@ func TestFixedManualSignalCannotOpenAgainstActiveRoute(t *testing.T) {
 func TestRouteReleasePreemptsInflightManualOpening(t *testing.T) {
 	s, driver := manualRoutedSignalFixture(t, true)
 	ctx := context.Background()
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "forward", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ReserveRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "forward", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ActivateRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()
@@ -209,9 +210,9 @@ func TestRouteReleasePreemptsInflightManualOpening(t *testing.T) {
 		t.Fatal("opening did not enter transport")
 	}
 	released := make(chan error, 1)
-	railway := NewRailwayService(s.store, driver, s.events)
+	railway := NewRailwayService(sqliteFixtureRepository(s.store), driver, s.events)
 	railway.SetCoordinator(s.Coordinator())
-	routes := NewRouteService(s.store, railway, s.events)
+	routes := NewRouteService(sqliteFixtureRepository(s.store), railway, s.events)
 	go func() {
 		released <- routes.Release(ctx, model.Session{ID: "owner"}, "forward")
 	}()

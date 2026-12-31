@@ -13,7 +13,6 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/service"
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/station/simulator"
-	"github.com/agm650/TrainPilot-server/internal/store"
 	"github.com/agm650/TrainPilot-server/internal/transfer"
 	ws "github.com/agm650/TrainPilot-server/internal/websocket"
 )
@@ -41,7 +40,7 @@ type Server struct {
 	railway           *service.RailwayService
 	routes            *service.RouteService
 	transfer          *transfer.Service
-	store             *store.Store
+	store             Repository
 	events            *events.Bus
 	station           station.CommandStation
 	simulator         *simulator.Simulator
@@ -59,7 +58,7 @@ func (s *Server) SetSignalService(signals *service.SignalService) {
 	s.railway.SetSignalService(signals)
 }
 
-func New(auth *service.AuthService, control *service.ControlService, railway *service.RailwayService, routes *service.RouteService, transferSvc *transfer.Service, s *store.Store, b *events.Bus, st station.CommandStation, sim *simulator.Simulator, testAPI bool, metrics ...*observability.Metrics) *Server {
+func New(auth *service.AuthService, control *service.ControlService, railway *service.RailwayService, routes *service.RouteService, transferSvc *transfer.Service, s Repository, b *events.Bus, st station.CommandStation, sim *simulator.Simulator, testAPI bool, metrics ...*observability.Metrics) *Server {
 	if transferSvc != nil {
 		transferSvc.SetCoordinator(railway.Coordinator())
 	}

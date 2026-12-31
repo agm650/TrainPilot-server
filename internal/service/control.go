@@ -14,8 +14,9 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/lifecycle"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/station"
-	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 var (
@@ -37,7 +38,7 @@ type ControlService struct {
 	faultSince                   time.Time
 	faultStopRequired            bool
 	recoveredOffs                atomic.Bool
-	store                        *store.Store
+	store                        ControlRepository
 	station                      station.CommandStation
 	events                       *events.Bus
 	clock                        clock.Clock
@@ -75,7 +76,7 @@ func (c *ControlService) SetSignalService(signals *SignalService) {
 	}
 }
 
-func NewControlService(s *store.Store, st station.CommandStation, b *events.Bus, c clock.Clock, leaseTTL, stopGrace, monitor time.Duration) *ControlService {
+func NewControlService(s ControlRepository, st station.CommandStation, b *events.Bus, c clock.Clock, leaseTTL, stopGrace, monitor time.Duration) *ControlService {
 	return &ControlService{store: s, station: st, events: b, clock: c, leaseTTL: leaseTTL, stopGrace: stopGrace, monitor: monitor, stop: make(chan struct{}), commands: newPriorityCommandGate(), lastDirection: make(map[string]station.Direction), momentary: make(map[momentaryKey]heldMomentaryFunction), clientConnections: make(map[string]int), clientGenerations: make(map[string]uint64)}
 }
 func (c *ControlService) SetLogger(logger *slog.Logger) { c.logger = logger }
@@ -313,7 +314,7 @@ func (c *ControlService) validateCommandLease(ctx context.Context, leaseID, loco
 		return err
 	}
 	if lease.LocomotiveID != locomotiveID || lease.SessionID != sessionID || lease.State != model.LeaseActive || !lease.ExpiresAt.After(c.clock.Now()) {
-		return store.ErrNotFound
+		return faults.ErrNotFound
 	}
 	return nil
 }
@@ -778,7 +779,7 @@ func (c *ControlService) TakeoverLease(ctx context.Context, user model.User, cur
 	renewedAt := c.clock.Now()
 	transferred, err := c.store.TransferActiveLease(ctx, leaseID, currentSession.UserID, fromSessionID, currentSession.ID, renewedAt, renewedAt.Add(c.leaseTTL))
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
+		if errors.Is(err, faults.ErrNotFound) {
 			return model.ControlLease{}, ErrLeaseTakeoverConflict
 		}
 		return model.ControlLease{}, err
@@ -806,7 +807,7 @@ func (c *ControlService) Release(ctx context.Context, id string, sess model.Sess
 	defer func() { c.metrics.ObserveLeaseOperation("release", metricResult(err)) }()
 	lease, err := c.store.GetLease(ctx, id)
 	if err != nil {
-		if ctx.Err() == nil && !errors.Is(err, store.ErrNotFound) {
+		if ctx.Err() == nil && !errors.Is(err, faults.ErrNotFound) {
 			return errors.Join(ErrStorageUnavailable, err, c.storageStop(ctx, err))
 		}
 		return err
@@ -1148,7 +1149,7 @@ func (c *ControlService) Sweep(ctx context.Context) (result error) {
 		case leaseSweepStop:
 			err := c.stopAndScheduleRelease(ctx, l, decision.reason)
 			c.metrics.ObserveLeaseOperation("expire", metricResult(err))
-			if err != nil && !errors.Is(err, store.ErrNotFound) {
+			if err != nil && !errors.Is(err, faults.ErrNotFound) {
 				result = errors.Join(result, err)
 			}
 			continue
@@ -1174,7 +1175,7 @@ func (c *ControlService) Sweep(ctx context.Context) (result error) {
 				c.metrics.ObserveLeaseStop("release", delay)
 			}
 			c.events.Publish(events.LocomotiveControlReleased, l)
-		} else if !errors.Is(err, store.ErrNotFound) {
+		} else if !errors.Is(err, faults.ErrNotFound) {
 			result = errors.Join(result, ErrStorageUnavailable, err)
 		}
 	}
@@ -1190,7 +1191,7 @@ func (c *ControlService) Sweep(ctx context.Context) (result error) {
 }
 func (c *ControlService) stopAndScheduleRelease(ctx context.Context, l model.ControlLease, reason string) error {
 	if err := c.store.BeginLeaseStop(ctx, l, reason); err != nil {
-		if errors.Is(err, store.ErrNotFound) || ctx.Err() != nil {
+		if errors.Is(err, faults.ErrNotFound) || ctx.Err() != nil {
 			return err
 		}
 		return errors.Join(ErrStorageUnavailable, err)
@@ -1211,7 +1212,7 @@ func (c *ControlService) sendLeaseStop(ctx context.Context, l model.ControlLease
 		actor, actorID = "user", l.UserID
 	}
 	defer func() {
-		c.store.QueueAudit(ctx, store.AuditEvent{ActorType: actor, ActorID: actorID, Action: "lease.stop", TargetType: "locomotive", TargetID: l.LocomotiveID, Details: map[string]any{"result": metricResult(err), "reason": reason}})
+		c.store.QueueAudit(ctx, persistence.AuditEvent{ActorType: actor, ActorID: actorID, Action: "lease.stop", TargetType: "locomotive", TargetID: l.LocomotiveID, Details: map[string]any{"result": metricResult(err), "reason": reason}})
 	}()
 	release, err := c.commands.acquire(ctx, true)
 	if err != nil {

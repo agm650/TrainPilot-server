@@ -54,10 +54,10 @@ func TestSignalJournalRecordsCausalOccupancyAndRecovery(t *testing.T) {
 func TestSignalJournalRecordsRouteConflict(t *testing.T) {
 	s, _ := manualRoutedSignalFixture(t, false)
 	ctx := context.Background()
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "forward", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ReserveRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "forward", "owner") }); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return sqliteFixtureRepository(s.store).ActivateRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()
@@ -67,7 +67,7 @@ func TestSignalJournalRecordsRouteConflict(t *testing.T) {
 	}
 	// Fault injection bypasses normal atomic route admission to verify the
 	// runtime remains restrictive if an inconsistent active state is observed.
-	if _, err := s.store.DB.ExecContext(ctx, `UPDATE routes SET state='active',reserved_by_session='other' WHERE id='reverse'`); err != nil {
+	if _, err := sqliteFixtureRepository(s.store).DB.ExecContext(ctx, `UPDATE routes SET state='active',reserved_by_session='other' WHERE id='reverse'`); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()
@@ -154,7 +154,7 @@ func TestSignalJournalIsBoundedOwnedAndRetainedAcrossReload(t *testing.T) {
 	if !retained {
 		t.Fatal("configuration reload lost journal window")
 	}
-	if err := s.store.ReplaceSignalDefinitions(context.Background(), nil, nil, true); err != nil {
+	if err := sqliteFixtureRepository(s.store).ReplaceSignalDefinitions(context.Background(), nil, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Reload(context.Background()); err != nil {

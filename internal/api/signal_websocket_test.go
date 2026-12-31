@@ -127,14 +127,14 @@ func TestSignalWebSocketOverflowRecoversCurrentState(t *testing.T) {
 	})
 	f.api.eventBuffer = 1
 	// This read-only registry needs no station probe or client to own its state.
-	runtime := service.NewSignalService(f.api.store, f.api.station, f.bus, f.railway.OccupancyService())
+	runtime := service.NewSignalService(sqliteFixtureRepository(f.api.store), f.api.station, f.bus, f.railway.OccupancyService())
 	profile := model.SNCFBAL3Profile()
-	if err := f.api.store.SetSignalProfile(context.Background(), profile); err != nil {
+	if err := sqliteFixtureRepository(f.api.store).SetSignalProfile(context.Background(), profile); err != nil {
 		t.Fatal(err)
 	}
 	// Reuse the already validated one-section layout fixture.
 	layout := model.LayoutDefinition{TopologyNodes: []model.TopologyNode{{ID: "a", Kind: model.TopologyNodeBoundary}, {ID: "b", Kind: model.TopologyNodeBoundary}}, TrackSections: []model.TrackSection{{ID: "ab", Name: "AB", NodeAID: "a", NodeBID: "b"}}, Blocks: []model.BlockDefinition{{ID: "block-a", Name: "A", TrackSectionIDs: []string{"ab"}}}, SignalProfiles: []model.SignalProfile{profile}, Signals: []model.SignalDefinition{{ID: "s1", Name: "Signal", ProfileID: profile.ID, Placement: model.SignalPlacement{TrackSectionID: "ab", EntryNodeID: "a"}, ProtectedBlockID: "block-a", Downstream: model.SignalDownstream{Kind: model.SignalDownstreamTerminal, Aspect: "S"}, Endpoint: model.SignalEndpoint{Kind: model.SignalEndpointDCCExtended, LinearAddress: 1, AspectCodes: map[model.SignalAspectID]int{"S": 0, "A": 7, "VL": 16}}}}}
-	if err := f.api.store.ImportLayout(context.Background(), layout, true); err != nil {
+	if err := sqliteFixtureRepository(f.api.store).ImportLayout(context.Background(), layout, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := runtime.Reload(context.Background()); err != nil {

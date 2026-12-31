@@ -8,13 +8,11 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
 )
 
-type UserAuth struct {
-	User         model.User
-	PasswordHash string
-}
+type UserAuth = persistence.UserAuth
 
 func scanUser(scanner interface{ Scan(...any) error }) (UserAuth, error) {
 	var result UserAuth

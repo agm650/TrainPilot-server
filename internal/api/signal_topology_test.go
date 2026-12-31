@@ -15,7 +15,7 @@ func TestSignalDefinitionsReachTopologyClients(t *testing.T) {
 	ctx := context.Background()
 	p := model.SNCFBAL3Profile()
 	l := model.LayoutDefinition{TopologyNodes: []model.TopologyNode{{ID: "a", Kind: model.TopologyNodeBoundary}, {ID: "b", Kind: model.TopologyNodeBoundary}}, TrackSections: []model.TrackSection{{ID: "ab", Name: "AB", NodeAID: "a", NodeBID: "b"}}, Blocks: []model.BlockDefinition{{ID: "block", Name: "Block", TrackSectionIDs: []string{"ab"}}}, SignalProfiles: []model.SignalProfile{p}, Signals: []model.SignalDefinition{{ID: "s1", Name: "Signal", ProfileID: p.ID, Placement: model.SignalPlacement{TrackSectionID: "ab", EntryNodeID: "a"}, ProtectedBlockID: "block", Downstream: model.SignalDownstream{Kind: model.SignalDownstreamTerminal, Aspect: "S"}, Endpoint: model.SignalEndpoint{Kind: model.SignalEndpointDCCExtended, LinearAddress: 1, AspectCodes: map[model.SignalAspectID]int{"S": 0, "A": 7, "VL": 16}}}}}
-	if err := f.api.store.ImportLayout(ctx, l, true); err != nil {
+	if err := sqliteFixtureRepository(f.api.store).ImportLayout(ctx, l, true); err != nil {
 		t.Fatal(err)
 	}
 	req, err := http.NewRequest(http.MethodGet, f.server.URL+"/api/v1/topology", nil)

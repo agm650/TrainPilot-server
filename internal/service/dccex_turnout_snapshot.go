@@ -3,10 +3,11 @@ package service
 import (
 	"context"
 	"fmt"
+
 	"github.com/agm650/TrainPilot-server/internal/domain"
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/station"
-	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 // A current read view cannot revive persisted observations after disconnect,
@@ -83,7 +84,7 @@ func (r *RailwayService) withDeclaredTurnoutDefinition(ctx context.Context, expe
 			return err
 		}
 		if !domain.TurnoutCommandDefinitionEqual(current, expected) {
-			return fmt.Errorf("%w: turnout definition changed before hardware dispatch", store.ErrConflict)
+			return fmt.Errorf("%w: turnout definition changed before hardware dispatch", faults.ErrConflict)
 		}
 		return use(lease)
 	})

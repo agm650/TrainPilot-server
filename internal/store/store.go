@@ -10,6 +10,7 @@ import (
 
 	"github.com/agm650/TrainPilot-server/internal/domain"
 	"github.com/agm650/TrainPilot-server/internal/observability"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
 )
 
@@ -124,10 +125,10 @@ func nullableTime(value sql.NullString) (*time.Time, error) {
 }
 func timeText(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 
-var ErrNotFound = errors.New("not found")
+var ErrNotFound = faults.ErrNotFound
 var ErrConflict = domain.ErrConflict
-var ErrRouteOccupied = errors.New("route contains an occupied block")
-var ErrRouteOccupancyUnknown = errors.New("route contains a block with unknown occupancy")
+var ErrRouteOccupied = faults.ErrRouteOccupied
+var ErrRouteOccupancyUnknown = faults.ErrRouteOccupancyUnknown
 var ErrRouteConflict = domain.ErrRouteConflict
 var ErrTurnoutConfigurationPending = domain.ErrTurnoutConfigurationPending
 var ErrAccessoryAddressConflict = domain.ErrAccessoryAddressConflict

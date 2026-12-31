@@ -3,14 +3,15 @@ package service
 import (
 	"context"
 	"errors"
-	"github.com/agm650/TrainPilot-server/internal/observability"
 	"log/slog"
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/auth"
 	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/model"
-	"github.com/agm650/TrainPilot-server/internal/store"
+	"github.com/agm650/TrainPilot-server/internal/observability"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 )
 
 var ErrStorageUnavailable = errors.New("required persistent state is unavailable")
@@ -26,13 +27,13 @@ type TokenPair struct {
 type AuthService struct {
 	metrics               *observability.Metrics
 	logger                *slog.Logger
-	store                 *store.Store
+	store                 AuthenticationRepository
 	users                 *UserService
 	clock                 clock.Clock
 	accessTTL, refreshTTL time.Duration
 }
 
-func NewAuthService(s *store.Store, u *UserService, c clock.Clock, access, refresh time.Duration) *AuthService {
+func NewAuthService(s AuthenticationRepository, u *UserService, c clock.Clock, access, refresh time.Duration) *AuthService {
 	return &AuthService{store: s, users: u, clock: c, accessTTL: access, refreshTTL: refresh}
 }
 func (a *AuthService) SetMetrics(metrics *observability.Metrics) { a.metrics = metrics }
@@ -50,7 +51,7 @@ func (a *AuthService) Login(ctx context.Context, username, password, clientID, c
 	}
 	return a.newSession(ctx, user, clientID, clientName, platform)
 }
-func (a *AuthService) newSession(ctx context.Context, verified store.UserAuth, clientID, clientName, platform string) (TokenPair, error) {
+func (a *AuthService) newSession(ctx context.Context, verified persistence.UserAuth, clientID, clientName, platform string) (TokenPair, error) {
 	user := verified.User
 	at, ah, err := auth.NewToken()
 	if err != nil {
@@ -81,7 +82,7 @@ func (a *AuthService) Authenticate(ctx context.Context, token string) (user mode
 		return model.User{}, model.Session{}, ErrInvalidAccessToken
 	}
 	sess, err := a.store.SessionByAccessHash(ctx, auth.HashToken(token))
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
+	if err != nil && !errors.Is(err, faults.ErrNotFound) {
 		return model.User{}, model.Session{}, ErrStorageUnavailable
 	}
 	if err != nil {
@@ -95,13 +96,13 @@ func (a *AuthService) Authenticate(ctx context.Context, token string) (user mode
 		return model.User{}, model.Session{}, ErrAccessTokenExpired
 	}
 	found, err := a.store.GetUserByID(ctx, sess.UserID)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
+	if err != nil && !errors.Is(err, faults.ErrNotFound) {
 		return model.User{}, model.Session{}, ErrStorageUnavailable
 	}
 	if err != nil || !found.User.Enabled {
 		return model.User{}, model.Session{}, ErrInvalidAccessToken
 	}
-	if now.Sub(sess.LastSeenAt) >= store.SessionTouchInterval {
+	if now.Sub(sess.LastSeenAt) >= persistence.SessionTouchInterval {
 		_ = a.store.TouchSession(ctx, sess.ID, now)
 	}
 	return found.User, sess, nil
@@ -139,10 +140,10 @@ func (a *AuthService) Refresh(ctx context.Context, token string) (pair TokenPair
 	accessExp := now.Add(a.accessTTL)
 	refreshExp := now.Add(a.refreshTTL)
 	if err := a.store.RotateSessionTokens(ctx, sess, ah, rh, accessExp, refreshExp, a.clock.Now); err != nil {
-		if errors.Is(err, store.ErrNotFound) {
+		if errors.Is(err, faults.ErrNotFound) {
 			return TokenPair{}, ErrInvalidRefreshToken
 		}
-		if errors.Is(err, store.ErrSessionExpired) {
+		if errors.Is(err, faults.ErrSessionExpired) {
 			return TokenPair{}, ErrRefreshTokenExpired
 		}
 		return TokenPair{}, err

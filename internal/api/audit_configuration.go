@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
-	"github.com/agm650/TrainPilot-server/internal/store"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
 )
 
 // Configuration handlers that do not already audit their result in a service.
@@ -64,6 +64,6 @@ func (s *Server) auditConfiguration(next http.Handler, w http.ResponseWriter, r 
 	case status >= 400:
 		result = "rejected"
 	}
-	s.store.QueueAudit(r.Context(), store.AuditEvent{ActorType: "user", ActorID: user.ID, Action: action,
+	s.store.QueueAudit(r.Context(), persistence.AuditEvent{ActorType: "user", ActorID: user.ID, Action: action,
 		TargetType: "configuration", TargetID: r.PathValue("id"), Details: map[string]any{"result": result, "status": status}})
 }

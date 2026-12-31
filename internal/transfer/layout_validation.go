@@ -5,12 +5,10 @@ import (
 	"errors"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/service"
-	"github.com/agm650/TrainPilot-server/internal/sqlite"
-	"github.com/agm650/TrainPilot-server/internal/store"
 	"github.com/agm650/TrainPilot-server/internal/topology"
-	sqliteDriver "modernc.org/sqlite"
-	sqliteLib "modernc.org/sqlite/lib"
 )
 
 type LayoutDiagnostic struct {
@@ -21,14 +19,14 @@ type LayoutDiagnostic struct {
 }
 
 type LayoutValidationResult struct {
-	Valid    bool                      `json:"valid"`
-	Errors   []LayoutDiagnostic        `json:"errors"`
-	Warnings []LayoutDiagnostic        `json:"warnings"`
-	Effects  store.LayoutImportEffects `json:"effects"`
+	Valid    bool                            `json:"valid"`
+	Errors   []LayoutDiagnostic              `json:"errors"`
+	Warnings []LayoutDiagnostic              `json:"warnings"`
+	Effects  persistence.LayoutImportEffects `json:"effects"`
 }
 
 func newLayoutValidationResult() LayoutValidationResult {
-	return LayoutValidationResult{Valid: true, Errors: []LayoutDiagnostic{}, Warnings: []LayoutDiagnostic{}, Effects: store.LayoutImportEffects{DeletedSignalIDs: []string{}}}
+	return LayoutValidationResult{Valid: true, Errors: []LayoutDiagnostic{}, Warnings: []LayoutDiagnostic{}, Effects: persistence.LayoutImportEffects{DeletedSignalIDs: []string{}}}
 }
 
 // ValidateLayout runs the import checks against current database state. The
@@ -51,7 +49,7 @@ func (s *Service) ValidateLayout(ctx context.Context, user model.User, data []by
 	}
 	plan, err := s.planLayoutImport(ctx, doc.Layout, replace, doc.formatVersion)
 	if err != nil {
-		if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, sqlite.ErrRollbackFailed) || !isLayoutValidationError(err) {
+		if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, faults.ErrTransactionUncertain) || !isLayoutValidationError(err) {
 			return result, err
 		}
 		result.Errors = append(result.Errors, layoutDiagnostics(err)...)
@@ -74,20 +72,19 @@ func (s *Service) ValidateLayout(ctx context.Context, user model.User, data []by
 }
 
 func isLayoutValidationError(err error) bool {
-	if errors.Is(err, store.ErrSignalAnchorUpgradeRequired) {
+	if errors.Is(err, faults.ErrSignalAnchorUpgradeRequired) {
 		return true
 	}
 	if errors.Is(err, model.ErrInvalidSignalLayout) || errors.Is(err, model.ErrInvalidSignal) || errors.Is(err, model.ErrInvalidSignalProfile) {
 		return true
 	}
-	if errors.Is(err, store.ErrConflict) || errors.Is(err, model.ErrInvalidLayoutPresentation) ||
+	if errors.Is(err, faults.ErrConflict) || errors.Is(err, model.ErrInvalidLayoutPresentation) ||
 		errors.Is(err, model.ErrInvalidTurnout) || errors.Is(err, model.ErrInvalidTopology) ||
 		errors.Is(err, model.ErrInvalidBlockDefinition) || errors.Is(err, topology.ErrInvalidGraph) ||
 		errors.Is(err, topology.ErrInvalidRouteDefinition) {
 		return true
 	}
-	var sqliteErr *sqliteDriver.Error
-	return errors.As(err, &sqliteErr) && sqliteErr.Code()&0xff == sqliteLib.SQLITE_CONSTRAINT
+	return errors.Is(err, faults.ErrConstraint)
 }
 
 func layoutDiagnostics(err error) []LayoutDiagnostic {
@@ -117,11 +114,11 @@ func layoutDiagnostics(err error) []LayoutDiagnostic {
 	}
 	code := "layout_invalid"
 	switch {
-	case errors.Is(err, store.ErrSignalAnchorUpgradeRequired):
+	case errors.Is(err, faults.ErrSignalAnchorUpgradeRequired):
 		code = "layout_signal_anchor_upgrade_required"
-	case errors.Is(err, store.ErrAccessoryAddressConflict):
+	case errors.Is(err, faults.ErrAccessoryAddressConflict):
 		code = "accessory_address_conflict"
-	case errors.Is(err, store.ErrTurnoutConfigurationPending):
+	case errors.Is(err, faults.ErrTurnoutConfigurationPending):
 		code = "turnout_configuration_pending"
 	case errors.Is(err, model.ErrInvalidBlockDefinition):
 		code = "block_membership_invalid"
@@ -131,13 +128,13 @@ func layoutDiagnostics(err error) []LayoutDiagnostic {
 		code = "turnout_configuration_invalid"
 	case errors.Is(err, model.ErrInvalidLayoutPresentation):
 		code = "layout_presentation_invalid"
-	case errors.Is(err, store.ErrConflict):
+	case errors.Is(err, faults.ErrConflict):
 		code = "layout_import_conflict"
 	}
 	return []LayoutDiagnostic{{Code: code, Message: err.Error()}}
 }
 
-func (s *Service) planLayoutImport(ctx context.Context, layout model.LayoutDefinition, replace bool, version int) (plan store.LayoutImportPlan, err error) {
+func (s *Service) planLayoutImport(ctx context.Context, layout model.LayoutDefinition, replace bool, version int) (plan persistence.LayoutImportPlan, err error) {
 	err = s.coordinator.MutateLayout(true, func() error { var e error; plan, e = s.store.PlanLayoutImport(ctx, layout, replace, version); return e })
 	return
 }

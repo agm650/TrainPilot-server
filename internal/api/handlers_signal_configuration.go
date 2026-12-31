@@ -24,23 +24,62 @@ type signalResource[T any] struct {
 }
 
 func (s *Server) registerSignalConfigurationRoutes() {
-	signals := signalResourceHandlers(s, signalResource[model.SignalDefinition]{path: "signals", id: func(v model.SignalDefinition) string { return v.ID }, get: s.store.Signal, create: s.store.CreateSignal, update: s.store.UpdateSignal, remove: s.store.DeleteSignal, prepare: s.prepareSignal, signal: func(v model.SignalDefinition) *model.SignalDefinition { return &v }})
-	profiles := signalResourceHandlers(s, signalResource[model.SignalProfile]{path: "signal-profiles", id: func(v model.SignalProfile) string { return v.ID }, get: s.store.SignalProfile, create: s.store.CreateSignalProfile, update: s.store.UpdateSignalProfile, remove: s.store.DeleteSignalProfile, prepare: func(ctx context.Context, v model.SignalProfile) (model.SignalProfile, error) {
-		old, lookupErr := s.store.SignalProfile(ctx, v.ID)
-		if lookupErr == nil && old.OwnerSignalID != "" {
-			if v.OwnerSignalID != "" && old.OwnerSignalID != v.OwnerSignalID || v.SourceProfileID != "" && old.SourceProfileID != v.SourceProfileID {
+	// Resolve the repository at request time so intentionally partial fixtures
+	// can register the router without a persistence implementation.
+	signals := signalResourceHandlers(s, signalResource[model.SignalDefinition]{
+		path:    "signals",
+		id:      func(v model.SignalDefinition) string { return v.ID },
+		get:     func(ctx context.Context, id string) (model.SignalDefinition, error) { return s.store.Signal(ctx, id) },
+		create:  func(ctx context.Context, value model.SignalDefinition) error { return s.store.CreateSignal(ctx, value) },
+		update:  func(ctx context.Context, value model.SignalDefinition) error { return s.store.UpdateSignal(ctx, value) },
+		remove:  func(ctx context.Context, id string) error { return s.store.DeleteSignal(ctx, id) },
+		prepare: s.prepareSignal,
+		signal:  func(v model.SignalDefinition) *model.SignalDefinition { return &v },
+	})
+	profiles := signalResourceHandlers(s, signalResource[model.SignalProfile]{
+		path: "signal-profiles",
+		id:   func(v model.SignalProfile) string { return v.ID },
+		get: func(ctx context.Context, id string) (model.SignalProfile, error) {
+			return s.store.SignalProfile(ctx, id)
+		},
+		create: func(ctx context.Context, value model.SignalProfile) error {
+			return s.store.CreateSignalProfile(ctx, value)
+		},
+		update: func(ctx context.Context, value model.SignalProfile) error {
+			return s.store.UpdateSignalProfile(ctx, value)
+		},
+		remove: func(ctx context.Context, id string) error { return s.store.DeleteSignalProfile(ctx, id) },
+		prepare: func(ctx context.Context, v model.SignalProfile) (model.SignalProfile, error) {
+			old, lookupErr := s.store.SignalProfile(ctx, v.ID)
+			if lookupErr == nil && old.OwnerSignalID != "" {
+				if v.OwnerSignalID != "" && old.OwnerSignalID != v.OwnerSignalID || v.SourceProfileID != "" && old.SourceProfileID != v.SourceProfileID {
+					return v, fmt.Errorf("%w: profile ownership is server managed", model.ErrInvalidSignalProfile)
+				}
+				v.OwnerSignalID, v.SourceProfileID = old.OwnerSignalID, old.SourceProfileID
+			} else if v.OwnerSignalID != "" {
 				return v, fmt.Errorf("%w: profile ownership is server managed", model.ErrInvalidSignalProfile)
 			}
-			v.OwnerSignalID, v.SourceProfileID = old.OwnerSignalID, old.SourceProfileID
-		} else if v.OwnerSignalID != "" {
-			return v, fmt.Errorf("%w: profile ownership is server managed", model.ErrInvalidSignalProfile)
-		}
-		v = model.NormalizeSignalProfile(v)
-		return v, model.ValidateSignalProfile(v)
-	}})
-	decoders := signalResourceHandlers(s, signalResource[model.SignalDecoderProfile]{path: "signal-decoder-profiles", id: func(v model.SignalDecoderProfile) string { return v.ID }, get: s.store.SignalDecoderProfile, create: s.store.CreateSignalDecoderProfile, update: s.store.UpdateSignalDecoderProfile, remove: s.store.DeleteSignalDecoderProfile, prepare: func(_ context.Context, v model.SignalDecoderProfile) (model.SignalDecoderProfile, error) {
-		return v, model.ValidateSignalDecoderProfile(v)
-	}})
+			v = model.NormalizeSignalProfile(v)
+			return v, model.ValidateSignalProfile(v)
+		},
+	})
+	decoders := signalResourceHandlers(s, signalResource[model.SignalDecoderProfile]{
+		path: "signal-decoder-profiles",
+		id:   func(v model.SignalDecoderProfile) string { return v.ID },
+		get: func(ctx context.Context, id string) (model.SignalDecoderProfile, error) {
+			return s.store.SignalDecoderProfile(ctx, id)
+		},
+		create: func(ctx context.Context, value model.SignalDecoderProfile) error {
+			return s.store.CreateSignalDecoderProfile(ctx, value)
+		},
+		update: func(ctx context.Context, value model.SignalDecoderProfile) error {
+			return s.store.UpdateSignalDecoderProfile(ctx, value)
+		},
+		remove: func(ctx context.Context, id string) error { return s.store.DeleteSignalDecoderProfile(ctx, id) },
+		prepare: func(_ context.Context, v model.SignalDecoderProfile) (model.SignalDecoderProfile, error) {
+			return v, model.ValidateSignalDecoderProfile(v)
+		},
+	})
 	s.mux.Handle("POST /api/v1/signals", s.requireAuth(signals.create))
 	s.mux.Handle("PUT /api/v1/signals/{id}", s.requireAuth(signals.update))
 	s.mux.Handle("DELETE /api/v1/signals/{id}", s.requireAuth(signals.remove))

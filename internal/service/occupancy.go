@@ -14,8 +14,8 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/station"
-	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 var (
@@ -36,7 +36,7 @@ type occupancyDiagnostics struct {
 type OccupancyService struct {
 	coordinator *coordination.Coordinator
 	progress    observability.WorkerProgress
-	store       *store.Store
+	store       OccupancyRepository
 	events      *events.Bus
 	clock       clock.Clock
 	metrics     *observability.Metrics
@@ -53,7 +53,7 @@ type OccupancyService struct {
 	diagnostics         map[string]occupancyDiagnostics
 }
 
-func NewOccupancyService(s *store.Store, bus *events.Bus, c clock.Clock) *OccupancyService {
+func NewOccupancyService(s OccupancyRepository, bus *events.Bus, c clock.Clock) *OccupancyService {
 	if c == nil {
 		c = clock.Real{}
 	}
@@ -155,7 +155,7 @@ func (s *OccupancyService) observeBatch(ctx context.Context, observations []mode
 		mapping, found := mappingForSource(configs, key)
 		if !found {
 			s.reject("mapping")
-			return store.ErrNotFound
+			return faults.ErrNotFound
 		}
 		observation.ReceivedAt = now
 		prepared = append(prepared, preparedObservation{key: key, mapping: mapping, observation: observation})

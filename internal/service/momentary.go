@@ -9,8 +9,8 @@ import (
 
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/station"
-	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 type momentaryKey struct {
@@ -119,7 +119,7 @@ func (c *ControlService) stopMomentaryLocked(ctx context.Context, matches func(m
 
 func (c *ControlService) momentarySessionActive(ctx context.Context, sessionID string) (bool, error) {
 	session, err := c.store.SessionByID(ctx, sessionID)
-	if errors.Is(err, store.ErrNotFound) {
+	if errors.Is(err, faults.ErrNotFound) {
 		return false, nil
 	}
 	if err != nil {
@@ -129,7 +129,7 @@ func (c *ControlService) momentarySessionActive(ctx context.Context, sessionID s
 		return false, nil
 	}
 	user, err := c.store.GetUserByID(ctx, session.UserID)
-	if errors.Is(err, store.ErrNotFound) {
+	if errors.Is(err, faults.ErrNotFound) {
 		return false, nil
 	}
 	return err == nil && user.User.Enabled, err
@@ -181,7 +181,7 @@ func (c *ControlService) sweepMomentaryFunctions(ctx context.Context) error {
 		pending := held.PendingOff
 		if !pending {
 			lease, err := c.store.GetLease(ctx, held.LeaseID)
-			if err != nil && !errors.Is(err, store.ErrNotFound) {
+			if err != nil && !errors.Is(err, faults.ErrNotFound) {
 				return errors.Join(ErrStorageUnavailable, err)
 			}
 			pending = err != nil || lease.State != model.LeaseActive || lease.SessionID != held.SessionID || !lease.ExpiresAt.After(c.clock.Now())

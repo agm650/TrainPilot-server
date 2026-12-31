@@ -24,7 +24,7 @@ func TestZ21SystemOnlyPollingKeepsOccupancyWithoutRepeatedScans(t *testing.T) {
 	server, c, token, railway, api := newZ21OccupancyHTTPFixtureWithAPI(t, ctx, driver)
 	// Exercise the real background status consumer, including the signal
 	// service's concurrent initial probe, as in dccd startup.
-	signals := service.NewSignalService(api.store, driver, api.events, railway.OccupancyService())
+	signals := service.NewSignalService(sqliteFixtureRepository(api.store), driver, api.events, railway.OccupancyService())
 	api.control.SetSignalService(signals)
 	api.control.Start()
 	defer api.control.Close()

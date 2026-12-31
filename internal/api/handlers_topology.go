@@ -8,8 +8,8 @@ import (
 
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/presentation"
-	"github.com/agm650/TrainPilot-server/internal/store"
 	"github.com/agm650/TrainPilot-server/internal/topology"
 )
 
@@ -103,7 +103,7 @@ func (s *Server) putLayoutPresentation(w http.ResponseWriter, r *http.Request) {
 	s.configurationMu.Lock()
 	defer s.configurationMu.Unlock()
 	definition, changed, err := s.store.UpdateLayoutPresentation(r.Context(), p, etag)
-	if errors.Is(err, store.ErrPresentationRevisionConflict) {
+	if errors.Is(err, faults.ErrPresentationRevisionConflict) {
 		writeProblem(w, 412, "layout_presentation_revision_conflict", err.Error())
 		return
 	}

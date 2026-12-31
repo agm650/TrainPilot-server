@@ -73,7 +73,7 @@ func TestDeclarativeNPlusTwoChangePreemptsQueuedOpening(t *testing.T) {
 	l.Signals[0].FallbackAspect = "stop"
 	l.Signals[0].Endpoint.AspectCodes = map[model.SignalAspectID]int{"stop": 0, "warning": 7, "clear": 16}
 	if err := s.ApplyLayout(ctx, func() error {
-		return s.coordinator.MutateLayout(false, func() error { return s.store.ImportLayout(ctx, l, true) })
+		return s.coordinator.MutateLayout(false, func() error { return sqliteFixtureRepository(s.store).ImportLayout(ctx, l, true) })
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestDeclarativeSignalUsesNPlusTwoAndFencesRecovery(t *testing.T) {
 	l.Signals[0].FallbackAspect = "stop"
 	l.Signals[0].Endpoint.AspectCodes = map[model.SignalAspectID]int{"stop": 0, "warning": 7, "clear": 16}
 	if err := s.ApplyLayout(ctx, func() error {
-		return s.coordinator.MutateLayout(false, func() error { return s.store.ImportLayout(ctx, l, true) })
+		return s.coordinator.MutateLayout(false, func() error { return sqliteFixtureRepository(s.store).ImportLayout(ctx, l, true) })
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -199,3 +199,14 @@ Validation : guards déplacés et rejoués, préemption par RouteService avec er
 d'annulation distincte d'un timeout, partage du coordinateur en production,
 suite services complète et scénarios HTTP/import/generated sous race detector,
 puis contrôles ciblés CGO=0. Les contraintes atomiques SQL restent inchangées.
+
+## REF-027 — Interfaces de persistance et unités de travail
+
+Les consommateurs possèdent leurs interfaces étroites. Les facettes et opérations
+atomiques sont décrites dans [le contrat de persistance](PERSISTENCE_INTERFACES.md).
+Les valeurs et sentinelles partagées quittent l'adaptateur ; des aliases conservent
+la compatibilité interne. Les fixtures ne gonflent pas les interfaces de production.
+
+Services, API et Transfer n'importent plus SQLite ni le store concret. Le mapping
+de contrainte de layout appartient à l'adaptateur. Les contrats HTTP, diagnostics,
+transactions et politiques restrictives sont conservés.

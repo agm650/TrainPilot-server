@@ -10,14 +10,10 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/observability"
+	"github.com/agm650/TrainPilot-server/internal/persistence"
 )
 
-type AuditEvent struct {
-	ID                                                       string
-	OccurredAt                                               time.Time
-	ActorType, ActorID, Action, TargetType, TargetID, Source string
-	Details                                                  any
-}
+type AuditEvent = persistence.AuditEvent
 
 func (s *Store) AddAudit(ctx context.Context, e AuditEvent) error {
 	b, err := json.Marshal(e.Details)

@@ -6,9 +6,9 @@ import (
 	"net/http"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/service"
 	"github.com/agm650/TrainPilot-server/internal/station"
-	"github.com/agm650/TrainPilot-server/internal/store"
 	"github.com/agm650/TrainPilot-server/internal/transfer"
 )
 
@@ -33,17 +33,17 @@ var commonErrorRules = []errorRule{
 	{target: service.ErrSignalAutomaticUnavailable, status: http.StatusConflict, code: "signal_automatic_unavailable", priority: 27},
 	{target: station.ErrInvalidExtendedAccessoryAddress, status: http.StatusBadRequest},
 	{target: station.ErrInvalidExtendedAccessoryAspect, status: http.StatusBadRequest},
-	{target: store.ErrNotFound, status: http.StatusNotFound},
+	{target: faults.ErrNotFound, status: http.StatusNotFound},
 	{target: service.ErrRouteOccupied, status: http.StatusConflict, code: "route_occupied", priority: 12},
 	{target: service.ErrRouteOccupancyUnknown, status: http.StatusConflict, code: "route_occupancy_unknown", priority: 13},
 	{target: service.ErrRouteConflict, status: http.StatusConflict, code: "route_conflict", priority: 14},
-	{target: store.ErrConflict, status: http.StatusConflict},
+	{target: faults.ErrConflict, status: http.StatusConflict},
 	{target: service.ErrPermissionDenied, status: http.StatusForbidden, code: "permission_denied", priority: 11},
 	{target: model.ErrInvalidSignalLayout, status: http.StatusBadRequest, code: "signal_layout_invalid", priority: 28},
 	{target: model.ErrInvalidSignal, status: http.StatusBadRequest},
 	{target: model.ErrInvalidSignalProfile, status: http.StatusBadRequest},
 	{target: model.ErrInvalidLayoutPresentation, status: http.StatusBadRequest},
-	{target: store.ErrSignalAnchorUpgradeRequired, status: http.StatusConflict, code: "layout_signal_anchor_upgrade_required", priority: 29},
+	{target: faults.ErrSignalAnchorUpgradeRequired, status: http.StatusConflict, code: "layout_signal_anchor_upgrade_required", priority: 29},
 	{target: service.ErrValidation, status: http.StatusBadRequest, code: "validation_failed", priority: 15},
 	{target: service.ErrInvalidTurnoutPosition, status: http.StatusBadRequest, code: "invalid_turnout_position", priority: 17},
 	{target: transfer.ErrInvalidArchive, status: http.StatusBadRequest, code: "invalid_archive", priority: 30},
@@ -61,8 +61,8 @@ var commonErrorRules = []errorRule{
 	{target: service.ErrTurnoutTransitionFailed, status: http.StatusConflict, code: "turnout_transition_failed", priority: 21},
 	{target: service.ErrTurnoutConfirmationTimeout, status: http.StatusConflict, code: "turnout_confirmation_timeout", priority: 16},
 	{target: service.ErrUnsafeTurnoutTransition, status: http.StatusConflict, code: "unsafe_turnout_transition", priority: 22},
-	{target: store.ErrTurnoutConfigurationPending, status: 0, code: "turnout_configuration_pending", priority: 19},
-	{target: store.ErrAccessoryAddressConflict, status: 0, code: "accessory_address_conflict", priority: 20},
+	{target: faults.ErrTurnoutConfigurationPending, status: 0, code: "turnout_configuration_pending", priority: 19},
+	{target: faults.ErrAccessoryAddressConflict, status: 0, code: "accessory_address_conflict", priority: 20},
 }
 
 type errorClassification struct {
@@ -100,7 +100,7 @@ var turnoutErrorOverrides = []struct {
 	code, detail string
 }{
 	{station.ErrAccessoryInitializationRequired, "turnout_initialization_required", "turnout requires explicit initialization before normal control"},
-	{store.ErrNotFound, "turnout_not_found", "turnout not found"},
+	{faults.ErrNotFound, "turnout_not_found", "turnout not found"},
 	{service.ErrInvalidTurnoutPosition, "invalid_turnout_position", ""},
 	{service.ErrTurnoutBusy, "turnout_busy", "turnout is busy"},
 	{service.ErrTurnoutConfirmationTimeout, "turnout_confirmation_timeout", "turnout confirmation timed out"},
@@ -139,7 +139,7 @@ func classifiedProblem(err error, fallback string, turnout bool) problem {
 // This operation has a distinct historical status and redaction policy.
 func writeOccupancyProblem(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, faults.ErrNotFound):
 		writeProblem(w, http.StatusNotFound, "occupancy_sensor_not_found", "external occupancy provider or sensor not found")
 	case errors.Is(err, service.ErrOccupancySequenceStale):
 		writeProblem(w, http.StatusConflict, "occupancy_sequence_stale", "occupancy sequence is older than the accepted sequence")

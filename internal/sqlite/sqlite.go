@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	driver "modernc.org/sqlite"
 )
 
@@ -64,7 +65,7 @@ type Tx struct {
 	finished bool
 }
 
-var ErrRollbackFailed = errors.New("sqlite transaction rollback failed")
+var ErrRollbackFailed = faults.ErrTransactionUncertain
 
 func Open(path string) (*DB, error) {
 	return OpenWithJournalMode(path, "wal")

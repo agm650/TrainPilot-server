@@ -14,8 +14,8 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/lifecycle"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/station"
-	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 type RailwayService struct {
@@ -25,7 +25,7 @@ type RailwayService struct {
 	declaredTurnoutErrors map[int]error
 	turnoutObservationMu  sync.Mutex
 	turnoutSignals        *SignalService
-	store                 *store.Store
+	store                 RailwayRepository
 	station               station.CommandStation
 	events                *events.Bus
 	confirmationTimeout   time.Duration
@@ -81,7 +81,7 @@ type turnoutCommandRuntime struct {
 	updates      chan struct{}
 }
 
-func NewRailwayService(s *store.Store, st station.CommandStation, b *events.Bus, confirmationTimeout ...time.Duration) *RailwayService {
+func NewRailwayService(s RailwayRepository, st station.CommandStation, b *events.Bus, confirmationTimeout ...time.Duration) *RailwayService {
 	timeout := DefaultTurnoutConfirmationTimeout
 	if len(confirmationTimeout) > 0 && confirmationTimeout[0] > 0 {
 		timeout = confirmationTimeout[0]
@@ -140,8 +140,8 @@ func (r *RailwayService) UpdateLocomotive(ctx context.Context, user model.User, 
 		return model.Locomotive{}, err
 	}
 	if _, err := r.store.LiveLeaseForLoco(ctx, id); err == nil {
-		return model.Locomotive{}, fmt.Errorf("locomotive has an active control lease: %w", store.ErrConflict)
-	} else if !errors.Is(err, store.ErrNotFound) {
+		return model.Locomotive{}, fmt.Errorf("locomotive has an active control lease: %w", faults.ErrConflict)
+	} else if !errors.Is(err, faults.ErrNotFound) {
 		return model.Locomotive{}, err
 	}
 	if input.Functions == nil {
@@ -166,8 +166,8 @@ func (r *RailwayService) DeleteLocomotive(ctx context.Context, user model.User, 
 		return err
 	}
 	if _, err := r.store.LiveLeaseForLoco(ctx, id); err == nil {
-		return fmt.Errorf("locomotive has an active control lease: %w", store.ErrConflict)
-	} else if !errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("locomotive has an active control lease: %w", faults.ErrConflict)
+	} else if !errors.Is(err, faults.ErrNotFound) {
 		return err
 	}
 	if err := r.store.DeleteLocomotive(ctx, id); err != nil {
@@ -413,7 +413,7 @@ func (r *RailwayService) SetBlockFeedback(ctx context.Context, id string, occupi
 	if _, err := r.store.ResourcesForBlock(ctx, id); err != nil {
 		return err
 	}
-	return store.ErrNotFound
+	return faults.ErrNotFound
 }
 
 func (r *RailwayService) StartFeedback(parent context.Context) {

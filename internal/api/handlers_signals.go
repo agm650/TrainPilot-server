@@ -5,8 +5,8 @@ import (
 	"net/http"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/service"
-	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 func (s *Server) readSignals(ctx context.Context) ([]model.Signal, error) {
@@ -67,7 +67,7 @@ func (s *Server) getSignal(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeOperationProblem(w, store.ErrNotFound, "signal_not_found")
+	writeOperationProblem(w, faults.ErrNotFound, "signal_not_found")
 }
 
 func (s *Server) getSignalJournal(w http.ResponseWriter, r *http.Request) {

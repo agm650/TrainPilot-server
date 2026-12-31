@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
+	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/service"
-	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 const (
@@ -123,7 +123,7 @@ func (s *Server) getBlockOccupancySources(w http.ResponseWriter, r *http.Request
 	}
 	blockID := r.PathValue("id")
 	if _, err := s.store.ResourcesForBlock(r.Context(), blockID); err != nil {
-		if errors.Is(err, store.ErrNotFound) {
+		if errors.Is(err, faults.ErrNotFound) {
 			writeProblem(w, http.StatusNotFound, "block_not_found", "block not found")
 			return
 		}
