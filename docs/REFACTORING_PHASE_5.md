@@ -249,3 +249,10 @@ propre. La preuve vérifie aussi conservation des données commitées et intégr
 
 Validation REF-018 : suites SQLite/store complètes sous race detector et
 scénario de révocation manuelle des signaux répété cinq fois sous race detector.
+
+La même recette de reprise contrôlée est partagée avec l'intégration SQLite
+combinée : les échéances/interruptions du diagnostic ne sont plus confondues
+avec une violation métier. Les autres erreurs restent des échecs. Les données
+actives, OFF, référence de session, sauvegarde initiale et idempotence sont
+toujours contrôlées ; les suppressions confirmées sont suivies séparément entre
+les invocations. La suite maintenance passe trois fois sous race detector.

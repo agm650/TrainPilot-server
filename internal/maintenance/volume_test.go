@@ -134,30 +134,7 @@ func TestRetentionRepresentativeVolumeAndBatches(t *testing.T) {
 		// Race instrumentation can exhaust a production batch deadline. Never
 		// replay an uncertain batch: inspect the committed state, verify integrity,
 		// reopen a new store and explicitly start another operator invocation.
-		var integrity string
-		if err := db.DB.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integrity); err != nil || integrity != "ok" {
-			t.Fatal(integrity, err)
-		}
-		rows, err := db.DB.QueryContext(ctx, "PRAGMA foreign_key_check")
-		if err != nil {
-			t.Fatal(err)
-		}
-		violation := rows.Next()
-		rowsErr := rows.Err()
-		closeErr := rows.Close()
-		if violation || rowsErr != nil || closeErr != nil {
-			t.Fatal("foreign key violation", violation, rowsErr, closeErr)
-		}
-		if err := db.Close(); err != nil {
-			t.Fatal(err)
-		}
-		db, err = store.Open(cfg.Database.Path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := db.CheckReady(ctx); err != nil {
-			t.Fatal(err)
-		}
+		db = reopenRetentionFixture(t, db, cfg.Database.Path)
 		cfg.Maintenance.BatchSize = max(1, cfg.Maintenance.BatchSize/2)
 		recoveries++
 		t.Logf("validated explicit recovery %d after %v; remaining=%v, next batch=%d", recoveries, runErr, remaining, cfg.Maintenance.BatchSize)

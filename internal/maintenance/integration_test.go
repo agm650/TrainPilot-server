@@ -9,9 +9,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/backup"
-	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/config"
-	"github.com/agm650/TrainPilot-server/internal/coordination"
 	"github.com/agm650/TrainPilot-server/internal/maintenance"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/store"
@@ -26,7 +24,11 @@ func TestRetentionRealSQLiteCombinedDryRunBackupRestoreAndSafety(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() {
+		if db != nil {
+			_ = db.Close()
+		}
+	}()
 	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
 	old := now.Add(-20 * 24 * time.Hour)
 	if err := db.CreateUser(ctx, model.User{ID: "operator", Username: "operator", Role: model.RoleAdministrator, Enabled: true, CreatedAt: old, UpdatedAt: old}, "kept-hash"); err != nil {
@@ -55,15 +57,10 @@ func TestRetentionRealSQLiteCombinedDryRunBackupRestoreAndSafety(t *testing.T) {
 	if err := db.AddAudit(ctx, store.AuditEvent{ID: "old-audit", OccurredAt: old, ActorType: "session", ActorID: "released-session", Action: "auth.logout"}); err != nil {
 		t.Fatal(err)
 	}
-	c := clock.NewFake(now)
 	manager := backup.NewManaged(cfg, "")
-	svc, err := maintenance.New(cfg.Maintenance, db, coordination.NewSessionReferences(), manager, c, time.UTC, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	report, err := svc.Run(ctx, maintenance.Request{Types: []string{"all"}})
-	if err != nil || !report.Complete || report.Results["audit"].Candidates != 1 || report.Results["leases"].Candidates != 1 || report.Results["sessions"].Candidates != 1 || report.Results["sessions"].Protected != 1 {
-		t.Fatal(report, err)
+	report, _, _ := runRetentionFixture(t, &cfg, &db, now, maintenance.Request{Types: []string{"all"}})
+	if !report.Complete || report.Results["audit"].Candidates != 1 || report.Results["leases"].Candidates != 1 || report.Results["sessions"].Candidates != 1 || report.Results["sessions"].Protected != 1 {
+		t.Fatal(report)
 	}
 	if _, err := os.Stat(manager.Directory()); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("dry run created backups", err)
@@ -71,8 +68,8 @@ func TestRetentionRealSQLiteCombinedDryRunBackupRestoreAndSafety(t *testing.T) {
 	if _, err := db.SessionByID(ctx, "released-session"); err != nil {
 		t.Fatal("dry run deleted session", err)
 	}
-	report, err = svc.Run(ctx, maintenance.Request{Types: []string{"all"}, Apply: true})
-	if err != nil || !report.Complete || report.Backup == "" || report.Results["audit"].Deleted != 1 || report.Results["leases"].Deleted != 1 || report.Results["sessions"].Deleted != 1 {
+	report, deleted, backupName := runRetentionFixture(t, &cfg, &db, now, maintenance.Request{Types: []string{"all"}, Apply: true})
+	if !report.Complete || backupName == "" || deleted["audit"] != 1 || deleted["leases"] != 1 || deleted["sessions"] != 1 {
 		t.Fatal(report, err)
 	}
 	if _, err := db.SessionByID(ctx, "released-session"); !errors.Is(err, store.ErrNotFound) {
@@ -86,7 +83,7 @@ func TestRetentionRealSQLiteCombinedDryRunBackupRestoreAndSafety(t *testing.T) {
 		t.Fatal(offs, err)
 	}
 	restored := filepath.Join(t.TempDir(), "restored")
-	if err := backup.RestoreContext(ctx, filepath.Join(manager.Directory(), report.Backup), restored); err != nil {
+	if err := backup.RestoreContext(ctx, filepath.Join(manager.Directory(), backupName), restored); err != nil {
 		t.Fatal(err)
 	}
 	copy, err := store.Open(filepath.Join(restored, "database.db"))
@@ -108,8 +105,8 @@ func TestRetentionRealSQLiteCombinedDryRunBackupRestoreAndSafety(t *testing.T) {
 		t.Fatal("restore not operational", err)
 	}
 	// A default rerun is idempotent and does not create an empty backup.
-	again, err := svc.Run(ctx, maintenance.Request{Types: []string{"all"}, Apply: true})
-	if err != nil || !again.Complete || again.Backup != "" {
+	again, _, _ := runRetentionFixture(t, &cfg, &db, now, maintenance.Request{Types: []string{"all"}, Apply: true})
+	if !again.Complete || again.Backup != "" {
 		t.Fatal(again, err)
 	}
 }

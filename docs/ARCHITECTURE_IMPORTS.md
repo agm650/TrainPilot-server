@@ -1,6 +1,6 @@
 # Carte des imports directs — phases 4–5
 
-Inventaire AST de 544 fichiers et 3583 imports.
+Inventaire AST de 545 fichiers et 3592 imports.
 Les fichiers exclus par les build tags courants sont aussi analysés.
 Aucun réseau ni répertoire de métadonnées Git n'est lu par le contrôleur.
 
@@ -17,7 +17,7 @@ go run -buildvcs=false ./cmd/trainpilot-archcheck --root . --graph > /tmp/trainp
 | composition | 2 |
 | maintenance | 12 |
 | production | 201 |
-| test | 292 |
+| test | 293 |
 
 La table suivante fusionne les imports par package et rôle. Les imports de
 la bibliothèque standard restent présents dans le JSON complet. Les dépendances
