@@ -309,3 +309,12 @@ Ces tailles mesurent le JSON complet sur simulateur, pas une capacité matériel
 Le protocole de fermeture est tenté pendant au plus 250 ms, puis la connexion
 physique est fermée pour libérer lecteurs et écrivains. Le délai des écritures
 API reste de cinq secondes, sans bloquer le bus ni les autres connexions.
+
+## REF-015a — Limitation du login
+
+HTTP **1.35.0** ajoute la réponse **429** sur `POST /api/v1/auth/login`, avec
+code `login_rate_limited`, catégorie `authentication` et en-tête `Retry-After`
+en secondes. Les clients attendent ce délai avant une nouvelle tentative ; ils
+ne doivent pas boucler sur le login. Les autres échecs gardent leur réponse
+générique historique. Minima clients, refresh, commandes et événements sont
+inchangés. Voir [la politique configurable](SECURITY.md).

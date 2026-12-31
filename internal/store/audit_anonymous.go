@@ -29,7 +29,7 @@ func anonymousAuditResult(e AuditEvent) string {
 	switch result {
 	case "missing_token", "invalid_access_token", "access_token_expired",
 		"invalid_refresh_token", "refresh_token_expired", "storage_unavailable",
-		"denied", "not_found", "error":
+		"denied", "not_found", "error", "rate_limited":
 		return result
 	default:
 		return "other"

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
@@ -174,6 +176,16 @@ const (
 )
 
 func writeAuthenticationProblem(w http.ResponseWriter, err error, operation authenticationOperation) {
+	var limited *service.LoginRateLimitError
+	if operation == authenticationLogin && errors.As(err, &limited) {
+		seconds := int((limited.RetryAfter + time.Second - 1) / time.Second)
+		if seconds < 1 {
+			seconds = 1
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		writeProblem(w, http.StatusTooManyRequests, "login_rate_limited", "authentication is temporarily limited")
+		return
+	}
 	status, code, detail := http.StatusUnauthorized, "invalid_credentials", "authentication failed"
 	switch operation {
 	case authenticationRefresh:

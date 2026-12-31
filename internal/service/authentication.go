@@ -31,10 +31,11 @@ type AuthService struct {
 	users                 *UserService
 	clock                 clock.Clock
 	accessTTL, refreshTTL time.Duration
+	loginLimiter          *loginLimiter
 }
 
 func NewAuthService(s AuthenticationRepository, u *UserService, c clock.Clock, access, refresh time.Duration) *AuthService {
-	return &AuthService{store: s, users: u, clock: c, accessTTL: access, refreshTTL: refresh}
+	return &AuthService{store: s, users: u, clock: c, accessTTL: access, refreshTTL: refresh, loginLimiter: newLoginLimiter(auth.DefaultLoginPolicy(), c)}
 }
 func (a *AuthService) SetMetrics(metrics *observability.Metrics) { a.metrics = metrics }
 func (a *AuthService) SetLogger(logger *slog.Logger)             { a.logger = logger }
@@ -45,7 +46,12 @@ func (a *AuthService) Login(ctx context.Context, username, password, clientID, c
 	defer func() {
 		auditAction(ctx, a.store, "user", pair.User.ID, "auth.login", "account", pair.User.ID, authLogResult(err))
 	}()
+	finishCheck, err := a.loginLimiter.begin(ctx, username)
+	if err != nil {
+		return TokenPair{}, err
+	}
 	user, err := a.users.verifyCredentials(ctx, username, password)
+	finishCheck(err)
 	if err != nil {
 		return TokenPair{}, err
 	}
@@ -162,6 +168,8 @@ func (a *AuthService) Logout(ctx context.Context, sessionID string) (err error) 
 
 func authLogResult(err error) string {
 	switch {
+	case errors.Is(err, ErrLoginRateLimited):
+		return "rate_limited"
 	case errors.Is(err, ErrInvalidAccessToken):
 		return "invalid_access_token"
 	case errors.Is(err, ErrAccessTokenExpired):

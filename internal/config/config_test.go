@@ -46,6 +46,31 @@ func TestDefault(t *testing.T) {
 	}
 }
 
+func TestLoginLimitConfiguration(t *testing.T) {
+	cfg, err := Load(writeConfig(t, `{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Security.LoginLimits.FailuresPerAccount != 3 || cfg.Security.LoginLimits.FailuresPerIP != 20 || cfg.Security.LoginLimits.ConcurrentChecks != 2 {
+		t.Fatal(cfg.Security.LoginLimits)
+	}
+	cfg, err = Load(writeConfig(t, `{"security":{"loginLimits":{"failuresPerAccountPerMinute":4}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Security.LoginLimits.FailuresPerAccount != 4 || cfg.Security.LoginLimits.FailuresPerIP != 20 || cfg.Security.LoginLimits.ConcurrentChecks != 2 {
+		t.Fatal("partial config lost defaults", cfg.Security.LoginLimits)
+	}
+	for _, field := range []string{"failuresPerAccountPerMinute", "failuresPerIPPerMinute", "concurrentPasswordChecks"} {
+		for _, value := range []string{"0", "-1", "10001"} {
+			_, err := Load(writeConfig(t, `{"security":{"loginLimits":{"`+field+`":`+value+`}}}`))
+			if err == nil || !strings.Contains(err.Error(), "security.loginLimits") {
+				t.Fatal(field, value, err)
+			}
+		}
+	}
+}
+
 func TestBackendSelectorCompatibilityAndUnknownRefusal(t *testing.T) {
 	for _, body := range []string{`{}`, `{"database":{"backend":""}}`, `{"database":{"backend":"sqlite"}}`} {
 		cfg, err := Load(writeConfig(t, body))

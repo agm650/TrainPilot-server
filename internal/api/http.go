@@ -62,7 +62,7 @@ func categoryForStatus(status int) string {
 	switch status {
 	case http.StatusBadRequest:
 		return "validation"
-	case http.StatusUnauthorized:
+	case http.StatusUnauthorized, http.StatusTooManyRequests:
 		return "authentication"
 	case http.StatusForbidden:
 		return "authorization"

@@ -67,7 +67,7 @@ func (m *Metrics) ObserveAuth(operation, result string) {
 		return
 	}
 	m.authOperations.WithLabelValues(bounded(operation, "login", "authenticate", "refresh", "logout"),
-		bounded(result, "success", "invalid_access_token", "access_token_expired", "invalid_refresh_token", "refresh_token_expired", "storage_unavailable", "denied", "not_found", "error")).Inc()
+		bounded(result, "success", "invalid_access_token", "access_token_expired", "invalid_refresh_token", "refresh_token_expired", "storage_unavailable", "denied", "not_found", "error", "rate_limited")).Inc()
 }
 func (m *Metrics) AddTurnoutInFlight(delta float64) {
 	if m != nil {

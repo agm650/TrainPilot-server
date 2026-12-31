@@ -2,14 +2,16 @@ package api
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/buildinfo"
+	"github.com/agm650/TrainPilot-server/internal/service"
 )
 
 const (
-	apiVersion                   = "1.34.0"
+	apiVersion                   = "1.35.0"
 	minimumClientAPIVersion      = "1.0.0"
 	eventAPIVersion              = "1.26.0"
 	minimumClientEventAPIVersion = "1.3.0"
@@ -45,7 +47,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusBadRequest, "client_id_required", "clientId is required")
 		return
 	}
-	pair, err := s.auth.Login(r.Context(), req.Username, req.Password, req.ClientID, req.ClientName, req.Platform)
+	source, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		source = r.RemoteAddr
+	}
+	pair, err := s.auth.Login(service.WithLoginSource(r.Context(), source), req.Username, req.Password, req.ClientID, req.ClientName, req.Platform)
 	if err != nil {
 		writeAuthenticationProblem(w, err, authenticationLogin)
 		return

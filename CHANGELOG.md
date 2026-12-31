@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- REF-015a: configurable login failure limits (3/account/minute, 20/IP/minute)
+  and two concurrent password checks by default. HTTP 1.35.0 documents 429 with
+  Retry-After. Existing sessions and safety commands keep their normal paths.
+
 - REF-020: replace the WebSocket wire implementation with pinned coder/websocket.
   Preserve JSON events and native clients; accept fragmented text messages with
   a 1 MiB aggregate limit, reject malformed frames and enforce bounded shutdown.

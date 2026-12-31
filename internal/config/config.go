@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/auth"
 	"github.com/agm650/TrainPilot-server/internal/station"
 )
 
@@ -66,10 +67,11 @@ type Config struct {
 		DCCEXTurnoutIdentity string                       `json:"dccexTurnoutIdentity"`
 	} `json:"station"`
 	Security struct {
-		AccessTokenTTL      time.Duration `json:"-"`
-		RefreshTokenTTL     time.Duration `json:"-"`
-		AccessTokenTTLText  string        `json:"accessTokenTTL"`
-		RefreshTokenTTLText string        `json:"refreshTokenTTL"`
+		LoginLimits         auth.LoginPolicy `json:"loginLimits"`
+		AccessTokenTTL      time.Duration    `json:"-"`
+		RefreshTokenTTL     time.Duration    `json:"-"`
+		AccessTokenTTLText  string           `json:"accessTokenTTL"`
+		RefreshTokenTTLText string           `json:"refreshTokenTTL"`
 	} `json:"security"`
 	Control struct {
 		LeaseTTL          time.Duration `json:"-"`
@@ -115,6 +117,7 @@ func Default() Config {
 	c.Station.OfflineAfter = 10 * time.Second
 	c.Station.AccessoryPulse = 100 * time.Millisecond
 	c.Security.AccessTokenTTL = 15 * time.Minute
+	c.Security.LoginLimits = auth.DefaultLoginPolicy()
 	c.Security.RefreshTokenTTL = 30 * 24 * time.Hour
 	c.Control.LeaseTTL = 10 * time.Minute
 	c.Control.StopGrace = 2 * time.Second
@@ -143,6 +146,9 @@ func Load(path string) (Config, error) {
 	}
 	if c.Database.Backend == "" {
 		c.Database.Backend = "sqlite"
+	}
+	if err := c.Security.LoginLimits.Validate(); err != nil {
+		return c, fmt.Errorf("security.loginLimits: %w", err)
 	}
 	if c.Logging.Format != "text" && c.Logging.Format != "json" {
 		return c, errors.New("logging.format must be text or json")

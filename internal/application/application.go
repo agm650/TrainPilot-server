@@ -81,6 +81,9 @@ func New(cfg config.Config, deps Dependencies) (*Application, error) {
 		auth = service.NewAuthService(deps.Store, users, clk, cfg.Security.AccessTokenTTL, cfg.Security.RefreshTokenTTL)
 	}
 	auth.SetLogger(deps.Logger)
+	if err := auth.ConfigureLoginPolicy(cfg.Security.LoginLimits); err != nil {
+		return nil, err
+	}
 	auth.SetMetrics(deps.Metrics)
 	railway := service.NewRailwayService(deps.Store, deps.Station, bus, cfg.Turnout.ConfirmationTimeout)
 	c := deps.Coordinator

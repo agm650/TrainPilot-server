@@ -86,3 +86,18 @@ Les mesures du benchmark simulateur de fin de phase complètent ce microbenchmar
 
 La suite API complète passe sous race detector ; les vérifications globales et
 la qualification multiplateforme seront exécutées en fin de phase.
+
+## REF-015a — Admission des connexions
+
+Un limiteur commun dans AuthService applique les seuils validés avant vérification
+des credentials. Les tentatives en cours sont réservées pour fermer la course
+d'admission, les compteurs glissants sont bornés et expirent avec l'horloge
+injectée. Le peer HTTP réel fournit l'IP ; les headers de proxy restent ignorés.
+Le nombre de vérifications simultanées est borné sans file d'attente illimitée.
+Le KDF, les tokens et les contrôles des sessions ouvertes restent inchangés.
+
+La réponse 429 et Retry-After sont documentés dans OpenAPI 1.35.0 ; les anciens
+mappings d'erreurs restent gelés. L'audit agrégé et les métriques distinguent
+`rate_limited` sans dimensions utilisateur/IP. Les tests couvrent bornes temporelles,
+casse/IP mappées, compteurs saturés, annulation, admission concurrente réelle,
+réponses HTTP génériques et emergency STOP d'une session déjà authentifiée.
