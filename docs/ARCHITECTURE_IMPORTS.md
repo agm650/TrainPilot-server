@@ -1,6 +1,6 @@
 # Carte des imports directs — phases 4–5
 
-Inventaire AST de 544 fichiers et 3581 imports.
+Inventaire AST de 544 fichiers et 3583 imports.
 Les fichiers exclus par les build tags courants sont aussi analysés.
 Aucun réseau ni répertoire de métadonnées Git n'est lu par le contrôleur.
 

@@ -163,3 +163,34 @@ avec remplacement, alors que le transport ne les rejetait pas. L'adaptateur
 les refuse désormais avec le statut 1007 ; les messages binaires utilisent
 1003. La fermeture garde son budget existant. Le fuzzing vérifie aussi UTF-8.
 La notice ISC de coder/websocket accompagne les archives via `docs/licenses`.
+
+## Qualification de fin de phase
+
+Les suites globales `go test -count=1 -timeout=10m ./...` et la variante
+`CGO_ENABLED=0` passent sur darwin/arm64, Go 1.27.5. `go vet ./...`, gofmt et
+le contrôleur AST passent. Les six campagnes de fuzzing courtes passent ; le
+complément UTF-8 a aussi passé une nouvelle campagne de 10 s et les tests race.
+Les règles Prometheus (11 alertes) et leur recette promtool passent.
+
+GoReleaser a construit les vingt exécutables sans CGO : quatre binaires pour
+linux/386, linux/amd64, linux/arm64, darwin/amd64 et darwin/arm64. Les cinq
+archives passent inventaire et SHA-512. La recette de l'archive darwin/arm64
+passe démarrage, versions, bootstrap, SIGHUP et sauvegarde/restauration.
+Les scripts de recette Python existants ont été utilisés sans ajout de script
+ni dépendance d'installation ; le nouveau code de maintenance est en Go.
+La recette des gestionnaires de services Linux et des collecteurs reste en CI.
+
+La suite globale avec `-race -count=1 -timeout=10m` passe également : aucun
+échec sur les 52 packages, dont 40 avec tests. Le paquet API termine en
+250,906 s sur cette machine. Les trois profils simulateur passent : smoke,
+reconnexion WebSocket et resynchronisation. Ils rapportent zéro violation ;
+le dernier résout les sept trous de séquence observés. Les invariants non
+exercés restent explicitement NOT_OBSERVED dans les rapports.
+Le smoke mesure notamment p95 throttle 0,884 ms et heartbeat 0,707 ms ; cette
+courte recette locale concurrente des vérifications ne prouve pas une capacité
+matérielle ou une progression par rapport à une autre campagne.
+
+La qualification GitHub doit porter sur le commit publié de fin de phase.
+Les jobs Linux, macOS Intel et Apple Silicon restent distincts des tests locaux.
+Conformément à la décision opérateur, une annulation Apple Silicon par GitHub
+ne déclenche pas de relance automatique et est acceptée pour la phase.
