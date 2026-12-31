@@ -2,12 +2,10 @@ package api
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/buildinfo"
-	"github.com/agm650/TrainPilot-server/internal/service"
 )
 
 const (
@@ -49,7 +47,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	pair, err := s.auth.Login(r.Context(), req.Username, req.Password, req.ClientID, req.ClientName, req.Platform)
 	if err != nil {
-		writeProblem(w, http.StatusUnauthorized, "invalid_credentials", "authentication failed")
+		writeAuthenticationProblem(w, err, authenticationLogin)
 		return
 	}
 	writeJSON(w, http.StatusOK, pair)
@@ -63,13 +61,7 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 	}
 	pair, err := s.auth.Refresh(r.Context(), req.RefreshToken)
 	if err != nil {
-		code := "invalid_refresh_token"
-		detail := "refresh token is invalid"
-		if errors.Is(err, service.ErrRefreshTokenExpired) {
-			code = "expired_refresh_token"
-			detail = "refresh token expired"
-		}
-		writeProblem(w, http.StatusUnauthorized, code, detail)
+		writeAuthenticationProblem(w, err, authenticationRefresh)
 		return
 	}
 	writeJSON(w, http.StatusOK, pair)

@@ -116,21 +116,6 @@ func (s *Server) validateExternalOccupancyRequest(ctx context.Context, w http.Re
 	return true
 }
 
-func writeOccupancyProblem(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, store.ErrNotFound):
-		writeProblem(w, http.StatusNotFound, "occupancy_sensor_not_found", "external occupancy provider or sensor not found")
-	case errors.Is(err, service.ErrOccupancySequenceStale):
-		writeProblem(w, http.StatusConflict, "occupancy_sequence_stale", "occupancy sequence is older than the accepted sequence")
-	case errors.Is(err, service.ErrOccupancySequenceConflict):
-		writeProblem(w, http.StatusConflict, "occupancy_sequence_conflict", "occupancy sequence conflicts with the accepted observation")
-	case errors.Is(err, model.ErrInvalidOccupancy):
-		writeProblem(w, http.StatusBadRequest, "invalid_occupancy_observation", err.Error())
-	default:
-		writeProblem(w, http.StatusInternalServerError, "internal_error", "internal server error")
-	}
-}
-
 func (s *Server) getBlockOccupancySources(w http.ResponseWriter, r *http.Request) {
 	if !service.Allowed(userFrom(r).Role, service.PermissionDispatch) {
 		writeProblem(w, http.StatusForbidden, "permission_denied", "dispatch permission required")

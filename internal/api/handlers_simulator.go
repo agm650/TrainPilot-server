@@ -410,15 +410,6 @@ func testSimulatorDuration(w http.ResponseWriter, value string, optional bool) (
 	return duration, true
 }
 
-func writeSimulatorScenarioProblem(w http.ResponseWriter, err error) {
-	status := http.StatusConflict
-	code := "simulator_scenario_conflict"
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		code = "simulator_scenario_stopped"
-	}
-	writeProblem(w, status, code, err.Error())
-}
-
 func simulatorScenarioResponse(snapshot simscenario.ControlSnapshot) simulatorScenarioState {
 	return simulatorScenarioState{
 		Name:      snapshot.Name,

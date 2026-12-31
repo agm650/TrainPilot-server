@@ -142,3 +142,22 @@ le délai du gestionnaire de service si le budget configuré dépasse son délai
 Validation : cycles complets simulator avec WS connectés, OFF momentané terminé
 avant fermeture, requête encore active à expiration, connexion interrompue,
 échecs connexion/configuration/reload, fermeture répétée et compteurs de workers.
+
+## REF-009 — Classification des erreurs HTTP
+
+`api/error_mapping.go` regroupe le mapping commun et les overrides d'opération.
+Le statut et le code ont des priorités indépendantes, conservées pour `errors.Is`,
+les wraps et `errors.Join`. Les détails fixes des aiguillages et les politiques
+distinctes d'occupation et de scénario simulator restent explicites.
+
+Une capture antérieure à l'extraction fige 122 cas dans quatre contextes, soit
+488 réponses complètes : statut, Content-Type et tous les champs du problème.
+Elle inclut les conflits de priorité dans les deux ordres, erreurs inconnues,
+wraps et erreurs simples d'authentification. Les tests d'authentification fixent
+aussi les priorités spécifiques de login, refresh et bearer. Un login incorrect
+et un compte désactivé gardent la même réponse publique.
+
+Les erreurs inconnues restent masquées. Les opérations reconnues conservent leurs
+détails publics historiques. Login/refresh gardent leur politique 401 ; le bearer
+en panne de stockage garde son 503 générique. Aucun changement de contrat, de
+permissions ou de spécification OpenAPI n'est introduit.
