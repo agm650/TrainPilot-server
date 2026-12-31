@@ -8,6 +8,7 @@ inchangés. Chaque connexion reçoit les PRAGMA du DSN.
 | --- | --- | --- |
 | Attente du pool | Retour de l'erreur de contexte, callback non exécuté | `TestRuntimeCancellationPanicAndPoolWait` |
 | Deux writers indépendants | `SQLITE_BUSY` avant callback ; nouvel essai explicite après libération | `TestRuntimeIndependentWriterContention` |
+| BEGIN en échec, état de transaction inconnu | Connexion physique écartée, callback non exécuté ; les données non commitées sont annulées avant réutilisation | `TestRuntimeBeginFailureDiscardsConnectionWithUncertainTransactionState` |
 | Annulation après écriture ou panic | Rollback indépendant du contexte annulé, aucune écriture partielle | `TestRuntimeCancellationPanicAndPoolWait` |
 | Contrainte différée au commit | Échec retourné, rollback, aucun succès ni donnée partielle | `TestRuntimeDeferredCommitFailureRollsBack` |
 | Base pleine, rollback automatique SQLite | `SQLITE_FULL` conservé avec `ErrRollbackFailed` ; connexion écartée | `TestRuntimeFullDatabaseDiscardsFailedRollbackConnection` |

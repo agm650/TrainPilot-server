@@ -202,6 +202,10 @@ func (d *DB) WithTransaction(ctx context.Context, fn func(*Tx) error) (err error
 	defer conn.Close()
 
 	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		// Cancellation may be reported after SQLite has begun the transaction.
+		// Its state is unknown even though the callback never ran. Closing the
+		// physical connection rolls back any open transaction before reuse.
+		_ = conn.Raw(func(any) error { return sqldriver.ErrBadConn })
 		return fmt.Errorf("begin sqlite transaction: %w", err)
 	}
 	result = "rollback"

@@ -235,3 +235,17 @@ et aucun budget de production n'est augmenté.
 
 La suite complète de maintenance passe trois fois sous race detector avec deux
 processeurs (21,083 s), ainsi que sans CGO et go vet après ce changement de recette.
+
+## Correction CI REF-018 — échec BEGIN et état du pool
+
+Le run `53042621945` révèle sur Intel une connexion avec transaction encore
+ouverte après échec de BEGIN. Un appel suivant reçoit « transaction within a
+transaction ». La régression SQLite réelle reproduit cet état sans dépendre
+du timing : le callback n'est pas exécuté, mais la connexion doit être écartée.
+Le correctif ferme désormais toute connexion dont BEGIN échoue. Il conserve
+l'erreur initiale et le résultat `begin_error`, annule les écritures non
+commitées à la fermeture et permet une nouvelle transaction sur une connexion
+propre. La preuve vérifie aussi conservation des données commitées et intégrité.
+
+Validation REF-018 : suites SQLite/store complètes sous race detector et
+scénario de révocation manuelle des signaux répété cinq fois sous race detector.

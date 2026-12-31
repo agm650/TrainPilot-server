@@ -212,3 +212,36 @@ func TestRuntimeIndependentWriterContention(t *testing.T) {
 	}
 	assertRecoveredDB(t, second)
 }
+
+func TestRuntimeBeginFailureDiscardsConnectionWithUncertainTransactionState(t *testing.T) {
+	db := failureDB(t)
+	execFailureSQL(t, db, "CREATE TABLE payload(value TEXT)")
+	execFailureSQL(t, db, "INSERT INTO payload VALUES('committed')")
+	execFailureSQL(t, db, "PRAGMA cache_size=77")
+	// Reproduce the observable state left when cancellation races with BEGIN:
+	// an open transaction reaches the next BEGIN, which fails before its callback.
+	execFailureSQL(t, db, "BEGIN IMMEDIATE")
+	execFailureSQL(t, db, "INSERT INTO payload VALUES('uncommitted')")
+	called := false
+	var results transactionResults
+	db.SetTransactionObserver(&results)
+	err := db.WithTransaction(context.Background(), func(*Tx) error { called = true; return nil })
+	if err == nil || called || len(results) != 1 || results[0] != "begin_error" {
+		t.Fatal(called, results, err)
+	}
+	if err := db.WithTransaction(context.Background(), func(tx *Tx) error {
+		_, err := tx.ExecContext(context.Background(), "INSERT INTO payload VALUES('recovered')")
+		return err
+	}); err != nil {
+		t.Fatal("failed BEGIN returned a poisoned connection to the pool", err)
+	}
+	var count int
+	if err := db.QueryRowContext(context.Background(), "SELECT count(*) FROM payload").Scan(&count); err != nil || count != 2 {
+		t.Fatal("uncommitted write survived connection discard", count, err)
+	}
+	var cache int
+	if err := db.QueryRowContext(context.Background(), "PRAGMA cache_size").Scan(&cache); err != nil || cache == 77 {
+		t.Fatal("failed BEGIN reused connection", cache, err)
+	}
+	assertRecoveredDB(t, db)
+}
