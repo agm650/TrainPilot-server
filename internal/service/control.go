@@ -1123,30 +1123,25 @@ func (c *ControlService) Sweep(ctx context.Context) (result error) {
 		generation = 0
 	}
 	c.faultMu.Unlock()
+	planner := leaseSweepPlanner{now: now, storageRecovery: generation != 0}
 	for _, l := range leases {
-		if l.State == model.LeaseActive {
-			if generation != 0 || !l.ExpiresAt.After(now) {
-				reason := "heartbeat_timeout"
-				if generation != 0 {
-					reason = "storage_unavailable"
-				}
-				err := c.stopAndScheduleRelease(ctx, l, reason)
-				c.metrics.ObserveLeaseOperation("expire", metricResult(err))
-				if err != nil && !errors.Is(err, store.ErrNotFound) {
-					result = errors.Join(result, err)
-				}
+		decision := planner.decide(l)
+		switch decision.action {
+		case leaseSweepWait:
+			continue
+		case leaseSweepStop:
+			err := c.stopAndScheduleRelease(ctx, l, decision.reason)
+			c.metrics.ObserveLeaseOperation("expire", metricResult(err))
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				result = errors.Join(result, err)
 			}
 			continue
-		}
-		if l.ReleaseAfter == nil {
-			err := c.sendLeaseStop(ctx, l, l.ReleaseReason)
+		case leaseSweepRetryStop:
+			err := c.sendLeaseStop(ctx, l, decision.reason)
 			c.metrics.ObserveLeaseOperation("stop_retry", metricResult(err))
 			if err != nil {
 				result = errors.Join(result, err)
 			}
-			continue
-		}
-		if l.ReleaseAfter.After(now) {
 			continue
 		}
 		if err := c.stopLeaseMomentaryFunctions(ctx, l.ID); err != nil {

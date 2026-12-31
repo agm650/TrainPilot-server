@@ -68,3 +68,19 @@ pas le lease de routing. Les deux domaines restent distincts lors de REF-026.
 Validation : cancellation, writers multiples, admission refusée, releases répétées,
 erreur de callback, indépendance de la confirmation native, 20 répétitions sous
 race detector et scénarios de préemption des services.
+
+## REF-004a — Décisions de cycle de vie des leases
+
+`leaseSweepPlanner` décide attente, STOP initial, retry STOP ou passage à la
+libération depuis un inventaire et un instant immuables. Il n'effectue aucune
+E/S. Les bornes d'expiration et de grâce se testent sans store ni station.
+
+L'autorité persistante reste SQLite ; la précondition atomique finale et les
+obligations OFF sont toujours vérifiées dans les mêmes méthodes. ControlService
+garde sa façade, le gate de commandes, `sweepMu`, les états de sécurité et les
+mutex de fonctions. Le planner possède uniquement les entrées immuables du
+cycle, sans nouveau verrou ni goroutine. Les raisons, métriques et événements
+restent associés aux mêmes transitions.
+
+Validation : bornes à la nanoseconde, panne/reprise stockage, STOP échoué après
+restart, obligations momentary et séquences générées, pure Go et race detector.
