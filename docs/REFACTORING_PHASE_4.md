@@ -84,3 +84,14 @@ restent associés aux mêmes transitions.
 
 Validation : bornes à la nanoseconde, panne/reprise stockage, STOP échoué après
 restart, obligations momentary et séquences générées, pure Go et race detector.
+
+## REF-004b — Collaborateur d'observations des aiguillages
+
+`turnoutObservations` possède la collection d'endpoints, le seed, la réception,
+le fencing temporel, l'interprétation logique et l'invalidation. Ses tests
+n'instancient ni store ni pilote. RailwayService garde `accessoryMu`, les
+générations de commandes, les notifications, les accès persistants et le dispatch.
+Le collaborateur ne démarre aucune goroutine et ne prend aucun verrou supplémentaire.
+
+Validation : rapports tardifs/actuels, seed après unknown, invalidation complète,
+qualités, vecteurs composés et contrats Simulator/z21/DCC-EX avec race et CGO=0.

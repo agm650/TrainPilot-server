@@ -5,7 +5,7 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/station"
 )
 
-// Membership in accessoryEndpoints records the presence of an observation.
+// Membership in turnoutObservations.endpoints records the presence of an observation.
 // Every field is read and written under RailwayService.accessoryMu. Local
 // confirmation is separate from the driver's generation/epoch fences.
 type accessoryEndpointState struct {

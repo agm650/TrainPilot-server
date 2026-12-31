@@ -22,8 +22,8 @@ func TestAccessoryEndpointStatePreservesPresenceReportAndMinimumQuality(t *testi
 		{name: "forbidden vector", states: map[string]accessoryEndpointState{turnout.Endpoints[0].ID: {position: station.AccessoryPosition2, report: station.AccessoryReportKnown, quality: station.AccessoryReportAssumed}, turnout.Endpoints[1].ID: {position: station.AccessoryPosition2, report: station.AccessoryReportKnown, quality: station.AccessoryReportStation}}, report: station.AccessoryReportInvalid, quality: station.AccessoryReportAssumed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := &RailwayService{accessoryEndpoints: map[string]map[string]accessoryEndpointState{turnout.ID: tc.states}}
-			position, report, quality := r.resolveTurnoutObservationLocked(turnout)
+			r := &turnoutObservations{endpoints: map[string]map[string]accessoryEndpointState{turnout.ID: tc.states}}
+			position, report, quality := r.resolve(turnout)
 			if position != tc.position || report != tc.report || quality != tc.quality {
 				t.Fatalf("position=%s report=%s quality=%s want=%s/%s/%s", position, report, quality, tc.position, tc.report, tc.quality)
 			}
