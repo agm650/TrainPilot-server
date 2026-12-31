@@ -34,9 +34,7 @@ type signalRuntime struct {
 	needsFallback   bool
 	published       *model.SignalState
 	stopRequired    bool
-	retryAt         time.Time
-	retryDelay      time.Duration
-	lastSent        time.Time
+	delivery        signalDeliveryState
 	opening         signalOpeningFilter
 	selectedRoute   string
 	resynchronizing bool
@@ -474,8 +472,7 @@ func (s *SignalService) invalidateLocked(r *signalRuntime, reason string) {
 	r.state = model.SignalState{ID: r.definition.ID, ComputedAspect: r.definition.FallbackAspect, DesiredAspect: r.definition.FallbackAspect, InhibitedReason: reason}
 	r.needsFallback = true
 	r.stopRequired = true
-	r.retryAt = time.Time{}
-	r.retryDelay = 0
+	r.delivery.resetRetry()
 	r.opening = signalOpeningFilter{}
 	r.resynchronizing = true
 }
@@ -551,11 +548,11 @@ func (s *SignalService) reconcile() {
 			target = r.definition.FallbackAspect
 		}
 		if !r.needsFallback && r.state.CommandedAspect != nil && *r.state.CommandedAspect == target {
-			if s.refreshInterval == 0 || s.businessNow().Sub(r.lastSent) < s.refreshInterval {
+			if !r.delivery.refreshDue(s.businessNow(), s.refreshInterval) {
 				continue
 			}
 		}
-		if s.businessNow().Before(r.retryAt) {
+		if !r.delivery.retryReady(s.businessNow()) {
 			continue
 		}
 		if r.state.Pending || !s.station.Capabilities().ExtendedAccessoryControl {
@@ -670,12 +667,10 @@ func (s *SignalService) dispatchSignal(ctx context.Context, id string, r *signal
 	value := target
 	r.state.CommandedAspect = &value
 	r.state.Error = nil
-	r.retryAt = time.Time{}
-	r.retryDelay = 0
-	r.lastSent = s.businessNow()
+	r.delivery.sent(s.businessNow())
 	if !restrictive && r.resynchronizing {
 		if r.definition.Mode == model.SignalModeAutomatic {
-			s.lastResyncWrite = r.lastSent
+			s.lastResyncWrite = r.delivery.lastSent
 		}
 		r.resynchronizing = false
 	}

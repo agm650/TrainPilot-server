@@ -37,15 +37,7 @@ func (s *SignalService) SetRefreshInterval(interval time.Duration) error {
 }
 
 func (s *SignalService) scheduleRetryLocked(r *signalRuntime) {
-	if r.retryDelay == 0 {
-		r.retryDelay = 250 * time.Millisecond
-	} else {
-		r.retryDelay *= 2
-	}
-	if r.retryDelay > 2*time.Second {
-		r.retryDelay = 2 * time.Second
-	}
-	r.retryAt = s.businessNow().Add(r.retryDelay)
+	r.delivery.failed(s.businessNow())
 }
 
 // Safety requests latch opening inhibition before waiting for the transport

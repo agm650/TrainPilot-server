@@ -95,3 +95,19 @@ Le collaborateur ne démarre aucune goroutine et ne prend aucun verrou suppléme
 
 Validation : rapports tardifs/actuels, seed après unknown, invalidation complète,
 qualités, vecteurs composés et contrats Simulator/z21/DCC-EX avec race et CGO=0.
+
+## REF-004c — État temporel de livraison des signaux
+
+`signalDeliveryState` possède les échéances de retry, le backoff et le dernier
+envoi réussi. Ses décisions de refresh et de reprise sont testées sans store,
+station ou attente réelle. L'horloge métier de REF-008 lui fournit les instants.
+Le filtre d'ouverture et les calculateurs BAL/déclaratifs restent séparés.
+
+SignalService conserve le mutex runtime, les générations, la file, le gate partagé,
+la validation finale et les timeouts réels de transport. Les métriques restent
+en temps réel. Les durées 250 ms → 2 s, le refresh désactivé par défaut et le
+fencing des observations sont conservés. Une invalidation ne recrée aucune
+observation et ne réinitialise pas la date du dernier envoi réussi.
+
+Validation : bornes à la nanoseconde, reset/retry/refresh, suite signalisation et
+reprises automatiques/générées, avec race detector et CGO=0.

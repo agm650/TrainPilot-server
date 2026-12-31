@@ -64,7 +64,7 @@ func TestSignalClockRetryBackoffAndResync(t *testing.T) {
 	r := &signalRuntime{}
 	for _, want := range []time.Duration{250 * time.Millisecond, 500 * time.Millisecond, time.Second, 2 * time.Second, 2 * time.Second} {
 		s.scheduleRetryLocked(r)
-		if got := r.retryAt.Sub(clk.Now()); got != want {
+		if got := r.delivery.retryAt.Sub(clk.Now()); got != want {
 			t.Fatalf("backoff=%s want=%s", got, want)
 		}
 		clk.Advance(want)
