@@ -30,10 +30,7 @@ type RailwayService struct {
 	turnoutLocks   map[string]*turnoutCommandLock
 
 	accessoryMu                sync.Mutex
-	accessoryStates            map[string]map[string]model.AccessoryPosition
-	accessoryReports           map[string]map[string]station.AccessoryReportState
-	accessoryQualities         map[string]map[string]station.AccessoryReportQuality
-	accessoryGenerations       map[string]map[string]uint64
+	accessoryEndpoints         map[string]map[string]accessoryEndpointState
 	turnoutRuntime             map[string]*turnoutCommandRuntime
 	metrics                    *observability.Metrics
 	occupancy                  *OccupancyService
@@ -86,17 +83,14 @@ func NewRailwayService(s *store.Store, st station.CommandStation, b *events.Bus,
 		timeout = confirmationTimeout[0]
 	}
 	r := &RailwayService{
-		store:                s,
-		station:              st,
-		events:               b,
-		confirmationTimeout:  timeout,
-		turnoutLocks:         map[string]*turnoutCommandLock{},
-		accessoryStates:      map[string]map[string]model.AccessoryPosition{},
-		accessoryReports:     map[string]map[string]station.AccessoryReportState{},
-		accessoryQualities:   map[string]map[string]station.AccessoryReportQuality{},
-		accessoryGenerations: map[string]map[string]uint64{},
-		turnoutRuntime:       map[string]*turnoutCommandRuntime{},
-		feedbackSequences:    map[occupancySourceKey]uint64{},
+		store:               s,
+		station:             st,
+		events:              b,
+		confirmationTimeout: timeout,
+		turnoutLocks:        map[string]*turnoutCommandLock{},
+		accessoryEndpoints:  map[string]map[string]accessoryEndpointState{},
+		turnoutRuntime:      map[string]*turnoutCommandRuntime{},
+		feedbackSequences:   map[occupancySourceKey]uint64{},
 	}
 	r.occupancy = NewOccupancyService(s, b, nil)
 	return r
@@ -526,25 +520,26 @@ func (r *RailwayService) handleAccessoryStateEvent(ctx context.Context, event st
 				continue
 			}
 			r.accessoryMu.Lock()
-			r.ensureAccessoryMapsLocked(turnout.ID)
-			states := r.accessoryStates[turnout.ID]
+			r.ensureAccessoryEndpointsLocked(turnout.ID)
+			state := r.accessoryEndpoints[turnout.ID][endpoint.ID]
 			if event.HasKnownPosition() {
-				states[endpoint.ID] = event.Position
-				r.accessoryReports[turnout.ID][endpoint.ID] = station.AccessoryReportKnown
+				state.position = event.Position
+				state.report = station.AccessoryReportKnown
 			} else if event.State.Valid() {
-				states[endpoint.ID] = ""
-				r.accessoryReports[turnout.ID][endpoint.ID] = event.State
+				state.position = ""
+				state.report = event.State
 			} else {
 				r.accessoryMu.Unlock()
 				break
 			}
 			if event.Quality.Valid() {
-				r.accessoryQualities[turnout.ID][endpoint.ID] = event.Quality
+				state.quality = event.Quality
 			}
 			if runtime := r.turnoutRuntime[turnout.ID]; runtime != nil &&
 				(event.ObservedAt.IsZero() || !event.ObservedAt.Before(runtime.startedAt)) {
-				r.accessoryGenerations[turnout.ID][endpoint.ID] = runtime.confirmation
+				state.confirmation = runtime.confirmation
 			}
+			r.accessoryEndpoints[turnout.ID][endpoint.ID] = state
 			position, reportState, quality := r.resolveTurnoutObservationLocked(turnout)
 			wrongFeedback := turnout.Pending &&
 				reportState == station.AccessoryReportKnown && position != "" && position != turnout.DesiredPosition
@@ -587,22 +582,22 @@ func (r *RailwayService) persistTurnoutObservation(ctx context.Context, turnoutI
 }
 
 func (r *RailwayService) resolveTurnoutObservationLocked(turnout model.Turnout) (string, station.AccessoryReportState, station.AccessoryReportQuality) {
-	states := r.accessoryStates[turnout.ID]
-	reports := r.accessoryReports[turnout.ID]
-	qualities := r.accessoryQualities[turnout.ID]
+	endpoints := r.accessoryEndpoints[turnout.ID]
+	states := make(map[string]model.AccessoryPosition, len(turnout.Endpoints))
 	quality := station.AccessoryReportPhysical
 	for _, endpoint := range turnout.Endpoints {
-		report, exists := reports[endpoint.ID]
-		if !exists || report == station.AccessoryReportUnknown {
-			return "", station.AccessoryReportUnknown, aggregateAccessoryQuality(quality, qualities[endpoint.ID])
+		state, exists := endpoints[endpoint.ID]
+		if !exists || state.report == station.AccessoryReportUnknown {
+			return "", station.AccessoryReportUnknown, aggregateAccessoryQuality(quality, state.quality)
 		}
-		if report == station.AccessoryReportInvalid {
-			return "", station.AccessoryReportInvalid, aggregateAccessoryQuality(quality, qualities[endpoint.ID])
+		if state.report == station.AccessoryReportInvalid {
+			return "", station.AccessoryReportInvalid, aggregateAccessoryQuality(quality, state.quality)
 		}
-		if !states[endpoint.ID].Valid() {
-			return "", station.AccessoryReportUnknown, aggregateAccessoryQuality(quality, qualities[endpoint.ID])
+		if !state.position.Valid() {
+			return "", station.AccessoryReportUnknown, aggregateAccessoryQuality(quality, state.quality)
 		}
-		quality = aggregateAccessoryQuality(quality, qualities[endpoint.ID])
+		states[endpoint.ID] = state.position
+		quality = aggregateAccessoryQuality(quality, state.quality)
 	}
 	position, ok := model.ResolveTurnoutPosition(turnout, states)
 	if !ok {
@@ -638,33 +633,22 @@ func (r *RailwayService) seedAccessoryState(turnout model.Turnout) {
 	}
 	r.accessoryMu.Lock()
 	defer r.accessoryMu.Unlock()
-	r.ensureAccessoryMapsLocked(turnout.ID)
+	r.ensureAccessoryEndpointsLocked(turnout.ID)
 	for _, endpoint := range turnout.Endpoints {
-		if _, exists := r.accessoryReports[turnout.ID][endpoint.ID]; exists {
+		if _, exists := r.accessoryEndpoints[turnout.ID][endpoint.ID]; exists {
 			continue
 		}
-		r.accessoryStates[turnout.ID][endpoint.ID] = model.PhysicalAccessoryPosition(endpoint, position.Endpoints[endpoint.ID])
-		r.accessoryReports[turnout.ID][endpoint.ID] = station.AccessoryReportKnown
 		quality := turnout.Quality
 		if !quality.Valid() {
 			quality = station.AccessoryReportAssumed
 		}
-		r.accessoryQualities[turnout.ID][endpoint.ID] = quality
+		r.accessoryEndpoints[turnout.ID][endpoint.ID] = accessoryEndpointState{position: model.PhysicalAccessoryPosition(endpoint, position.Endpoints[endpoint.ID]), report: station.AccessoryReportKnown, quality: quality}
 	}
 }
 
-func (r *RailwayService) ensureAccessoryMapsLocked(turnoutID string) {
-	if r.accessoryStates[turnoutID] == nil {
-		r.accessoryStates[turnoutID] = map[string]model.AccessoryPosition{}
-	}
-	if r.accessoryReports[turnoutID] == nil {
-		r.accessoryReports[turnoutID] = map[string]station.AccessoryReportState{}
-	}
-	if r.accessoryQualities[turnoutID] == nil {
-		r.accessoryQualities[turnoutID] = map[string]station.AccessoryReportQuality{}
-	}
-	if r.accessoryGenerations[turnoutID] == nil {
-		r.accessoryGenerations[turnoutID] = map[string]uint64{}
+func (r *RailwayService) ensureAccessoryEndpointsLocked(turnoutID string) {
+	if r.accessoryEndpoints[turnoutID] == nil {
+		r.accessoryEndpoints[turnoutID] = map[string]accessoryEndpointState{}
 	}
 }
 
@@ -715,7 +699,7 @@ func (r *RailwayService) waitForTurnoutPosition(ctx context.Context, turnout mod
 		}
 		confirmed := true
 		for endpointID := range changed {
-			if r.accessoryGenerations[turnout.ID][endpointID] != confirmation {
+			if r.accessoryEndpoints[turnout.ID][endpointID].confirmation != confirmation {
 				confirmed = false
 				break
 			}

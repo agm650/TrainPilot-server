@@ -149,10 +149,7 @@ func (r *RailwayService) invalidateDeclaredTurnoutBindings(ctx context.Context, 
 		}
 		seen[b.TurnoutID] = true
 		r.accessoryMu.Lock()
-		delete(r.accessoryStates, b.TurnoutID)
-		delete(r.accessoryReports, b.TurnoutID)
-		delete(r.accessoryQualities, b.TurnoutID)
-		delete(r.accessoryGenerations, b.TurnoutID)
+		delete(r.accessoryEndpoints, b.TurnoutID)
 		if runtime := r.turnoutRuntime[b.TurnoutID]; runtime != nil {
 			runtime.generation++
 			r.signalTurnoutUpdateLocked(b.TurnoutID)

@@ -37,3 +37,16 @@ Une table commune de 35 cas compare modèle, décisions de signalisation et
 SQLite : conflits directs/inverses, cantons et aiguillages communs, soi-même,
 états idle/reserved/active/absent/inconnu. Les tests de concurrence indépendante
 et d'occupation tardive sont rejoués, avec cinq répétitions sous race detector.
+
+## REF-002 — État cohérent par endpoint
+
+`accessoryEndpoints` remplace les quatre maps position/rapport/qualité/confirmation.
+La présence d'une entrée reste distincte d'un rapport unknown ou invalid.
+Les champs sont mis à jour ensemble sous `accessoryMu`, avec le même fencing
+temporel et les mêmes epochs des pilotes. Le vecteur de positions donné au
+résolveur est une projection temporaire, pas une seconde collection persistante.
+
+Le cache d'erreurs DCC-EX reste distinct : il est indexé par identité d'objet
+natif et son cycle de vie diffère de celui d'une observation d'endpoint.
+Validation : absence, unknown, invalid, partiel, qualité minimale, vecteur interdit,
+générations obsolètes, récupération déclarée et contrats des trois pilotes.
