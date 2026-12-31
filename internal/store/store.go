@@ -21,15 +21,9 @@ type Store struct {
 	metrics                     *observability.Metrics
 	readinessProbeFailed        atomic.Bool
 	routingMu                   sync.RWMutex
-	routingLeaseMu              sync.Mutex
-	routingWriters              int
-	routingLeaseID              uint64
-	routingLeases               map[uint64]context.CancelFunc
+	routingReaders              mutationReaders
 	turnoutConfigurationMu      sync.RWMutex
-	turnoutConfigurationLeaseMu sync.Mutex
-	turnoutConfigurationWriters int
-	turnoutConfigurationLeaseID uint64
-	turnoutConfigurationLeases  map[uint64]context.CancelFunc
+	turnoutConfigurationReaders mutationReaders
 }
 
 func Open(path string) (*Store, error) {

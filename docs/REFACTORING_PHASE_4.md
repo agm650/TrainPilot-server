@@ -50,3 +50,21 @@ Le cache d'erreurs DCC-EX reste distinct : il est indexé par identité d'objet
 natif et son cycle de vie diffère de celui d'une observation d'endpoint.
 Validation : absence, unknown, invalid, partiel, qualité minimale, vecteur interdit,
 générations obsolètes, récupération déclarée et contrats des trois pilotes.
+
+## REF-003 — Registre de lecteurs annulables
+
+Deux instances de `mutationReaders` partagent seulement l'enregistrement,
+l'annulation et le comptage des writers. Les RWMutex restent indépendants.
+Le routing garde son RLock bloquant ; la configuration garde son TryRLock et
+son ticker réel de 1 ms. Les erreurs d'admission conservent leurs types et textes.
+Les releases des registres et writers sont idempotentes.
+
+Ordre conservé : configuration puis routing pour les mutations combinées ;
+annonce du writer et annulation des lecteurs avant attente du verrou exclusif.
+Le mutex du registre est libéré avant l'attente de ce verrou. Le snapshot SQL
+est terminé avant le callback de transport. Les commandes restrictives ne prennent
+pas le lease de routing. Les deux domaines restent distincts lors de REF-026.
+
+Validation : cancellation, writers multiples, admission refusée, releases répétées,
+erreur de callback, indépendance de la confirmation native, 20 répétitions sous
+race detector et scénarios de préemption des services.

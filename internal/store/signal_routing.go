@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
+	"sync"
 )
 
 type SignalRoutingSnapshot struct {
@@ -27,21 +28,11 @@ func (s *Store) SignalRoutingSnapshot(ctx context.Context) (SignalRoutingSnapsho
 func (s *Store) WithSignalRoutingSnapshot(ctx context.Context, use func(context.Context, SignalRoutingSnapshot) error) error {
 	s.routingMu.RLock()
 	defer s.routingMu.RUnlock()
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	s.routingLeaseMu.Lock()
-	if s.routingWriters > 0 {
-		s.routingLeaseMu.Unlock()
+	ctx, release, admitted := s.routingReaders.admit(ctx)
+	if !admitted {
 		return errors.New("signal routing mutation pending")
 	}
-	if s.routingLeases == nil {
-		s.routingLeases = map[uint64]context.CancelFunc{}
-	}
-	s.routingLeaseID++
-	id := s.routingLeaseID
-	s.routingLeases[id] = cancel
-	s.routingLeaseMu.Unlock()
-	defer func() { s.routingLeaseMu.Lock(); delete(s.routingLeases, id); s.routingLeaseMu.Unlock() }()
+	defer release()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -55,19 +46,10 @@ func (s *Store) WithSignalRoutingSnapshot(ctx context.Context, use func(context.
 // Cancel admitted openings before waiting for their bounded transport writes.
 // A pending mutation also fences readers admitted just before its write lock.
 func (s *Store) lockSignalRoutingMutation() func() {
-	s.routingLeaseMu.Lock()
-	s.routingWriters++
-	for _, cancel := range s.routingLeases {
-		cancel()
-	}
-	s.routingLeaseMu.Unlock()
+	finish := s.routingReaders.announceWriter()
 	s.routingMu.Lock()
-	return func() {
-		s.routingMu.Unlock()
-		s.routingLeaseMu.Lock()
-		s.routingWriters--
-		s.routingLeaseMu.Unlock()
-	}
+	var once sync.Once
+	return func() { once.Do(func() { s.routingMu.Unlock(); finish() }) }
 }
 
 func (s *Store) signalRoutingSnapshot(ctx context.Context) (SignalRoutingSnapshot, error) {
