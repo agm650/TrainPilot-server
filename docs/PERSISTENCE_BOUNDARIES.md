@@ -32,12 +32,13 @@ Dépôt SQLite du domaine nommé par la méthode.
 |---|---|
 | block_definitions.go | `ListBlockDefinitions`, `BlockForTrackSection`, `BlockForTurnout`, `ResourcesForBlock` |
 | dccex_turnouts.go | `ListDCCEXTurnoutBindings` |
+| layout_export.go | `ExportLayout` |
 | layout_presentation.go | `GetLayoutPresentation` |
 | leases.go | `GetLease`, `LiveLeaseForLoco`, `LiveLeases`, `LiveLeasesForSession`, `ExpiredActiveLeases`, `StoppingLeasesReady`, `PendingFunctionOffs` |
 | occupancy.go | `OccupancyProvider`, `ListOccupancyProviders`, `OccupancySensorMapping`, `ListOccupancySensorMappings` |
 | presentation_snapshot.go | `LayoutPresentationDefinition` |
 | railway.go | `ListLocomotives`, `GetLocomotive`, `ListBlocks`, `ListTurnouts`, `GetTurnout`, `GetTurnoutRuntimeState`, `ListTurnoutsByAccessoryAddress`, `BlockForFeedback`, `ListFeedbackMappings` |
-| routes.go | `ListRoutes`, `GetRoute`, `RouteBlocksOccupied`, `RouteBlockIDs`, `RouteTurnoutRequirements`, `ExportLayout` |
+| routes.go | `ListRoutes`, `GetRoute`, `RouteBlocksOccupied`, `RouteBlockIDs`, `RouteTurnoutRequirements` |
 | sessions.go | `SessionByAccessHash`, `SessionByID`, `SessionByRefreshHash` |
 | signal_crud.go | `SignalDecoderProfile` |
 | signal_decoder_profiles.go | `ListSignalDecoderProfiles` |
@@ -84,7 +85,8 @@ Service pour la décision. Dépôt pour les lectures et la précondition atomiqu
 | layout_signal_deletion.go | `PlanLayoutImport`, `ImportLayoutVersion` |
 | occupancy.go | `ResolveOccupancySensorMapping` |
 | presentation_snapshot.go | `UpdateLayoutPresentation` |
-| routes.go | `RouteHasActiveConflict`, `ValidateRouteActivation`, `ValidateLayoutImport`, `ImportLayout` |
+| routes.go | `RouteHasActiveConflict`, `ValidateRouteActivation` |
+| layout_import.go | `ValidateLayoutImport`, `ImportLayout` |
 
 ### Coordination d’une transition
 
