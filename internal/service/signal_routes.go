@@ -47,22 +47,9 @@ func SelectSignalRoute(d model.SignalDefinition, snapshot store.SignalRoutingSna
 		selection.Reason = "route_unavailable"
 		return selection
 	}
-	for id, other := range snapshot.Definitions {
-		if id == route.ID || snapshot.Routes[id].State != "active" && snapshot.Routes[id].State != "reserved" {
-			continue
-		}
-		conflict := containsID(route.ConflictRouteIDs, id) || containsID(other.ConflictRouteIDs, route.ID)
-		for _, block := range route.BlockIDs {
-			conflict = conflict || containsID(other.BlockIDs, block)
-		}
-		for turnout := range route.TurnoutStates {
-			_, shared := other.TurnoutStates[turnout]
-			conflict = conflict || shared
-		}
-		if conflict {
-			selection.Reason = "route_conflict"
-			return selection
-		}
+	if model.HasRouteConflict(route, snapshot.Definitions, snapshot.Routes) {
+		selection.Reason = "route_conflict"
+		return selection
 	}
 	for id, position := range route.TurnoutStates {
 		t, found := snapshot.Turnouts[id]

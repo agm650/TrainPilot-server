@@ -25,3 +25,15 @@ d'occupation des admissions reste `OccupancyService`.
 
 Validation : suites store/transfer/contrats, pure Go et race detector ciblés ;
 les vérifications globales sont exécutées après les tickets de la phase.
+
+## REF-001 — Contrats de conflit route
+
+`model.HasRouteConflict` est l'unique calcul Go utilisé par les deux chemins
+de signalisation. Le prédicat SQL et les écritures conditionnelles de réservation
+et d'activation sont inchangés. Un aiguillage partagé reste un conflit, y compris
+avec la même position demandée. Occupation et confirmation restent indépendantes.
+
+Une table commune de 35 cas compare modèle, décisions de signalisation et
+SQLite : conflits directs/inverses, cantons et aiguillages communs, soi-même,
+états idle/reserved/active/absent/inconnu. Les tests de concurrence indépendante
+et d'occupation tardive sont rejoués, avec cinq répétitions sous race detector.

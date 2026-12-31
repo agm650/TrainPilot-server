@@ -218,25 +218,7 @@ func (s *SignalService) signalRuleContextLocked(r *signalRuntime, snapshot Occup
 }
 
 func signalRouteConflict(route model.RouteDefinition, snapshot store.SignalRoutingSnapshot) bool {
-	for id, other := range snapshot.Definitions {
-		if id == route.ID || (snapshot.Routes[id].State != "active" && snapshot.Routes[id].State != "reserved") {
-			continue
-		}
-		if containsID(route.ConflictRouteIDs, id) || containsID(other.ConflictRouteIDs, route.ID) {
-			return true
-		}
-		for _, id := range route.BlockIDs {
-			if containsID(other.BlockIDs, id) {
-				return true
-			}
-		}
-		for id := range route.TurnoutStates {
-			if _, found := other.TurnoutStates[id]; found {
-				return true
-			}
-		}
-	}
-	return false
+	return model.HasRouteConflict(route, snapshot.Definitions, snapshot.Routes)
 }
 
 func (s *SignalService) calculateDeclarativeLocked(r *signalRuntime, input BALSignalInput, ctx signalRuleContext, now time.Time) BALDecision {
