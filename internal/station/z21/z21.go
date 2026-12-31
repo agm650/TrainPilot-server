@@ -2,7 +2,6 @@ package z21
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
@@ -61,12 +60,6 @@ type Driver struct {
 	lastStatus              *station.Status
 	done                    chan struct{}
 	closeOnce               sync.Once
-}
-
-type systemState struct {
-	mainCurrent, programmingCurrent, filteredMainCurrent, temperature int16
-	supplyVoltage, trackVoltage                                       uint16
-	centralState, centralStateEx, capabilities                        byte
 }
 
 var _ station.CommandStation = (*Driver)(nil)
@@ -259,51 +252,6 @@ func (d *Driver) Capabilities() station.Capabilities {
 	}
 	return caps
 }
-func xor(data []byte) byte {
-	var out byte
-	for _, b := range data {
-		out ^= b
-	}
-	return out
-}
-func xbus(payload ...byte) []byte {
-	record := make([]byte, 4+len(payload)+1)
-	binary.LittleEndian.PutUint16(record[0:2], uint16(len(record)))
-	binary.LittleEndian.PutUint16(record[2:4], 0x0040)
-	copy(record[4:], payload)
-	record[len(record)-1] = xor(payload)
-	return record
-}
-
-func linearAddressToFAddress(address int) (uint16, error) {
-	if address < station.MinBasicAccessoryAddress || address > station.MaxBasicAccessoryAddress {
-		return 0, fmt.Errorf("%w: got %d, want %d..%d", station.ErrInvalidAccessoryAddress, address, station.MinBasicAccessoryAddress, station.MaxBasicAccessoryAddress)
-	}
-	return uint16(address - 1), nil
-}
-
-func fAddressToLinearAddress(fAddress uint16) (int, error) {
-	address := int(fAddress) + 1
-	if address < station.MinBasicAccessoryAddress || address > station.MaxBasicAccessoryAddress {
-		return 0, fmt.Errorf("%w: z21 FAdr %d", station.ErrInvalidAccessoryAddress, fAddress)
-	}
-	return address, nil
-}
-
-func turnoutCommandPacket(fAddress uint16, position station.AccessoryPosition, activate bool) []byte {
-	db2 := byte(0x80 | 0x20) // 1 0 Q 0 A 0 0 P, with Q=1.
-	if activate {
-		db2 |= 0x08
-	}
-	if position == station.AccessoryPosition2 {
-		db2 |= 0x01
-	}
-	return xbus(lanXSetTurnout, byte(fAddress>>8), byte(fAddress), db2)
-}
-
-func turnoutInfoRequestPacket(fAddress uint16) []byte {
-	return xbus(lanXGetTurnoutInfo, byte(fAddress>>8), byte(fAddress))
-}
 
 func waitForPulse(ctx context.Context, duration time.Duration) error {
 	timer := time.NewTimer(duration)
@@ -314,19 +262,6 @@ func waitForPulse(ctx context.Context, duration time.Duration) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-}
-func lan(header uint16, payload ...byte) []byte {
-	record := make([]byte, 4+len(payload))
-	binary.LittleEndian.PutUint16(record[0:2], uint16(len(record)))
-	binary.LittleEndian.PutUint16(record[2:4], header)
-	copy(record[4:], payload)
-	return record
-}
-
-func broadcastFlagsPacket() []byte {
-	payload := make([]byte, 4)
-	binary.LittleEndian.PutUint32(payload, broadcastFlags)
-	return lan(lanSetBroadcastFlags, payload...)
 }
 
 func (d *Driver) initializeFeedback(ctx context.Context) error {
@@ -607,18 +542,16 @@ func (d *Driver) parse(data []byte) {
 }
 
 func (d *Driver) parseConnection(c *net.UDPConn, generation, powerGeneration uint64, data []byte) {
-	for len(data) >= 4 {
-		length := int(binary.LittleEndian.Uint16(data[:2]))
-		if length < 4 || length > len(data) {
+	for len(data) > 0 {
+		record, rest, ok := decodeLANRecord(data)
+		if !ok {
 			return
 		}
-		header := binary.LittleEndian.Uint16(data[2:4])
-		payload := data[4:length]
-		valid := header != 0x0040 || (len(payload) > 0 && xor(payload) == 0)
-		if !valid {
-			data = data[length:]
+		data = rest
+		if !record.valid {
 			continue
 		}
+		header, payload := record.header, record.payload
 		d.mu.Lock()
 		if d.closed || d.conn != c || d.feedbackGeneration != generation || d.feedbackPowerGeneration != powerGeneration {
 			d.mu.Unlock()
@@ -646,43 +579,18 @@ func (d *Driver) parseConnection(c *net.UDPConn, generation, powerGeneration uin
 			}
 			d.rbusReceived[group] = true
 			d.mu.Unlock()
-			inputs := make([]station.FeedbackInput, 0, rbusInputsPerGroup)
-			for i := 1; i < len(payload); i++ {
-				bits := payload[i]
-				for bit := 0; bit < 8; bit++ {
-					addr := group*rbusInputsPerGroup + (i-1)*8 + bit + 1
-					inputs = append(inputs, station.FeedbackInput{Address: addr, Active: bits&(1<<bit) != 0})
-				}
-			}
+			inputs := decodeRBusInputs(payload)
 			d.publish(station.FeedbackEvent{Source: "z21-rbus", Kind: "occupancy", Generation: generation, PowerGeneration: powerGeneration, Inputs: inputs})
 		}
-		data = data[length:]
 	}
 }
 
 func (d *Driver) parseTurnoutInfo(payload []byte) {
-	fAddress := uint16(payload[1])<<8 | uint16(payload[2])
-	address, err := fAddressToLinearAddress(fAddress)
-	if err != nil {
+	fAddress, event, ok := decodeTurnoutInfo(payload)
+	if !ok {
 		return
 	}
-	event := station.AccessoryStateEvent{
-		Address:    address,
-		Quality:    station.AccessoryReportStation,
-		ObservedAt: time.Now(),
-	}
-	switch payload[3] & 0x03 {
-	case 0x00:
-		event.State = station.AccessoryReportUnknown
-	case 0x01:
-		event.State = station.AccessoryReportKnown
-		event.Position = station.AccessoryPosition1
-	case 0x02:
-		event.State = station.AccessoryReportKnown
-		event.Position = station.AccessoryPosition2
-	case 0x03:
-		event.State = station.AccessoryReportInvalid
-	}
+	event.ObservedAt = time.Now()
 	d.publishAccessoryState(fAddress, event)
 }
 
@@ -736,34 +644,6 @@ func (d *Driver) removeAccessoryWaiter(fAddress uint16, target chan station.Acce
 			d.accessoryWaiters[fAddress] = waiters
 		}
 		return
-	}
-}
-
-func parseSystemState(payload []byte) systemState {
-	return systemState{
-		mainCurrent:         int16(binary.LittleEndian.Uint16(payload[0:2])),
-		programmingCurrent:  int16(binary.LittleEndian.Uint16(payload[2:4])),
-		filteredMainCurrent: int16(binary.LittleEndian.Uint16(payload[4:6])),
-		temperature:         int16(binary.LittleEndian.Uint16(payload[6:8])),
-		supplyVoltage:       binary.LittleEndian.Uint16(payload[8:10]),
-		trackVoltage:        binary.LittleEndian.Uint16(payload[10:12]),
-		centralState:        payload[12], centralStateEx: payload[13], capabilities: payload[15],
-	}
-}
-
-func statusFromSystemState(s systemState) station.Status {
-	power := "on"
-	if s.centralState&0x02 != 0 {
-		power = "off"
-	}
-	return station.Status{
-		TrackPower: power, EmergencyStop: s.centralState&0x01 != 0,
-		ShortCircuit: s.centralState&0x04 != 0, ProgrammingMode: s.centralState&0x20 != 0,
-		MainCurrentMilliAmps: s.mainCurrent, ProgrammingCurrentMilliAmps: s.programmingCurrent,
-		FilteredMainCurrentMilliAmps: s.filteredMainCurrent, TemperatureCelsius: s.temperature,
-		SupplyVoltageMilliVolts: s.supplyVoltage, TrackVoltageMilliVolts: s.trackVoltage,
-		HighTemperature: s.centralStateEx&0x01 != 0, PowerLost: s.centralStateEx&0x02 != 0,
-		ExternalShortCircuit: s.centralStateEx&0x04 != 0, InternalShortCircuit: s.centralStateEx&0x08 != 0,
 	}
 }
 
