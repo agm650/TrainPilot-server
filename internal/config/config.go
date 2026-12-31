@@ -13,6 +13,19 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/station"
 )
 
+type DatabaseConfig struct {
+	Backend     string `json:"backend,omitempty"`
+	Path        string `json:"path"`
+	JournalMode string `json:"journalMode"`
+}
+
+func (d DatabaseConfig) ValidateBackend() error {
+	if d.Backend != "" && d.Backend != "sqlite" {
+		return errors.New("database.backend is unsupported; only sqlite is available")
+	}
+	return nil
+}
+
 type Config struct {
 	Shutdown struct {
 		Timeout     time.Duration `json:"-"`
@@ -39,11 +52,8 @@ type Config struct {
 		Socket string `json:"socket"`
 		Mode   uint32 `json:"mode"`
 	} `json:"admin"`
-	Database struct {
-		Path        string `json:"path"`
-		JournalMode string `json:"journalMode"`
-	} `json:"database"`
-	Station struct {
+	Database DatabaseConfig `json:"database"`
+	Station  struct {
 		Driver               string                       `json:"driver"`
 		Address              string                       `json:"address"`
 		Port                 int                          `json:"port"`
@@ -90,6 +100,7 @@ type Config struct {
 func Default() Config {
 	var c Config
 	c.Shutdown.Timeout = 10 * time.Second
+	c.Database.Backend = "sqlite"
 	c.Logging.Format = "text"
 	c.Logging.Level = "info"
 	c.HTTP.Listen = "127.0.0.1:8080"
@@ -126,6 +137,12 @@ func Load(path string) (Config, error) {
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
 		return c, err
+	}
+	if err := c.Database.ValidateBackend(); err != nil {
+		return c, err
+	}
+	if c.Database.Backend == "" {
+		c.Database.Backend = "sqlite"
 	}
 	if c.Logging.Format != "text" && c.Logging.Format != "json" {
 		return c, errors.New("logging.format must be text or json")

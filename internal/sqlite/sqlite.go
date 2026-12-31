@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
@@ -44,6 +45,7 @@ func init() {
 type Result = sql.Result
 
 type DB struct {
+	closed              atomic.Bool
 	db                  *sql.DB
 	transactionObserver TransactionObserver
 }
@@ -73,7 +75,8 @@ func Open(path string) (*DB, error) {
 
 // OpenWithJournalMode configures the single SQLite connection. MEMORY is
 // intended for explicitly selected databases with a restoration plan.
-func OpenWithJournalMode(path, journalMode string) (*DB, error) {
+func OpenWithJournalMode(path, journalMode string) (out *DB, err error) {
+	defer func() { err = classifyError(err) }()
 	if journalMode != "wal" && journalMode != "memory" {
 		return nil, fmt.Errorf("unsupported SQLite journal mode %q", journalMode)
 	}
@@ -119,11 +122,13 @@ func (d *DB) Close() error {
 	if d == nil || d.db == nil {
 		return nil
 	}
-	return d.db.Close()
+	d.closed.Store(true)
+	return d.classify(d.db.Close())
 }
 
 func (d *DB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	return d.db.ExecContext(ctx, query, args...)
+	result, err := d.db.ExecContext(ctx, query, args...)
+	return result, d.classify(err)
 }
 
 // WithBusyTimeout temporarily shortens SQLite's lock wait on the leased
@@ -159,18 +164,23 @@ func (d *DB) WithBusyTimeout(ctx context.Context, timeout time.Duration, use fun
 	return use(conn)
 }
 
-func (d *DB) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	return d.db.QueryContext(ctx, query, args...)
+func (d *DB) QueryContext(ctx context.Context, query string, args ...any) (*Rows, error) {
+	rows, err := d.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, d.classify(err)
+	}
+	return &Rows{Rows: rows, classify: d.classify}, nil
 }
 
-func (d *DB) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
-	return d.db.QueryRowContext(ctx, query, args...)
+func (d *DB) QueryRowContext(ctx context.Context, query string, args ...any) *Row {
+	return &Row{Row: d.db.QueryRowContext(ctx, query, args...), classify: d.classify}
 }
 
 // WithTransaction executes fn in a BEGIN IMMEDIATE transaction. BEGIN
 // IMMEDIATE acquires the write reservation at the start of the operation, which
 // makes conflicts deterministic for imports and other multi-statement writes.
 func (d *DB) WithTransaction(ctx context.Context, fn func(*Tx) error) (err error) {
+	defer func() { err = d.classify(err) }()
 	result := "begin_error"
 	defer func() {
 		if d.transactionObserver != nil {
@@ -264,10 +274,11 @@ func (tx *Tx) ExecContext(ctx context.Context, query string, args ...any) (sql.R
 		return nil, err
 	}
 
-	return tx.conn.ExecContext(ctx, query, args...)
+	result, err := tx.conn.ExecContext(ctx, query, args...)
+	return result, classifyError(err)
 }
 
-func (tx *Tx) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+func (tx *Tx) QueryContext(ctx context.Context, query string, args ...any) (*Rows, error) {
 	if tx == nil || tx.conn == nil {
 		return nil, errors.New("invalid transaction")
 	}
@@ -277,5 +288,9 @@ func (tx *Tx) QueryContext(ctx context.Context, query string, args ...any) (*sql
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return tx.conn.QueryContext(ctx, query, args...)
+	rows, err := tx.conn.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, classifyError(err)
+	}
+	return &Rows{Rows: rows, classify: classifyError}, nil
 }

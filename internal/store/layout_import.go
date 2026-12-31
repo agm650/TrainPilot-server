@@ -30,7 +30,6 @@ func (s *Store) importLayout(ctx context.Context, layout model.LayoutDefinition,
 }
 
 func (s *Store) importLayoutVersion(ctx context.Context, layout model.LayoutDefinition, replace, dryRun bool, version int, plan *LayoutImportPlan) (err error) {
-	defer func() { err = classifyLayoutError(err) }()
 	validatedLayout, err := domain.NormalizeLayoutRequest(layout)
 	if err != nil {
 		return err

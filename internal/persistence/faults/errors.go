@@ -21,6 +21,7 @@ var ErrSessionExpired = errors.New("session expired before rotation")
 var ErrPresentationRevisionConflict = errors.New("layout presentation revision conflict")
 var ErrTransactionUncertain = errors.New("sqlite transaction rollback failed")
 var ErrConstraint = errors.New("persistence constraint violated")
+var ErrUnavailable = errors.New("persistence unavailable")
 
 type classified struct{ cause, kind error }
 

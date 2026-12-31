@@ -210,3 +210,15 @@ la compatibilité interne. Les fixtures ne gonflent pas les interfaces de produc
 Services, API et Transfer n'importent plus SQLite ni le store concret. Le mapping
 de contrainte de layout appartient à l'adaptateur. Les contrats HTTP, diagnostics,
 transactions et politiques restrictives sont conservés.
+
+## REF-028 — Sélection, erreurs et qualification de backend
+
+Le sélecteur optionnel conserve SQLite par défaut et refuse les autres valeurs
+avant toute ouverture/migration. Les erreurs immédiates et différées sont classées
+dans l'adaptateur. La vérification des sauvegardes et les collecteurs SQLite sont
+isolés, avec conservation du format et des métriques existants.
+
+[Le contrat commun](PERSISTENCE_BACKENDS.md) s'exécute réellement sur SQLite avec
+des connexions indépendantes, y compris les issues incertaines. Aucun backend
+serveur n'est ajouté. Les tests de panne, de mode dégradé, de sélection et les
+suites concernées passent sous race detector et CGO=0.

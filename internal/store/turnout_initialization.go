@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"time"
 
@@ -12,7 +11,7 @@ import (
 )
 
 type initializationReader interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryContext(context.Context, string, ...any) (*sqlite.Rows, error)
 }
 
 func readTurnoutInitialization(ctx context.Context, db initializationReader, id string) ([]model.TurnoutInitializationStep, error) {

@@ -22,6 +22,7 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/application"
 	"github.com/agm650/TrainPilot-server/internal/buildinfo"
 	"github.com/agm650/TrainPilot-server/internal/config"
+	"github.com/agm650/TrainPilot-server/internal/database"
 	"github.com/agm650/TrainPilot-server/internal/instance"
 	"github.com/agm650/TrainPilot-server/internal/logfile"
 	"github.com/agm650/TrainPilot-server/internal/model"
@@ -30,7 +31,6 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/station/dccex"
 	"github.com/agm650/TrainPilot-server/internal/station/simulator"
 	"github.com/agm650/TrainPilot-server/internal/station/z21"
-	"github.com/agm650/TrainPilot-server/internal/store"
 )
 
 func main() {
@@ -156,7 +156,7 @@ func serve(args []string) (result error) {
 	}
 	defer releaseDatabase()
 	stage = "database_open"
-	db, err := store.OpenWithJournalMode(cfg.Database.Path, cfg.Database.JournalMode)
+	db, err := database.Open(cfg.Database)
 	if err != nil {
 		return err
 	}

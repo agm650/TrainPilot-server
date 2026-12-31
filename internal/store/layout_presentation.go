@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 
@@ -17,7 +16,7 @@ func (s *Store) GetLayoutPresentation(ctx context.Context) (model.LayoutPresenta
 }
 
 type presentationReader interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryContext(context.Context, string, ...any) (*sqlite.Rows, error)
 }
 
 func readLayoutPresentation(ctx context.Context, reader presentationReader) (model.LayoutPresentation, error) {

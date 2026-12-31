@@ -5,11 +5,14 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,6 +23,57 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/store"
 )
+
+func TestUnknownBackendIsRejectedBeforeBackupOrRestoreOpensDatabase(t *testing.T) {
+	root := t.TempDir()
+	configBytes := []byte(`{"database":{"backend":"postgresql","path":"` + filepath.Join(root, "must-not-exist.db") + `"}}`)
+	cfg := filepath.Join(root, "config.json")
+	if err := os.WriteFile(cfg, configBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Create(cfg, filepath.Join(root, "backup.tar.gz")); err == nil || !strings.Contains(err.Error(), "database.backend") {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "must-not-exist.db.lock")); !os.IsNotExist(err) {
+		t.Fatal("unknown backend acquired a SQLite lock", err)
+	}
+	files := map[string][]byte{"config.json": configBytes, "database.db": []byte("not a SQLite database")}
+	manifest := Manifest{Format: 1, Files: map[string]File{}}
+	for name, data := range files {
+		sum := sha256.Sum256(data)
+		manifest.Files[name] = File{Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:])}
+	}
+	data, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["manifest.json"] = data
+	path := filepath.Join(root, "unsupported.tar.gz")
+	output, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := gzip.NewWriter(output)
+	writer := tar.NewWriter(z)
+	for name, data := range files {
+		if err := writer.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: int64(len(data))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := writer.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(writer.Close(), z.Close(), output.Close()); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(root, "restore")
+	if err := Restore(path, destination); err == nil || !strings.Contains(err.Error(), "database.backend") {
+		t.Fatal("restore inspected SQLite before selecting backend", err)
+	}
+	if _, err := os.Stat(destination); !os.IsNotExist(err) {
+		t.Fatal("partial restore retained", err)
+	}
+}
 
 func fixture(t *testing.T) (string, string) {
 	t.Helper()

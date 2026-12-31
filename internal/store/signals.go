@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,7 +11,7 @@ import (
 )
 
 type signalReader interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryContext(context.Context, string, ...any) (*sqlite.Rows, error)
 }
 
 func readSignalProfiles(ctx context.Context, reader signalReader) ([]model.SignalProfile, error) {

@@ -37,7 +37,7 @@ func (s *Store) Migrate(ctx context.Context) (err error) {
 }
 
 type migrationReader interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryContext(context.Context, string, ...any) (*sqlite.Rows, error)
 }
 
 func schemaVersion(ctx context.Context, reader migrationReader) (int, error) {

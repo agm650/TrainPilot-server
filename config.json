@@ -16,6 +16,7 @@
     "mode": 432
   },
   "database": {
+    "backend": "sqlite",
     "path": "./dcc-control.db"
   },
   "shutdown": {

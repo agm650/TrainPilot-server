@@ -11,6 +11,9 @@ import (
 
 func TestDefault(t *testing.T) {
 	cfg := Default()
+	if cfg.Database.Backend != "sqlite" {
+		t.Fatal("backend default", cfg.Database.Backend)
+	}
 	if cfg.Shutdown.Timeout != 10*time.Second {
 		t.Fatal("shutdown default", cfg.Shutdown.Timeout)
 	}
@@ -40,6 +43,21 @@ func TestDefault(t *testing.T) {
 	}
 	if cfg.Turnout.ConfirmationTimeout != 2*time.Second {
 		t.Fatalf("turnout confirmationTimeout=%v", cfg.Turnout.ConfirmationTimeout)
+	}
+}
+
+func TestBackendSelectorCompatibilityAndUnknownRefusal(t *testing.T) {
+	for _, body := range []string{`{}`, `{"database":{"backend":""}}`, `{"database":{"backend":"sqlite"}}`} {
+		cfg, err := Load(writeConfig(t, body))
+		if err != nil || cfg.Database.Backend != "sqlite" {
+			t.Fatal(cfg.Database, err)
+		}
+	}
+	for _, backend := range []string{"postgresql", "mariadb", "SQLite", "sqlite "} {
+		_, err := Load(writeConfig(t, `{"database":{"backend":"`+backend+`"}}`))
+		if err == nil || !strings.Contains(err.Error(), "database.backend") {
+			t.Fatal(backend, err)
+		}
 	}
 }
 

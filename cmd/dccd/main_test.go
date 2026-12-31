@@ -6,12 +6,30 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/config"
 	"github.com/agm650/TrainPilot-server/internal/station"
 )
+
+func TestServeRejectsUnknownBackendBeforeAcquiringStorage(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "database.db")
+	cfg := filepath.Join(root, "config.json")
+	if err := os.WriteFile(cfg, []byte(`{"database":{"backend":"unsupported","path":"`+path+`"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := serve([]string{"--config", cfg}); err == nil || !strings.Contains(err.Error(), "database.backend") {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"", ".lock", "-wal", "-shm"} {
+		if _, err := os.Stat(path + suffix); !os.IsNotExist(err) {
+			t.Fatal("storage created before backend refusal", suffix, err)
+		}
+	}
+}
 
 func TestLoadServeConfigFeedbackLogging(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
