@@ -82,11 +82,14 @@ func New(auth *service.AuthService, control *service.ControlService, railway *se
 	return x
 }
 func (s *Server) Handler() http.Handler {
-	handler := securityHeaders(s.trackRequests(s.mux))
+	var handler http.Handler = s.mux
 	if s.metrics != nil {
 		handler = s.metrics.HTTPMiddleware(handler)
 	}
-	return observability.LogHTTP(s.logger, handler)
+	handler = observability.LogHTTP(s.logger, handler)
+	// Clone the request context before instrumentation. ServeMux writes Pattern
+	// on that same request, including before the WebSocket Hijack callbacks.
+	return securityHeaders(s.trackRequests(handler))
 }
 func (s *Server) register(testAPI bool) {
 	s.mux.HandleFunc("GET /healthz", s.health)
