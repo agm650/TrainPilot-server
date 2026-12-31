@@ -101,3 +101,22 @@ mappings d'erreurs restent gelés. L'audit agrégé et les métriques distinguen
 `rate_limited` sans dimensions utilisateur/IP. Les tests couvrent bornes temporelles,
 casse/IP mappées, compteurs saturés, annulation, admission concurrente réelle,
 réponses HTTP génériques et emergency STOP d'une session déjà authentifiée.
+
+## REF-015b — Purge sûre des sessions
+
+Le moteur reçoit des lots bornés, un cutoff et un curseur. Seules les sessions
+révoquées depuis la rétention, ou dont les deux jetons ont expiré depuis celle-ci,
+sont examinées. Les dates historiques à fractions/offsets utilisent la collation
+chronologique ; une date illisible interrompt le lot sans suppression partielle.
+
+Les leases de tout état (y compris historiques), réservations et références
+d'audit nécessaires protègent la session. Les requêtes HTTP et WebSockets épinglent
+leur session jusqu'à la fin des hooks. Une admission est coordonnée avec chaque
+lot, sans tenir le verrou pendant toute la connexion. L'attente est annulable et
+le lot est borné à 50 ms pour préserver l'admission des commandes de sécurité.
+
+Sélection, revalidation et suppressions sont transactionnelles. Le diagnostic
+ne supprime rien ; échecs et rollback annulent le lot. Une issue incertaine reste
+signalée. Les tests couvrent bornes, refresh valide, révocation, références,
+requête en cours, pagination, idempotence, FK, dates malformées et panne injectée.
+Le déclenchement configuré, les sauvegardes et la CLI sont intégrés dans REF-023.

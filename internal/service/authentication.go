@@ -8,6 +8,7 @@ import (
 
 	"github.com/agm650/TrainPilot-server/internal/auth"
 	"github.com/agm650/TrainPilot-server/internal/clock"
+	"github.com/agm650/TrainPilot-server/internal/coordination"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/persistence"
@@ -32,10 +33,11 @@ type AuthService struct {
 	clock                 clock.Clock
 	accessTTL, refreshTTL time.Duration
 	loginLimiter          *loginLimiter
+	sessionReferences     *coordination.SessionReferences
 }
 
 func NewAuthService(s AuthenticationRepository, u *UserService, c clock.Clock, access, refresh time.Duration) *AuthService {
-	return &AuthService{store: s, users: u, clock: c, accessTTL: access, refreshTTL: refresh, loginLimiter: newLoginLimiter(auth.DefaultLoginPolicy(), c)}
+	return &AuthService{store: s, users: u, clock: c, accessTTL: access, refreshTTL: refresh, loginLimiter: newLoginLimiter(auth.DefaultLoginPolicy(), c), sessionReferences: coordination.NewSessionReferences()}
 }
 func (a *AuthService) SetMetrics(metrics *observability.Metrics) { a.metrics = metrics }
 func (a *AuthService) SetLogger(logger *slog.Logger)             { a.logger = logger }

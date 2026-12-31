@@ -103,11 +103,12 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			writeProblem(w, http.StatusUnauthorized, "missing_token", "Bearer token required")
 			return
 		}
-		user, sess, err := s.auth.Authenticate(r.Context(), parts[1])
+		user, sess, release, err := s.auth.AuthenticatePinned(r.Context(), parts[1])
 		if err != nil {
 			writeAuthenticationProblem(w, err, authenticationBearer)
 			return
 		}
+		defer release()
 		ctx := context.WithValue(r.Context(), userKey, user)
 		ctx = context.WithValue(ctx, sessionKey, sess)
 		s.auditConfiguration(next, w, r.WithContext(ctx), user)
