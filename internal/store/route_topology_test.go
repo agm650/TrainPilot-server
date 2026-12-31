@@ -99,7 +99,7 @@ func TestImportLayoutAllowsAdditionalRouteProtectionWarnings(t *testing.T) {
 	}
 }
 
-func TestMigrateLegacyRouteEndpoints(t *testing.T) {
+func TestRejectLegacyRouteSchemaWithoutChanges(t *testing.T) {
 	ctx := context.Background()
 	db, err := sqlite.Open(":memory:")
 	if err != nil {
@@ -118,17 +118,5 @@ func TestMigrateLegacyRouteEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &Store{DB: db}
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
-	var entry, exit string
-	if err := db.QueryRowContext(ctx, `SELECT entry_node_id,exit_node_id FROM routes WHERE id='legacy'`).Scan(&entry, &exit); err != nil {
-		t.Fatal(err)
-	}
-	if entry != "" || exit != "" {
-		t.Fatalf("legacy endpoints=%q,%q", entry, exit)
-	}
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("second migration: %v", err)
-	}
+	assertRejectedSchemaUnchanged(t, store)
 }

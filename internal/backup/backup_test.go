@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -126,7 +127,7 @@ func TestOfflineBackupRestoresLocalBindingsWithoutOverwriting(t *testing.T) {
 	}
 }
 
-func TestRestoredLegacySchemaMigratesOnOpen(t *testing.T) {
+func TestRestoredExperimentalSchemaIsRejectedWithoutDataLoss(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "legacy.db")
 	db, err := sqlite.Open(source)
@@ -152,14 +153,67 @@ func TestRestoredLegacySchemaMigratesOnOpen(t *testing.T) {
 	if err := Restore(archive, destination); err != nil {
 		t.Fatal(err)
 	}
-	migrated, err := store.Open(filepath.Join(destination, "database.db"))
+	_, err = store.Open(filepath.Join(destination, "database.db"))
+	if !errors.Is(err, store.ErrUnsupportedSchema) {
+		t.Fatalf("experimental schema accepted: %v", err)
+	}
+	raw, err := sqlite.Open(filepath.Join(destination, "database.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer migrated.Close()
-	locos, err := migrated.ListLocomotives(context.Background())
-	if err != nil || len(locos) != 1 || locos[0].Name != "Legacy" || len(locos[0].Functions) != 0 {
-		t.Fatal(locos, err)
+	defer raw.Close()
+	var name string
+	if err := raw.QueryRowContext(context.Background(), "SELECT name FROM locomotives WHERE id='old'").Scan(&name); err != nil || name != "Legacy" {
+		t.Fatalf("restored data changed: name=%s err=%v", name, err)
+	}
+}
+
+func TestOfflineBackupRestoresAndAdoptsUnversionedApplication120(t *testing.T) {
+	cfg, source := fixture(t)
+	ctx := context.Background()
+	raw, err := sqlite.Open(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.ExecContext(ctx, "PRAGMA user_version=0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "baseline.tar.gz")
+	if err := Create(cfg, archive); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(t.TempDir(), "restored")
+	if err := Restore(archive, destination); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := store.Open(filepath.Join(destination, "database.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	var version int
+	if err := restored.DB.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != store.SQLiteSchemaVersion {
+		t.Fatalf("version=%d err=%v", version, err)
+	}
+	bindings, err := restored.ListDCCEXTurnoutBindings(ctx, "bench")
+	if err != nil || len(bindings) == 0 || bindings[0].CreatedAddress == 0 {
+		t.Fatalf("bindings=%+v err=%v", bindings, err)
+	}
+	user, err := restored.GetUserByUsername(ctx, "operator")
+	if err != nil || user.PasswordHash != "test-hash" {
+		t.Fatal("user was not preserved", err)
+	}
+	// Adoption changes only the restored copy. The offline source stays at zero.
+	raw, err = sqlite.Open(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if err := raw.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 0 {
+		t.Fatalf("source version=%d err=%v", version, err)
 	}
 }
 

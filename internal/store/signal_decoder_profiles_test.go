@@ -28,18 +28,15 @@ func decoderLayout() model.LayoutDefinition {
 	return l
 }
 
-func TestSignalDecoderMigrationCloneAndPlacementPreservation(t *testing.T) {
+func TestSignalDecoderBaselineCloneAndPlacementPreservation(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "decoder.db")
 	db, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Existing databases gain the table without changing inline endpoints.
+	// Reopening the supported baseline preserves inline endpoints.
 	if err := db.ImportLayout(ctx, signalTestLayout(), true); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.DB.ExecContext(ctx, `DROP TABLE signal_decoder_profiles`); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()

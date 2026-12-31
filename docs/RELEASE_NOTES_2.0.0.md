@@ -19,9 +19,22 @@ Le CHANGELOG sera figé et daté lors de la décision de publication.
 
 ## Compatibilité et migration
 
-HTTP **1.28.0**, Events **1.20.0**, layout **12**, matériel roulant **7**.
+**Breaking change SQLite — REF-005.** Les migrations sont désormais embarquées
+et versionnées par `PRAGMA user_version`, initialement **1**. Le schéma non
+versionné de la référence application **1.2.0**, commit
+`d3b4e7b7153862e0b32bafbc361b4fed73275b2e`, est adopté sans perte de données.
+Les variantes expérimentales antérieures ou modifiées sont refusées ; aucune
+donnée n'est effacée automatiquement. Sauvegarder l'installation arrêtée puis
+valider la mise à jour sur une copie. Pour une variante refusée, exporter avec
+l'ancien binaire et réimporter dans une base neuve. Les comptes et bindings
+locaux exigent la sauvegarde complète, pas seulement le layout. Le retour
+arrière utilise le binaire précédent avec sa copie pré-migration.
+Voir [la procédure détaillée](SQLITE_MIGRATIONS.md).
+Les versions HTTP/événements et les archives restent indépendantes.
+
+HTTP **1.34.0**, Events **1.26.0**, layout **16**, matériel roulant **7**.
 Les minimums clients restent HTTP 1.0.0 et Events 1.3.0. Les anciennes archives
-layout 1 à 11 restent lisibles ; un client doit tolérer les nouveaux champs
+layout 1 à 15 restent lisibles ; un client doit tolérer les nouveaux champs
 optionnels et consulter les capacités courantes de la centrale.
 
 Avant mise à jour, suivre la [sauvegarde](BACKUP_RESTORE.md). Les migrations

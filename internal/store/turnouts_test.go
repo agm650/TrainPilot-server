@@ -11,7 +11,7 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/station"
 )
 
-func TestMigrateLegacyTurnoutSchema(t *testing.T) {
+func TestRejectLegacyTurnoutSchemaWithoutChanges(t *testing.T) {
 	ctx := context.Background()
 	db, err := sqlite.Open(":memory:")
 	if err != nil {
@@ -41,54 +41,7 @@ func TestMigrateLegacyTurnoutSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &Store{DB: db}
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
-	turnout, err := store.GetTurnout(ctx, "legacy-12")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if turnout.Name != "Legacy turnout" || turnout.Kind != model.TurnoutKindSimple || turnout.DesiredPosition != "straight" || turnout.ReportedPosition != "diverging" {
-		t.Fatalf("unexpected migrated turnout: %+v", turnout)
-	}
-	if turnout.ReportedStatus != "known" || turnout.Quality != "assumed" || turnout.CommandStatus != model.TurnoutCommandIdle {
-		t.Fatalf("unexpected migrated runtime state: %+v", turnout)
-	}
-	if len(turnout.Endpoints) != 1 || turnout.Endpoints[0].ID != "main" || turnout.Endpoints[0].LinearAddress != 12 {
-		t.Fatalf("unexpected migrated endpoints: %+v", turnout.Endpoints)
-	}
-	if len(turnout.Positions) != 2 {
-		t.Fatalf("migrated positions = %+v", turnout.Positions)
-	}
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("second migration: %v", err)
-	}
-	var block model.Block
-	if err := db.QueryRowContext(ctx, `SELECT id,name,occupied FROM blocks WHERE id='legacy-block'`).Scan(&block.ID, &block.Name, &block.Occupied); err != nil {
-		t.Fatal(err)
-	}
-	if block.Name != "Legacy block" || !block.Occupied {
-		t.Fatalf("legacy block changed during migration: %+v", block)
-	}
-	for table, want := range map[string]int{
-		"turnout_endpoints":            1,
-		"turnout_positions":            2,
-		"turnout_position_endpoints":   2,
-		"topology_nodes":               0,
-		"track_sections":               0,
-		"turnout_topologies":           0,
-		"turnout_topology_ports":       0,
-		"turnout_topology_positions":   0,
-		"turnout_topology_connections": 0,
-	} {
-		var got int
-		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table).Scan(&got); err != nil {
-			t.Fatal(err)
-		}
-		if got != want {
-			t.Fatalf("%s rows = %d, want %d", table, got, want)
-		}
-	}
+	assertRejectedSchemaUnchanged(t, store)
 }
 
 func TestCompoundTurnoutPersistenceRoundTrip(t *testing.T) {

@@ -50,7 +50,9 @@ transaction et de conserver l'atomicité des imports.
 
 ## Compatibilité des bases existantes
 
-Le changement concerne le pilote Go, pas le format du fichier. Une base créée
-par la précédente implémentation SQLite reste une base SQLite standard. Avant
-une migration en production, conserver néanmoins une copie du fichier `.db` et
-de ses éventuels fichiers `-wal` et `-shm` après un arrêt propre du serveur.
+Le format reste SQLite standard. Le runner embarqué utilise désormais
+`user_version=1` et adopte uniquement le schéma de référence de l'application
+1.2.0. Les anciennes variantes expérimentales sont refusées sans conversion
+implicite. Voir [SQLITE_MIGRATIONS.md](SQLITE_MIGRATIONS.md).
+Avant mise à jour, conserver une sauvegarde hors ligne complète avec ses
+éventuels fichiers WAL/SHM et le binaire précédent.

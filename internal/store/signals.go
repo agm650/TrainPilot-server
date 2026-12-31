@@ -11,40 +11,6 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
 )
 
-func (s *Store) migrateSignalSchema(ctx context.Context) error {
-	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
-		for _, query := range []string{
-			`CREATE TABLE IF NOT EXISTS signal_decoder_profiles(id TEXT PRIMARY KEY, definition_json TEXT NOT NULL)`,
-			`CREATE TABLE IF NOT EXISTS signal_profiles(id TEXT PRIMARY KEY, definition_json TEXT NOT NULL)`,
-			`CREATE TABLE IF NOT EXISTS signals(
-			 id TEXT PRIMARY KEY,
-			 profile_id TEXT NOT NULL REFERENCES signal_profiles(id) ON DELETE RESTRICT,
-			 block_id TEXT NOT NULL REFERENCES blocks(id) DEFERRABLE INITIALLY DEFERRED,
-			 section_id TEXT NOT NULL REFERENCES track_sections(id) DEFERRABLE INITIALLY DEFERRED,
-			 entry_node_id TEXT NOT NULL REFERENCES topology_nodes(id) DEFERRABLE INITIALLY DEFERRED,
-			 downstream_signal_id TEXT REFERENCES signals(id) DEFERRABLE INITIALLY DEFERRED,
-			 endpoint_kind TEXT NOT NULL,
-			 linear_address INTEGER NOT NULL CHECK(linear_address BETWEEN 1 AND 2040),
-			 definition_json TEXT NOT NULL,
-			 UNIQUE(endpoint_kind,linear_address)
-			)`,
-			`CREATE TABLE IF NOT EXISTS layout_signal_positions(
-			 signal_id TEXT PRIMARY KEY REFERENCES signals(id) DEFERRABLE INITIALLY DEFERRED,
-			 x REAL NOT NULL,y REAL NOT NULL,rotation_degrees REAL NOT NULL,mirrored INTEGER NOT NULL
-			)`,
-			`CREATE TABLE IF NOT EXISTS layout_signal_anchors(
-			 signal_id TEXT PRIMARY KEY REFERENCES layout_signal_positions(signal_id) ON DELETE CASCADE,
-			 anchor_json TEXT NOT NULL
-			)`,
-		} {
-			if _, err := tx.ExecContext(ctx, query); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
 type signalReader interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }

@@ -87,6 +87,8 @@ modifiée par la nouvelle version. Conserver la copie ayant échoué pour diagno
 
 Les tests couvrent la restauration des comptes, profils, séquences et bindings,
 le refus en cours d’utilisation, le non-écrasement, la modification d’une archive,
-les chemins malveillants et l’ouverture migrante d’une structure antérieure de
-locomotives sans colonne de fonctions. Ils ne qualifient pas toutes les bases
+les chemins malveillants et l'adoption de la référence non versionnée de
+l'application 1.2.0. Les schémas expérimentaux sont refusés sans modifier leur
+contenu restauré. Voir [les migrations SQLite](SQLITE_MIGRATIONS.md).
+Ces tests ne qualifient pas toutes les bases
 historiques possibles ni les effets matériels d’un redémarrage.

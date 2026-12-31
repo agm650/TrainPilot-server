@@ -8,7 +8,7 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/model"
 )
 
-func TestOccupancyPowerDependencyMigrationAndPersistence(t *testing.T) {
+func TestOccupancyPowerDependencyBaselinePersistence(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "power.db")
 	db, err := Open(path)
@@ -17,9 +17,6 @@ func TestOccupancyPowerDependencyMigrationAndPersistence(t *testing.T) {
 	}
 	provider := model.OccupancyProvider{ID: "z21-rbus", Type: "current-detection", Priority: 100, Required: true}
 	if err := db.SetOccupancyProvider(ctx, provider); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.DB.ExecContext(ctx, `ALTER TABLE occupancy_providers DROP COLUMN track_power_dependent`); err != nil {
 		t.Fatal(err)
 	}
 	_ = db.Close()

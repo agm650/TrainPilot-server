@@ -21,7 +21,7 @@ func testSignalDefinition() model.SignalDefinition {
 	return model.SignalDefinition{ID: "s1", Name: "Signal", ProfileID: model.SignalProfileSNCFBAL3, Placement: model.SignalPlacement{TrackSectionID: "ab", EntryNodeID: "a"}, ProtectedBlockID: "block", Downstream: model.SignalDownstream{Kind: model.SignalDownstreamTerminal, Aspect: "S"}, Endpoint: model.SignalEndpoint{Kind: model.SignalEndpointDCCExtended, LinearAddress: 1, AspectCodes: map[model.SignalAspectID]int{"S": 0, "A": 7, "VL": 16}}}
 }
 
-func TestSignalPersistenceMigrationAndRestart(t *testing.T) {
+func TestSignalPersistenceBaselineAndRestart(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "layout.db")
 	s, err := Open(path)
@@ -29,13 +29,6 @@ func TestSignalPersistenceMigrationAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := s.ImportLayout(ctx, signalTestLayout(), true); err != nil {
-		t.Fatal(err)
-	}
-	// Simulate the existing pre-signalling database, preserving its layout.
-	if _, err := s.DB.ExecContext(ctx, `DROP TABLE signals`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.DB.ExecContext(ctx, `DROP TABLE signal_profiles`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

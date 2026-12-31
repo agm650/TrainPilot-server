@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
-	"github.com/agm650/TrainPilot-server/internal/sqlite"
 )
 
 func scanLease(scanner interface{ Scan(...any) error }) (model.ControlLease, error) {
@@ -203,35 +202,6 @@ func (s *Store) ReleaseLease(ctx context.Context, id, sessionID, reason string) 
 // Older stopping leases carried a grace deadline even when STOP failed.
 // Invalidate those deadlines exactly once and conservatively recover any
 // configured momentary function on a pre-upgrade live lease.
-func (s *Store) migrateLeaseStops(ctx context.Context) error {
-	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='lease_function_offs'")
-		if err != nil {
-			return err
-		}
-		exists := rows.Next()
-		if err := rows.Close(); err != nil {
-			return err
-		}
-		if err := rows.Err(); err != nil || exists {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `CREATE TABLE lease_function_offs (
-            lease_id TEXT NOT NULL REFERENCES control_leases(id) ON DELETE CASCADE,
-            address INTEGER NOT NULL, number INTEGER NOT NULL,
-            PRIMARY KEY(lease_id,number))`); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE control_leases SET release_after=NULL WHERE state='stopping'`); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO lease_function_offs SELECT l.id,c.dcc_address,json_extract(f.value,'$.number')
-            FROM control_leases l JOIN locomotives c ON c.id=l.locomotive_id,json_each(c.functions_json) f
-            WHERE l.state IN ('active','stopping') AND json_extract(f.value,'$.momentary')=1`)
-		return err
-	})
-}
-
 func (s *Store) BeginLeaseStop(ctx context.Context, l model.ControlLease, reason string) (err error) {
 	started := time.Now()
 	defer func() { s.observe(ctx, "begin_lease_stop", started, err) }()

@@ -155,7 +155,7 @@ func TestOccupancyConfigurationRejectsInvalidValuesAndReferences(t *testing.T) {
 	}
 }
 
-func TestMigrateLegacyFeedbackMappingToOccupancyMapping(t *testing.T) {
+func TestRejectLegacyFeedbackSchemaWithoutChanges(t *testing.T) {
 	ctx := context.Background()
 	db, err := sqlite.Open(":memory:")
 	if err != nil {
@@ -184,34 +184,5 @@ func TestMigrateLegacyFeedbackMappingToOccupancyMapping(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &Store{DB: db}
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
-	provider, err := store.OccupancyProvider(ctx, "z21-rbus")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if provider.Type != "current-detection" || provider.Priority != 100 || !provider.Required || provider.StaleAfter != 0 {
-		t.Fatalf("migrated provider = %+v", provider)
-	}
-	mapping, err := store.OccupancySensorMapping(ctx, "z21-rbus", "12")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if mapping.BlockID != "block" {
-		t.Fatalf("migrated mapping = %+v", mapping)
-	}
-	var legacyTable int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='feedback_mappings'`).Scan(&legacyTable); err != nil {
-		t.Fatal(err)
-	}
-	if legacyTable != 0 {
-		t.Fatal("legacy feedback_mappings table still exists")
-	}
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("second migration: %v", err)
-	}
-	if mappings, err := store.ListOccupancySensorMappings(ctx); err != nil || len(mappings) != 1 {
-		t.Fatalf("mappings after second migration = %+v, err=%v", mappings, err)
-	}
+	assertRejectedSchemaUnchanged(t, store)
 }

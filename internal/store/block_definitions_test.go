@@ -181,7 +181,7 @@ func TestImportCanTransferResourceBetweenIncludedBlocks(t *testing.T) {
 	}
 }
 
-func TestBlockMembershipMigrationLeavesLegacyBlocksUnassigned(t *testing.T) {
+func TestRejectLegacyBlockSchemaWithoutChanges(t *testing.T) {
 	ctx := context.Background()
 	raw, err := sqlite.Open(":memory:")
 	if err != nil {
@@ -195,21 +195,5 @@ func TestBlockMembershipMigrationLeavesLegacyBlocksUnassigned(t *testing.T) {
 		t.Fatal(err)
 	}
 	db := &Store{DB: raw}
-	if err := db.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
-	definition, err := db.ResourcesForBlock(ctx, "legacy")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(definition.TrackSectionIDs) != 0 || len(definition.TurnoutIDs) != 0 {
-		t.Fatalf("legacy block acquired resources: %+v", definition)
-	}
-	blocks, err := db.ListBlocks(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(blocks) != 1 || !blocks[0].Occupied {
-		t.Fatalf("legacy runtime state was not preserved: %+v", blocks)
-	}
+	assertRejectedSchemaUnchanged(t, db)
 }
