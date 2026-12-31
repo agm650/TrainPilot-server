@@ -14,6 +14,10 @@ import (
 )
 
 type Config struct {
+	Shutdown struct {
+		Timeout     time.Duration `json:"-"`
+		TimeoutText string        `json:"timeout"`
+	} `json:"shutdown"`
 	Logging struct {
 		File   string `json:"file"`
 		Format string `json:"format,omitempty"`
@@ -85,6 +89,7 @@ type Config struct {
 
 func Default() Config {
 	var c Config
+	c.Shutdown.Timeout = 10 * time.Second
 	c.Logging.Format = "text"
 	c.Logging.Level = "info"
 	c.HTTP.Listen = "127.0.0.1:8080"
@@ -152,6 +157,12 @@ func Load(path string) (Config, error) {
 		}
 		*target = d
 		return nil
+	}
+	if err := parse(c.Shutdown.TimeoutText, &c.Shutdown.Timeout); err != nil {
+		return c, fmt.Errorf("shutdown.timeout: %w", err)
+	}
+	if c.Shutdown.Timeout <= 0 {
+		return c, errors.New("shutdown.timeout must be greater than zero")
 	}
 	if err := parse(c.Security.AccessTokenTTLText, &c.Security.AccessTokenTTL); err != nil {
 		return c, err

@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/model"
@@ -16,12 +17,17 @@ import (
 )
 
 type Server struct {
-	logger   *slog.Logger
-	socket   string
-	mode     os.FileMode
-	users    *service.UserService
-	server   *http.Server
-	listener net.Listener
+	logger    *slog.Logger
+	socket    string
+	mode      os.FileMode
+	users     *service.UserService
+	server    *http.Server
+	listener  net.Listener
+	mu        sync.Mutex
+	closing   bool
+	requests  sync.WaitGroup
+	closeOnce sync.Once
+	done      chan struct{}
 }
 
 func NewServer(socket string, mode os.FileMode, users *service.UserService) *Server {
@@ -36,6 +42,7 @@ func (s *Server) Start() error {
 	}
 	if err := os.Chmod(s.socket, s.mode); err != nil {
 		ln.Close()
+		_ = os.Remove(s.socket)
 		return err
 	}
 	mux := http.NewServeMux()
@@ -45,7 +52,18 @@ func (s *Server) Start() error {
 	mux.HandleFunc("POST /admin/v1/users/{username}/disable", s.disableUser)
 	mux.HandleFunc("PUT /admin/v1/users/{username}/role", s.setRole)
 	mux.HandleFunc("PUT /admin/v1/users/{username}/password", s.setPassword)
-	s.server = &http.Server{Handler: observability.LogHTTP(s.logger, mux), ReadHeaderTimeout: 5 * time.Second}
+	s.server = &http.Server{Handler: observability.LogHTTP(s.logger, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		if s.closing {
+			s.mu.Unlock()
+			http.Error(w, "server is shutting down", http.StatusServiceUnavailable)
+			return
+		}
+		s.requests.Add(1)
+		s.mu.Unlock()
+		defer s.requests.Done()
+		mux.ServeHTTP(w, r)
+	})), ReadHeaderTimeout: 5 * time.Second}
 	s.listener = ln
 	go func() { _ = s.server.Serve(ln) }()
 	return nil
@@ -55,8 +73,28 @@ func (s *Server) Close(ctx context.Context) error {
 		return nil
 	}
 	err := s.server.Shutdown(ctx)
+	if err != nil {
+		_ = s.server.Close()
+	}
+	s.closeOnce.Do(func() {
+		s.mu.Lock()
+		s.closing = true
+		s.done = make(chan struct{})
+		s.mu.Unlock()
+		go func() { s.requests.Wait(); close(s.done) }()
+	})
 	_ = os.Remove(s.socket)
-	return err
+	select {
+	case <-s.done:
+		return err
+	default:
+	}
+	select {
+	case <-s.done:
+		return err
+	case <-ctx.Done():
+		return errors.Join(err, ctx.Err())
+	}
 }
 func write(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")

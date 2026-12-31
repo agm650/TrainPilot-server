@@ -19,21 +19,18 @@ import (
 
 	adminapi "github.com/agm650/TrainPilot-server/internal/admin"
 	httpapi "github.com/agm650/TrainPilot-server/internal/api"
+	"github.com/agm650/TrainPilot-server/internal/application"
 	"github.com/agm650/TrainPilot-server/internal/buildinfo"
-	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/config"
-	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/instance"
 	"github.com/agm650/TrainPilot-server/internal/logfile"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
-	"github.com/agm650/TrainPilot-server/internal/service"
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/station/dccex"
 	"github.com/agm650/TrainPilot-server/internal/station/simulator"
 	"github.com/agm650/TrainPilot-server/internal/station/z21"
 	"github.com/agm650/TrainPilot-server/internal/store"
-	"github.com/agm650/TrainPilot-server/internal/transfer"
 )
 
 func main() {
@@ -95,6 +92,20 @@ func serve(args []string) (result error) {
 	if err != nil {
 		return err
 	}
+	var shutdownCtx context.Context
+	var shutdownCancel context.CancelFunc
+	shutdownBudget := func() context.Context {
+		if shutdownCtx == nil {
+			shutdownCtx, shutdownCancel = context.WithTimeout(context.Background(), cfg.Shutdown.Timeout)
+		}
+		return shutdownCtx
+	}
+	defer func() {
+		if shutdownCancel != nil {
+			shutdownCancel()
+		}
+	}()
+	var feedbackLog *observability.DiagnosticLog
 	var fileLog *logfile.Writer
 	var sink io.Writer = os.Stderr
 	if cfg.Logging.File != "" {
@@ -119,7 +130,16 @@ func serve(args []string) (result error) {
 			logger.Error("server failed", "component", "server", "operation", stage, "phase", "result", "result", "error", "reason", "startup_or_shutdown_failed")
 			result = fmt.Errorf("server failed during %s", stage)
 		}
-		drain, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		if feedbackLog != nil {
+			ctx, cancel := context.WithTimeout(shutdownBudget(), 2*time.Second)
+			err := feedbackLog.Close(ctx)
+			cancel()
+			dropped, failed := feedbackLog.Stats()
+			if dropped != 0 || failed != 0 || err != nil {
+				fmt.Fprintf(os.Stderr, "feedback logs: dropped=%d write_errors=%d drained=%t\n", dropped, failed, err == nil)
+			}
+		}
+		drain, cancel := context.WithTimeout(shutdownBudget(), 2*time.Second)
 		defer cancel()
 		drained := diagnosticLog.Close(drain) == nil
 		dropped, failed := diagnosticLog.Stats()
@@ -140,7 +160,44 @@ func serve(args []string) (result error) {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	var app *application.Application
+	var api *httpapi.Server
+	var st station.CommandStation
+	var httpServer, diagnosticsServer *http.Server
+	var adminServer *adminapi.Server
+	defer func() {
+		ctx := shutdownBudget()
+		var cleanupErr error
+		if api != nil {
+			api.CloseWebSockets()
+		}
+		for _, server := range []*http.Server{httpServer, diagnosticsServer} {
+			if server == nil {
+				continue
+			}
+			if err := server.Shutdown(ctx); err != nil {
+				cleanupErr = errors.Join(cleanupErr, err, server.Close())
+			}
+		}
+		if adminServer != nil {
+			cleanupErr = errors.Join(cleanupErr, adminServer.Close(ctx))
+		}
+		if api != nil {
+			cleanupErr = errors.Join(cleanupErr, api.Shutdown(ctx))
+		}
+		if app != nil {
+			cleanupErr = errors.Join(cleanupErr, app.Close(ctx))
+		} else {
+			if st != nil {
+				cleanupErr = errors.Join(cleanupErr, st.Close())
+			}
+			cleanupErr = errors.Join(cleanupErr, db.Close())
+		}
+		if cleanupErr != nil {
+			logger.Error("shutdown incomplete", "component", "server", "operation", "shutdown", "phase", "result", "result", "error")
+		}
+		result = errors.Join(result, cleanupErr)
+	}()
 	db.SetLogger(logger)
 	var metrics *observability.Metrics
 	if cfg.Diagnostics.Enabled && cfg.Diagnostics.Metrics {
@@ -153,87 +210,40 @@ func serve(args []string) (result error) {
 			return err
 		}
 	}
-	clk := clock.Real{}
-	bus := events.New()
-	bus.SetMetrics(metrics)
-	userSvc := service.NewUserService(db, clk)
-	authSvc := service.NewAuthService(db, userSvc, clk, cfg.Security.AccessTokenTTL, cfg.Security.RefreshTokenTTL)
 	stage = "station_connect"
-	authSvc.SetLogger(logger)
-	authSvc.SetMetrics(metrics)
-	st, sim, err := buildStation(cfg)
+	var sim *simulator.Simulator
+	st, sim, err = buildStation(cfg)
 	if err != nil {
 		return err
 	}
-	if err := st.Connect(context.Background()); err != nil {
-		return err
-	}
-	defer st.Close()
-	railway := service.NewRailwayService(db, st, bus, cfg.Turnout.ConfirmationTimeout)
-	if cfg.Station.DCCEXTurnoutMode == station.AccessoryControlDeclared {
-		if err := railway.ConfigureDCCEXTurnouts(cfg.Station.DCCEXTurnoutIdentity); err != nil {
-			return err
-		}
-	}
-	railway.SetLogger(logger)
+	var feedbackLogger *slog.Logger
 	if cfg.Diagnostics.LogFeedback {
-		feedbackLogger := logger
+		feedbackLogger = logger
 		if fileLog == nil {
-			feedbackLog := observability.NewDiagnosticLog(os.Stdout, cfg.Logging.Format, level)
+			feedbackLog = observability.NewDiagnosticLog(os.Stdout, cfg.Logging.Format, level)
 			feedbackLogger = feedbackLog.Logger
 			metrics.RegisterDiagnosticLog(feedbackLog, "feedback")
-			defer func() {
-				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-				defer cancel()
-				drained := feedbackLog.Close(ctx) == nil
-				dropped, failed := feedbackLog.Stats()
-				if dropped != 0 || failed != 0 || !drained {
-					fmt.Fprintf(os.Stderr, "feedback logs: dropped=%d write_errors=%d drained=%t\n", dropped, failed, drained)
-				}
-			}()
 		}
-		railway.SetFeedbackLogger(feedbackLogger)
 	}
-	control := service.NewControlService(db, st, bus, clk, cfg.Control.LeaseTTL, cfg.Control.StopGrace, cfg.Control.MonitorPeriod)
-	control.SetLogger(logger)
-	control.SetSafetyDispatchBudget(cfg.Signalling.SafetyDispatchBudget)
-	control.SetOccupancyProvider(railway.OccupancyService(), feedbackProviderID(st.Capabilities().Driver))
-	signals := service.NewSignalService(db, st, bus, railway.OccupancyService())
-	signals.SetLogger(logger)
-	signals.SetMetrics(metrics)
-	if err := signals.SetRefreshInterval(cfg.Signalling.RefreshInterval); err != nil {
+	app, err = application.New(cfg, application.Dependencies{Store: db, Station: st, Logger: logger, FeedbackLogger: feedbackLogger, Metrics: metrics})
+	if err != nil {
 		return err
 	}
-	if err := signals.SetOpeningDelay(cfg.Signalling.OpeningDelay); err != nil {
+	if err := app.Start(context.Background()); err != nil {
 		return err
 	}
-	if err := signals.SetResyncInterval(cfg.Signalling.ResyncInterval); err != nil {
-		return err
-	}
-	control.SetSignalService(signals)
-	railway.SetSignalService(signals)
-	routes := service.NewRouteService(db, railway, bus)
-	routes.SetLogger(logger)
-	railway.SetMetrics(metrics)
-	control.SetMetrics(metrics)
-	routes.SetMetrics(metrics)
-	transferSvc := transfer.New(db, bus, clk)
-	transferSvc.SetSignalService(signals)
-	runCtx, runCancel := context.WithCancel(context.Background())
-	defer runCancel()
-	railway.StartFeedback(runCtx)
-	control.Start()
-	defer control.Close()
-	if err := signals.Start(runCtx); err != nil {
-		return err
-	}
-	defer signals.Close()
-	api := httpapi.New(authSvc, control, railway, routes, transferSvc, db, bus, st, sim, cfg.TestAPI, metrics)
+	api = httpapi.New(app.Auth, app.Control, app.Railway, app.Routes, app.Transfer, db, app.Bus, st, sim, cfg.TestAPI, metrics)
 	api.SetLogger(logger)
-	api.SetSignalService(signals)
+	api.SetSignalService(app.Signals)
+	app.SetDrainer(func(ctx context.Context) error {
+		var adminErr error
+		if adminServer != nil {
+			adminErr = adminServer.Close(ctx)
+		}
+		return errors.Join(adminErr, api.Shutdown(ctx))
+	})
 	metrics.RegisterManagementReadiness(api.ManagementReadySnapshot)
-	httpServer := &http.Server{Addr: cfg.HTTP.Listen, Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second}
-	var diagnosticsServer *http.Server
+	httpServer = &http.Server{Addr: cfg.HTTP.Listen, Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second}
 	if cfg.Diagnostics.Enabled {
 		diagnosticsServer = &http.Server{
 			Addr:              cfg.Diagnostics.Listen,
@@ -242,12 +252,11 @@ func serve(args []string) (result error) {
 		}
 	}
 	stage = "admin_start"
-	adminServer := adminapi.NewServer(cfg.Admin.Socket, os.FileMode(cfg.Admin.Mode), userSvc)
+	adminServer = adminapi.NewServer(cfg.Admin.Socket, os.FileMode(cfg.Admin.Mode), app.Users)
 	adminServer.SetLogger(logger.With("interface", "admin"))
 	if err := adminServer.Start(); err != nil {
 		return err
 	}
-	defer adminServer.Close(context.Background())
 	stage = "serve_http"
 	errCh := make(chan error, 2)
 	go func() {
@@ -295,14 +304,8 @@ shutdown:
 			break shutdown
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	api.SetShuttingDown()
-	shutdownErr := httpServer.Shutdown(ctx)
-	if diagnosticsServer != nil {
-		shutdownErr = errors.Join(shutdownErr, diagnosticsServer.Shutdown(ctx))
-	}
-	return errors.Join(serveErr, shutdownErr)
+	stage = "shutdown"
+	return serveErr
 }
 
 func feedbackProviderID(driver string) string {

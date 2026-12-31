@@ -11,6 +11,9 @@ import (
 
 func TestDefault(t *testing.T) {
 	cfg := Default()
+	if cfg.Shutdown.Timeout != 10*time.Second {
+		t.Fatal("shutdown default", cfg.Shutdown.Timeout)
+	}
 	if cfg.HTTP.Listen != "127.0.0.1:8080" {
 		t.Fatalf("HTTP listen=%q", cfg.HTTP.Listen)
 	}
@@ -37,6 +40,25 @@ func TestDefault(t *testing.T) {
 	}
 	if cfg.Turnout.ConfirmationTimeout != 2*time.Second {
 		t.Fatalf("turnout confirmationTimeout=%v", cfg.Turnout.ConfirmationTimeout)
+	}
+}
+
+func TestShutdownTimeoutConfiguration(t *testing.T) {
+	for _, body := range []string{`{}`, `{"shutdown":{"timeout":"20s"}}`} {
+		cfg, err := Load(writeConfig(t, body))
+		want := 10 * time.Second
+		if body != `{}` {
+			want = 20 * time.Second
+		}
+		if err != nil || cfg.Shutdown.Timeout != want {
+			t.Fatal(cfg.Shutdown, err)
+		}
+	}
+	for _, value := range []string{"bad", "0s", "-1s"} {
+		_, err := Load(writeConfig(t, `{"shutdown":{"timeout":"`+value+`"}}`))
+		if err == nil || !strings.Contains(err.Error(), "shutdown.timeout") {
+			t.Fatal(value, err)
+		}
 	}
 }
 

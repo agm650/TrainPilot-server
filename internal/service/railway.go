@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/events"
+	"github.com/agm650/TrainPilot-server/internal/lifecycle"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/station"
@@ -17,6 +18,7 @@ import (
 )
 
 type RailwayService struct {
+	feedbackWorkers       lifecycle.Workers
 	logger                *slog.Logger
 	declaredTurnoutErrors map[int]error
 	turnoutObservationMu  sync.Mutex
@@ -401,12 +403,16 @@ func (r *RailwayService) SetBlockFeedback(ctx context.Context, id string, occupi
 	return store.ErrNotFound
 }
 
-func (r *RailwayService) StartFeedback(ctx context.Context) {
-	if r.declaredTurnoutIdentity != "" {
-		go r.runDeclaredTurnouts(ctx)
+func (r *RailwayService) StartFeedback(parent context.Context) {
+	_, started := r.feedbackWorkers.Begin(parent)
+	if !started {
+		return
 	}
-	go func() { _ = r.occupancy.Run(ctx, 250*time.Millisecond) }()
-	go func() {
+	if r.declaredTurnoutIdentity != "" {
+		r.feedbackWorkers.Go(r.runDeclaredTurnouts)
+	}
+	r.feedbackWorkers.Go(func(ctx context.Context) { _ = r.occupancy.Run(ctx, 250*time.Millisecond) })
+	r.feedbackWorkers.Go(func(ctx context.Context) {
 		for {
 			select {
 			case <-ctx.Done():
@@ -418,12 +424,12 @@ func (r *RailwayService) StartFeedback(ctx context.Context) {
 				r.handleFeedback(ctx, event)
 			}
 		}
-	}()
+	})
 	provider, ok := r.station.(station.AccessoryStateEventProvider)
 	if !ok {
 		return
 	}
-	go func() {
+	r.feedbackWorkers.Go(func(ctx context.Context) {
 		for {
 			select {
 			case <-ctx.Done():
@@ -435,8 +441,11 @@ func (r *RailwayService) StartFeedback(ctx context.Context) {
 				r.handleAccessoryStateEvent(ctx, event)
 			}
 		}
-	}()
+	})
 }
+
+func (r *RailwayService) CancelFeedback()                        { r.feedbackWorkers.Cancel() }
+func (r *RailwayService) WaitFeedback(ctx context.Context) error { return r.feedbackWorkers.Wait(ctx) }
 
 func (r *RailwayService) emitFeedbackLog(event station.FeedbackEvent, result, blockID string, err error, occupiedAddresses []int) {
 	attrs := []any{

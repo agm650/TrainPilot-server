@@ -190,6 +190,13 @@ func (s *Server) eventsWebSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.Close()
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	r = r.WithContext(ctx)
+	if !s.trackWebSocket(conn, cancel) {
+		return
+	}
+	defer s.untrackWebSocket(conn)
 	disconnectClient := s.control.ConnectClient(sessionFrom(r).ID)
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -242,6 +249,9 @@ func (s *Server) eventsWebSocket(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
+	// This defer runs before disconnect hooks and handler deregistration.
+	// Both halves of a hijacked connection must finish before store shutdown.
+	defer func() { _ = conn.Close(); <-done }()
 	lastSequence, err := s.writeSystemSnapshot(conn, r)
 	if err != nil {
 		return

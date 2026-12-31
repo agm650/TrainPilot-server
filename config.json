@@ -18,6 +18,9 @@
   "database": {
     "path": "./dcc-control.db"
   },
+  "shutdown": {
+    "timeout": "10s"
+  },
   "station": {
     "driver": "simulator",
     "address": "127.0.0.1",

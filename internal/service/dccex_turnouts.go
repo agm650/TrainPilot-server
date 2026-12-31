@@ -22,11 +22,15 @@ type declaredTurnoutManager interface {
 // ConfigureDCCEXTurnouts must run before StartFeedback. Configuration validation
 // requires this deployment-local identity; the store validates it again.
 func (r *RailwayService) ConfigureDCCEXTurnouts(identity string) error {
+	return r.ConfigureDCCEXTurnoutsContext(context.Background(), identity)
+}
+
+func (r *RailwayService) ConfigureDCCEXTurnoutsContext(ctx context.Context, identity string) error {
 	manager, ok := r.station.(declaredTurnoutManager)
 	if !ok || !manager.ManagesDeclaredTurnouts() {
 		return station.ErrUnsupported
 	}
-	if _, err := r.store.ListDCCEXTurnoutBindings(context.Background(), identity); err != nil {
+	if _, err := r.store.ListDCCEXTurnoutBindings(ctx, identity); err != nil {
 		return err
 	}
 	r.declaredTurnoutIdentity = identity

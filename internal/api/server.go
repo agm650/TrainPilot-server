@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/agm650/TrainPilot-server/internal/station/simulator"
 	"github.com/agm650/TrainPilot-server/internal/store"
 	"github.com/agm650/TrainPilot-server/internal/transfer"
+	ws "github.com/agm650/TrainPilot-server/internal/websocket"
 )
 
 const (
@@ -22,6 +24,14 @@ const (
 )
 
 type Server struct {
+	requestMu         sync.Mutex
+	requestCancels    map[uint64]context.CancelFunc
+	nextRequest       uint64
+	requests          sync.WaitGroup
+	requestsClosing   bool
+	requestsDone      chan struct{}
+	requestStopOnce   sync.Once
+	webSockets        map[*ws.Conn]context.CancelFunc
 	shuttingDown      atomic.Bool
 	logger            *slog.Logger
 	configurationMu   sync.Mutex
@@ -72,7 +82,7 @@ func New(auth *service.AuthService, control *service.ControlService, railway *se
 	return x
 }
 func (s *Server) Handler() http.Handler {
-	handler := securityHeaders(s.mux)
+	handler := securityHeaders(s.trackRequests(s.mux))
 	if s.metrics != nil {
 		handler = s.metrics.HTTPMiddleware(handler)
 	}

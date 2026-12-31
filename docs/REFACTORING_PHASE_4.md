@@ -111,3 +111,34 @@ observation et ne réinitialise pas la date du dernier envoi réussi.
 
 Validation : bornes à la nanoseconde, reset/retry/refresh, suite signalisation et
 reprises automatiques/générées, avec race detector et CGO=0.
+
+## REF-007 — Composition et arrêt coordonnés
+
+`internal/application` possède les services, le bus, la centrale et le store après
+construction réussie. `cmd/dccd` garde configuration, logs, verrou d'instance,
+signaux système et serveurs HTTP/diagnostics/admin. Les fixtures complètes peuvent
+injecter centrale, horloge et authentification ; les fixtures partielles restent
+indépendantes. Aucun démarrage matériel supplémentaire n'est ajouté.
+
+Ordre : connexion centrale, configuration déclarée, feedback, contrôle, signaux.
+Un échec de démarrage déclenche le même nettoyage idempotent. `Close` attend ce
+nettoyage. Un nouveau cycle nécessite une nouvelle application.
+
+Arrêt : readiness passe en arrêt, WebSocket explicitement fermés, lecteurs et
+écrivains rejoints, hooks OFF terminés ; requêtes HTTP et admin drainées ; workers
+annulés et attendus ; centrale puis SQLite fermées ; logs drainés en dernier.
+Les workers contrôle et feedback possèdent des groupes de suivi dédiés. Le
+consommateur unique des statuts et le gate prioritaire restent inchangés.
+
+`shutdown.timeout` accepte une durée JSON strictement positive, par défaut `10s`
+y compris avec une ancienne configuration. Ce budget global est partagé par les
+serveurs, services et logs. À expiration, les requêtes sont annulées et l'arrêt
+retourne une erreur explicite. Le nettoyage conserve la propriété des ressources
+jusqu'à la fin effective des consommateurs ; il peut continuer après le budget.
+Le processus peut alors être terminé par son gestionnaire de service. Aucun
+acquittement physique de STOP n'est déduit de l'arrêt du processus. Augmenter aussi
+le délai du gestionnaire de service si le budget configuré dépasse son délai.
+
+Validation : cycles complets simulator avec WS connectés, OFF momentané terminé
+avant fermeture, requête encore active à expiration, connexion interrompue,
+échecs connexion/configuration/reload, fermeture répétée et compteurs de workers.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/events"
+	"github.com/agm650/TrainPilot-server/internal/lifecycle"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/station"
@@ -25,6 +26,7 @@ var (
 )
 
 type ControlService struct {
+	workers                      lifecycle.Workers
 	sweepProgress                observability.WorkerProgress
 	inventoryAvailable           atomic.Bool
 	logger                       *slog.Logger
@@ -127,9 +129,20 @@ func (c *ControlService) SetOccupancyProvider(occupancy *OccupancyService, provi
 	c.occupancyProviderID = providerID
 }
 
-func (c *ControlService) Start() {
+func (c *ControlService) Start() { c.StartContext(context.Background()) }
+
+func (c *ControlService) StartContext(parent context.Context) {
+	select {
+	case <-c.stop:
+		return
+	default:
+	}
+	workerCtx, started := c.workers.Begin(parent)
+	if !started {
+		return
+	}
 	if c.metrics != nil {
-		probe, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+		probe, cancel := context.WithTimeout(workerCtx, 250*time.Millisecond)
 		leases, err := c.store.LiveLeases(probe, c.clock.Now())
 		cancel()
 		if err == nil {
@@ -140,41 +153,43 @@ func (c *ControlService) Start() {
 		}
 	}
 	if provider, ok := c.station.(station.HealthProvider); ok {
-		c.updateOccupancyProviderAvailability(provider.Health().Connectivity)
+		c.updateOccupancyProviderAvailabilityContext(workerCtx, provider.Health().Connectivity)
 	}
 	c.sweepProgress.Beat()
-	go func() {
+	c.workers.Go(func(ctx context.Context) {
 		defer c.sweepProgress.Stop()
 		ticker := time.NewTicker(c.monitor)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ticker.C:
-				c.Sweep(context.Background())
+				c.Sweep(ctx)
 				c.sweepProgress.Beat()
-			case <-c.stop:
+			case <-ctx.Done():
 				return
 			}
 		}
-	}()
+	})
 
 	if provider, ok := c.station.(station.StatusEventProvider); ok {
-		go func() {
+		c.workers.Go(func(ctx context.Context) {
 			for {
 				select {
 				case status, ok := <-provider.StatusEvents():
 					if !ok {
 						return
 					}
-					c.publishStationStatusChanges(status)
-				case <-c.stop:
+					c.publishStationStatusChangesContext(ctx, status)
+				case <-ctx.Done():
 					return
 				}
 			}
-		}()
+		})
 	}
 }
-func (c *ControlService) Close() { c.once.Do(func() { close(c.stop) }) }
+func (c *ControlService) Close()                         { c.once.Do(func() { close(c.stop); c.workers.Cancel() }) }
+func (c *ControlService) Wait(ctx context.Context) error { return c.workers.Wait(ctx) }
+
 func (c *ControlService) WorkerReady() bool {
 	select {
 	case <-c.stop:
@@ -318,12 +333,16 @@ func (c *ControlService) admitLeaseCommand(ctx context.Context, id, loco, sessio
 }
 
 func (c *ControlService) publishStationStatusChanges(status station.Status) {
+	c.publishStationStatusChangesContext(context.Background(), status)
+}
+
+func (c *ControlService) publishStationStatusChangesContext(ctx context.Context, status station.Status) {
 	if c.signals != nil && !signalPowerUsable(status) {
 		c.signals.ObserveStatus(status)
 	}
 	c.observeSafetyStatus(status)
-	c.updateOccupancyTrackPower(context.Background(), status)
-	c.updateOccupancyProviderAvailability(status.Connectivity)
+	c.updateOccupancyTrackPower(ctx, status)
+	c.updateOccupancyProviderAvailabilityContext(ctx, status.Connectivity)
 	if c.signals != nil && signalPowerUsable(status) {
 		c.signals.ObserveStatus(status)
 	}
@@ -363,16 +382,20 @@ func (c *ControlService) publishStationStatusChanges(status station.Status) {
 }
 
 func (c *ControlService) updateOccupancyProviderAvailability(connectivity station.Connectivity) {
+	c.updateOccupancyProviderAvailabilityContext(context.Background(), connectivity)
+}
+
+func (c *ControlService) updateOccupancyProviderAvailabilityContext(ctx context.Context, connectivity station.Connectivity) {
 	if c.occupancy == nil || c.occupancyProviderID == "" {
 		return
 	}
 	if provider, ok := c.station.(station.FeedbackStateProvider); ok {
-		_ = c.occupancy.SyncStationFeedback(context.Background(), provider)
+		_ = c.occupancy.SyncStationFeedback(ctx, provider)
 		return
 	}
 	available := connectivity == station.Online
-	_ = c.occupancy.SetProviderAvailable(context.Background(), c.occupancyProviderID, available)
-	_ = c.occupancy.SetProviderAvailable(context.Background(), "*", available)
+	_ = c.occupancy.SetProviderAvailable(ctx, c.occupancyProviderID, available)
+	_ = c.occupancy.SetProviderAvailable(ctx, "*", available)
 }
 
 func (c *ControlService) rememberTrackPower(enabled bool) {
