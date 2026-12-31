@@ -235,3 +235,12 @@ historique et références conservés, sessions révoquées, runtime invalidé, 
 des obligations STOP/OFF et retour arrière restrictif. Les tests couvrent source
 inchangée, dry run, cible vide, interruption, intégrité, credentials, reprise
 simulator et sauvegarde/restauration. Aucun format public ou moteur supplémentaire.
+
+## REF-022 — Garde des frontières réelles
+
+[ADR-001](adr/001-phase-4-boundaries.md) et la [carte des imports](ARCHITECTURE_IMPORTS.md)
+décrivent production, composition, maintenance, CLI, benchmark et fixtures.
+Le contrôleur Go léger vérifie les imports interdits et les exceptions explicites,
+y compris sous build tags non actifs. Ses tests couvrent violations simulées et
+compositions autorisées. Le contrôle est intégré à `verify.yml`, sans nouveau
+framework, accès réseau ou dépendance d'installation.

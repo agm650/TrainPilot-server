@@ -36,6 +36,7 @@ Read only the documents relevant to the task:
 
 - [Hardware tests](hardware-tests/) and [validation](VALIDATION.md) — hardware and laboratory context;
 - [Project README](../README.md) and [persistence boundaries](PERSISTENCE_BOUNDARIES.md) — current architecture;
+- [Phase 4 boundaries ADR](adr/001-phase-4-boundaries.md) and [direct imports](ARCHITECTURE_IMPORTS.md) — enforced dependency rules and fixture exceptions;
 - `docs/backlog.md` — planned, incomplete, or validation work;
 - Local agent instructions describe RTK usage when available.
 

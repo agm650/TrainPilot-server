@@ -40,6 +40,9 @@ jobs:
       - name: Unit, integration and simulator reference scenarios
         run: go test ./...
 
+      - name: Architecture boundaries
+        run: go run -buildvcs=false ./cmd/trainpilot-archcheck --root .
+
       - name: Pure Go tests
         if: runner.os == 'Linux'
         env:
