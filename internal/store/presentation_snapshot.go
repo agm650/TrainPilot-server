@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/agm650/TrainPilot-server/internal/domain"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/presentation"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
@@ -11,7 +12,7 @@ import (
 )
 
 var ErrPresentationRevisionConflict = errors.New("layout presentation revision conflict")
-var ErrSignalAnchorUpgradeRequired = errors.New("layout signal anchor upgrade required")
+var ErrSignalAnchorUpgradeRequired = domain.ErrSignalAnchorUpgradeRequired
 
 func (s *Store) LayoutPresentationDefinition(ctx context.Context) (out model.LayoutPresentationDefinition, err error) {
 	err = s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error { var e error; out, e = readPresentationDefinition(ctx, tx); return e })

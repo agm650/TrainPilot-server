@@ -173,3 +173,15 @@ et règles de présence, dont les variantes de `track.*`.
 Validation : golden JSON sémantiques, vrais producteurs contre les schémas
 publics, commandes/confirmations, nettoyage OFF et scénarios WS de séquence,
 overflow et reconnexion. Aucun changement de bus, de version ou de schéma public.
+
+## REF-025 — Plans métier indépendants de SQLite
+
+`internal/domain` porte normalisation, cascade des signaux, protection des anciens
+ancrages, fusion de présentation, appartenance des ressources et préconditions
+de commandes. Le store reste responsable des lectures, transactions et écritures.
+[Le contrat détaillé](DOMAIN_PERSISTENCE.md) précise les frontières et les règles
+SQL conservées. Les aliases d'erreurs préservent les réponses publiques.
+
+Validation : plans purs sans DB, équivalence validation/plan/import dans six cas
+merge/replace, absence d'effets après rollback, régressions d'import et commandes,
+concurrence sous race detector, suite store/transfer/contrats en CGO=0.

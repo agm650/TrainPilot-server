@@ -3,10 +3,10 @@ package store
 import (
 	"context"
 	"fmt"
-	"reflect"
 	"strings"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/domain"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
 )
@@ -18,11 +18,6 @@ func validateDCCEXIdentity(identity string) error {
 		return fmt.Errorf("%w: invalid DCC-EX installation identity", ErrConflict)
 	}
 	return nil
-}
-
-// TurnoutCommandDefinitionEqual excludes runtime observations and targets.
-func TurnoutCommandDefinitionEqual(a, b model.Turnout) bool {
-	return a.ID == b.ID && a.Kind == b.Kind && reflect.DeepEqual(a.Endpoints, b.Endpoints) && reflect.DeepEqual(a.Positions, b.Positions) && reflect.DeepEqual(a.InitializationSequence, b.InitializationSequence)
 }
 
 // PrepareDCCEXTurnoutCommand closes the get-definition/import race before a
@@ -38,17 +33,11 @@ func (s *Store) PrepareDCCEXTurnoutCommand(ctx context.Context, expected model.T
 		if err != nil {
 			return err
 		}
-		if !TurnoutCommandDefinitionEqual(current, expected) {
-			return fmt.Errorf("%w: turnout definition changed before command preparation", ErrConflict)
+		plan, err := domain.PlanDeclaredTurnoutCommand(current, expected, position)
+		if err != nil {
+			return err
 		}
-		if _, ok := current.Position(position); !ok {
-			return fmt.Errorf("%w: turnout position is no longer declared", ErrConflict)
-		}
-		legacy := position
-		if legacy != "straight" && legacy != "diverging" {
-			legacy = "unknown"
-		}
-		result, err := tx.ExecContext(ctx, `UPDATE turnouts SET desired_position=?,pending=1,command_status='pending',desired_state=? WHERE id=?`, position, legacy, expected.ID)
+		result, err := tx.ExecContext(ctx, `UPDATE turnouts SET desired_position=?,pending=1,command_status='pending',desired_state=? WHERE id=?`, plan.Target, plan.Legacy, expected.ID)
 		if err != nil {
 			return err
 		}

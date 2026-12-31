@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"github.com/agm650/TrainPilot-server/internal/domain"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/store"
@@ -81,7 +82,7 @@ func (r *RailwayService) withDeclaredTurnoutDefinition(ctx context.Context, expe
 		if err != nil {
 			return err
 		}
-		if !store.TurnoutCommandDefinitionEqual(current, expected) {
+		if !domain.TurnoutCommandDefinitionEqual(current, expected) {
 			return fmt.Errorf("%w: turnout definition changed before hardware dispatch", store.ErrConflict)
 		}
 		return use(lease)

@@ -4,12 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/domain"
 	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
 )
@@ -130,9 +130,9 @@ func nullableTime(value sql.NullString) (*time.Time, error) {
 func timeText(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 
 var ErrNotFound = errors.New("not found")
-var ErrConflict = errors.New("conflict")
+var ErrConflict = domain.ErrConflict
 var ErrRouteOccupied = errors.New("route contains an occupied block")
 var ErrRouteOccupancyUnknown = errors.New("route contains a block with unknown occupancy")
-var ErrRouteConflict = errors.New("route conflicts with another reserved or active route")
-var ErrTurnoutConfigurationPending = fmt.Errorf("%w: turnout configuration is pending", ErrConflict)
-var ErrAccessoryAddressConflict = fmt.Errorf("%w: accessory address is already assigned", ErrConflict)
+var ErrRouteConflict = domain.ErrRouteConflict
+var ErrTurnoutConfigurationPending = domain.ErrTurnoutConfigurationPending
+var ErrAccessoryAddressConflict = domain.ErrAccessoryAddressConflict

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"github.com/agm650/TrainPilot-server/internal/domain"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
 )
@@ -11,17 +12,14 @@ func rejectOmittedBlockResourceChanges(ctx context.Context, tx *sqlite.Tx, layou
 	if replace {
 		return nil
 	}
-	includedBlocks := make(map[string]bool, len(layout.Blocks))
-	for _, block := range layout.Blocks {
-		includedBlocks[block.ID] = true
-	}
+	plan := domain.PlanBlockMemberships(layout, replace)
 	for _, section := range layout.TrackSections {
 		owner, exists, err := blockOwnerForResource(ctx, tx, `SELECT block_id FROM block_track_sections WHERE track_section_id=?`, section.ID)
 		if err != nil {
 			return err
 		}
-		if exists && !includedBlocks[owner] {
-			return fmt.Errorf("%w: track section %q belongs to omitted block %q", ErrConflict, section.ID, owner)
+		if err := plan.ValidateOwner("track section", section.ID, owner, exists); err != nil {
+			return err
 		}
 	}
 	for _, turnout := range layout.TurnoutTopologies {
@@ -29,8 +27,8 @@ func rejectOmittedBlockResourceChanges(ctx context.Context, tx *sqlite.Tx, layou
 		if err != nil {
 			return err
 		}
-		if exists && !includedBlocks[owner] {
-			return fmt.Errorf("%w: turnout %q belongs to omitted block %q", ErrConflict, turnout.TurnoutID, owner)
+		if err := plan.ValidateOwner("turnout", turnout.TurnoutID, owner, exists); err != nil {
+			return err
 		}
 	}
 	return nil

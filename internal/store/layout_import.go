@@ -3,10 +3,9 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/agm650/TrainPilot-server/internal/domain"
 	"github.com/agm650/TrainPilot-server/internal/model"
-	presentationpkg "github.com/agm650/TrainPilot-server/internal/presentation"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
-	"github.com/agm650/TrainPilot-server/internal/topology"
 )
 
 func (s *Store) ImportLayout(ctx context.Context, layout model.LayoutDefinition, replace bool) error {
@@ -36,27 +35,11 @@ func (s *Store) importLayoutVersion(ctx context.Context, layout model.LayoutDefi
 	}
 	unlockRouting := s.lockSignalRoutingMutation()
 	defer unlockRouting()
-	normalizedTurnouts := make([]model.Turnout, len(layout.Turnouts))
-	for index, turnout := range layout.Turnouts {
-		normalized, err := model.NormalizeTurnout(turnout)
-		if err != nil {
-			return err
-		}
-		normalizedTurnouts[index] = normalized
-	}
-	validatedLayout := layout
-	validatedLayout.Turnouts = normalizedTurnouts
-	graph, err := topology.Build(validatedLayout)
+	validatedLayout, err := domain.NormalizeLayoutRequest(layout)
 	if err != nil {
 		return err
 	}
-	if err := topology.RouteValidationErrors(topology.ValidateRouteDefinitions(graph, layout.Routes, normalizedTurnouts)); err != nil {
-		return err
-	}
-	if err := validateTurnoutAddressOwnership(normalizedTurnouts); err != nil {
-		return err
-	}
-
+	normalizedTurnouts := validatedLayout.Turnouts
 	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
 		if err := preserveTurnoutInitializations(ctx, tx, normalizedTurnouts); err != nil {
 			return err
@@ -70,24 +53,13 @@ func (s *Store) importLayoutVersion(ctx context.Context, layout model.LayoutDefi
 		if err != nil {
 			return err
 		}
-		if err := guardLegacyAnchors(currentResources, currentPresentation, layout, replace, version); err != nil {
-			return err
-		}
-		layout = cascadeSectionSignals(currentResources, layout, replace)
-		validatedLayout = layout
 		validatedLayout.Turnouts = normalizedTurnouts
-		resources, err := effectivePresentationResources(currentResources, validatedLayout, replace)
+		writePlan, err := domain.PlanLayoutWrite(currentResources, currentPresentation, validatedLayout, replace, version)
 		if err != nil {
 			return err
 		}
-		presentation, err := effectiveLayoutPresentation(currentPresentation, layout.Presentation, replace)
-		if err != nil {
-			return err
-		}
-		presentation, err = presentationpkg.Resolve(presentation, resources)
-		if err != nil {
-			return err
-		}
+		layout = writePlan.Layout
+		presentation := writePlan.Presentation
 		if err := rejectPendingTurnoutConfiguration(ctx, tx, normalizedTurnouts, replace); err != nil {
 			return err
 		}
@@ -212,7 +184,7 @@ func (s *Store) importLayoutVersion(ctx context.Context, layout model.LayoutDefi
 			if err != nil {
 				return err
 			}
-			*plan = layoutRetirements(currentResources.Signals, next)
+			*plan = domain.LayoutRetirements(currentResources.Signals, next)
 		}
 		if dryRun {
 			return errLayoutDryRun

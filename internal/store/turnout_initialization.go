@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/domain"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
 )
@@ -38,14 +38,16 @@ func readTurnoutInitialization(ctx context.Context, db initializationReader, id 
 
 func preserveTurnoutInitializations(ctx context.Context, tx *sqlite.Tx, turnouts []model.Turnout) error {
 	for i := range turnouts {
+		var previous []model.TurnoutInitializationStep
+		var err error
 		if turnouts[i].InitializationSequence == nil {
-			steps, err := readTurnoutInitialization(ctx, tx, turnouts[i].ID)
+			previous, err = readTurnoutInitialization(ctx, tx, turnouts[i].ID)
 			if err != nil {
 				return err
 			}
-			turnouts[i].InitializationSequence = steps
 		}
-		if err := model.ValidateTurnout(turnouts[i]); err != nil {
+		turnouts[i], err = domain.PreserveTurnoutInitialization(turnouts[i], previous)
+		if err != nil {
 			return err
 		}
 	}
@@ -62,17 +64,18 @@ func (s *Store) BeginTurnoutInitialization(ctx context.Context, expected model.T
 		if err != nil {
 			return err
 		}
-		if current.Pending || !TurnoutCommandDefinitionEqual(current, expected) {
-			return ErrConflict
+		if err := domain.ValidateInitializationDefinition(current, expected); err != nil {
+			return err
 		}
 		locked, err := hasRows(ctx, tx, `SELECT 1 FROM route_turnouts rt JOIN routes r ON r.id=rt.route_id WHERE rt.turnout_id=? AND r.state IN ('reserved','active') LIMIT 1`, expected.ID)
 		if err != nil {
 			return err
 		}
-		if locked {
-			return fmt.Errorf("%w: turnout belongs to an established route", ErrRouteConflict)
+		plan, err := domain.PlanTurnoutInitialization(current, expected, target, locked)
+		if err != nil {
+			return err
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE turnouts SET desired_position=?,desired_state=?,pending=1,command_status='pending' WHERE id=?`, target, legacyState(target), expected.ID)
+		res, err := tx.ExecContext(ctx, `UPDATE turnouts SET desired_position=?,desired_state=?,pending=1,command_status='pending' WHERE id=?`, plan.Target, plan.Legacy, expected.ID)
 		if err != nil {
 			return err
 		}

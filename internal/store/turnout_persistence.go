@@ -4,82 +4,49 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/agm650/TrainPilot-server/internal/domain"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
 )
 
-func validateTurnoutAddressOwnership(turnouts []model.Turnout) error {
-	owners := make(map[int]string)
-	for _, turnout := range turnouts {
-		for _, endpoint := range turnout.Endpoints {
-			if owner, exists := owners[endpoint.LinearAddress]; exists && owner != turnout.ID {
-				return fmt.Errorf("%w: linear address %d is assigned to turnouts %q and %q", ErrAccessoryAddressConflict, endpoint.LinearAddress, owner, turnout.ID)
-			}
-			owners[endpoint.LinearAddress] = turnout.ID
-		}
-	}
-	return nil
-}
-
 func rejectPendingTurnoutConfiguration(ctx context.Context, tx *sqlite.Tx, turnouts []model.Turnout, replace bool) error {
-	updated := make(map[string]bool, len(turnouts))
-	for _, turnout := range turnouts {
-		updated[turnout.ID] = true
-	}
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM turnouts WHERE pending<>0 ORDER BY id`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
+	var pending []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
 			return err
 		}
-		if replace || updated[id] {
-			return fmt.Errorf("%w: turnout %q", ErrTurnoutConfigurationPending, id)
-		}
+		pending = append(pending, id)
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return domain.ValidatePendingTurnoutConfiguration(pending, turnouts, replace)
 }
 
 func rejectExistingTurnoutAddressConflicts(ctx context.Context, tx *sqlite.Tx, turnouts []model.Turnout) error {
-	replaced := make(map[string]bool, len(turnouts))
-	for _, turnout := range turnouts {
-		replaced[turnout.ID] = true
-	}
-	owners := make(map[int]string)
 	rows, err := tx.QueryContext(ctx, `SELECT turnout_id,linear_address FROM turnout_endpoints ORDER BY linear_address,turnout_id`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
+	var existing []domain.TurnoutAddressOwner
 	for rows.Next() {
-		var owner string
-		var address int
-		if err := rows.Scan(&owner, &address); err != nil {
+		var endpoint domain.TurnoutAddressOwner
+		if err := rows.Scan(&endpoint.TurnoutID, &endpoint.LinearAddress); err != nil {
 			return err
 		}
-		if replaced[owner] {
-			continue
-		}
-		if previous, exists := owners[address]; exists && previous != owner {
-			return fmt.Errorf("%w: linear address %d is assigned to turnouts %q and %q", ErrAccessoryAddressConflict, address, previous, owner)
-		}
-		owners[address] = owner
+		existing = append(existing, endpoint)
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	for _, turnout := range turnouts {
-		for _, endpoint := range turnout.Endpoints {
-			if owner, exists := owners[endpoint.LinearAddress]; exists && owner != turnout.ID {
-				return fmt.Errorf("%w: linear address %d is assigned to turnouts %q and %q", ErrAccessoryAddressConflict, endpoint.LinearAddress, owner, turnout.ID)
-			}
-			owners[endpoint.LinearAddress] = turnout.ID
-		}
-	}
-	return nil
+	return domain.ValidateExistingTurnoutAddressOwnership(existing, turnouts)
 }
 
 func upsertTurnout(ctx context.Context, tx *sqlite.Tx, turnout model.Turnout) error {
