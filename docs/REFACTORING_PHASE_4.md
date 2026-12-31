@@ -161,3 +161,15 @@ Les erreurs inconnues restent masquées. Les opérations reconnues conservent le
 détails publics historiques. Login/refresh gardent leur politique 401 ; le bearer
 en panne de stockage garde son 503 générique. Aucun changement de contrat, de
 permissions ou de spécification OpenAPI n'est introduit.
+
+## REF-010 — Événements typés
+
+Les 27 noms publiés utilisent des constantes communes. Tous les producteurs
+précédemment fondés sur des maps utilisent désormais des DTO à tags explicites.
+Les DTO existants de signalisation, occupation, leases et locomotives sont
+réutilisés. [L'inventaire](EVENT_PAYLOADS.md) précise producteurs, consommateurs
+et règles de présence, dont les variantes de `track.*`.
+
+Validation : golden JSON sémantiques, vrais producteurs contre les schémas
+publics, commandes/confirmations, nettoyage OFF et scénarios WS de séquence,
+overflow et reconnexion. Aucun changement de bus, de version ou de schéma public.

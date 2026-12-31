@@ -62,7 +62,7 @@ func (r *RouteService) Reserve(ctx context.Context, user model.User, sess model.
 		result = "conflict"
 		return store.ErrConflict
 	}
-	return r.store.ReserveRouteWithAdmission(ctx, id, sess.ID, r.admission(ctx, id, "route.reserved", map[string]any{"routeId": id, "sessionId": sess.ID}))
+	return r.store.ReserveRouteWithAdmission(ctx, id, sess.ID, r.admission(ctx, id, events.RouteReserved, model.RouteReserved{RouteID: id, SessionID: sess.ID}))
 }
 func (r *RouteService) Activate(ctx context.Context, user model.User, sess model.Session, id string) (err error) {
 	ctx, finishLog := observability.BeginOperation(ctx, r.logger, "routes", "activate")
@@ -95,12 +95,12 @@ func (r *RouteService) Activate(ctx context.Context, user model.User, sess model
 			return err
 		}
 	}
-	return r.store.ActivateRouteWithAdmission(ctx, id, sess.ID, r.admission(ctx, id, "route.activated", map[string]any{"routeId": id}))
+	return r.store.ActivateRouteWithAdmission(ctx, id, sess.ID, r.admission(ctx, id, events.RouteActivated, model.RouteChanged{RouteID: id}))
 }
 
 // The store acquires the routing writer before entering this callback. No
 // turnout command or wait for an opening signal holds the occupancy guard.
-func (r *RouteService) admission(ctx context.Context, id, event string, payload map[string]any) func(func() error) error {
+func (r *RouteService) admission(ctx context.Context, id, event string, payload any) func(func() error) error {
 	return func(write func() error) error {
 		occ := r.railway.OccupancyService()
 		occ.updateMu.Lock()
@@ -155,6 +155,6 @@ func (r *RouteService) Release(ctx context.Context, sess model.Session, id strin
 	if err := r.store.ReleaseRoute(ctx, id, sess.ID); err != nil {
 		return err
 	}
-	r.events.Publish("route.released", map[string]any{"routeId": id})
+	r.events.Publish(events.RouteReleased, model.RouteChanged{RouteID: id})
 	return nil
 }

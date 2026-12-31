@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/service"
 )
@@ -146,7 +147,7 @@ func (s *Server) applySignalConfiguration(ctx context.Context, id string, next *
 			return err
 		}
 		if before != after {
-			s.events.Publish("layout.presentation.changed", map[string]string{"revision": after})
+			s.events.Publish(events.LayoutPresentationChanged, model.LayoutPresentationChanged{Revision: after})
 		}
 		return nil
 	}
@@ -267,7 +268,7 @@ func signalResourceHandlers[T any](s *Server, ops signalResource[T]) signalHandl
 					if create {
 						operation = "created"
 					}
-					s.events.Publish("signal.configuration.changed", model.SignalConfigurationChanged{Resource: ops.path, ID: id, Operation: operation})
+					s.events.Publish(events.SignalConfigurationChanged, model.SignalConfigurationChanged{Resource: ops.path, ID: id, Operation: operation})
 				}
 				if err == nil {
 					value, err = ops.get(r.Context(), id)
@@ -302,7 +303,7 @@ func signalResourceHandlers[T any](s *Server, ops signalResource[T]) signalHandl
 			if err := ops.remove(r.Context(), id); err != nil {
 				return err
 			}
-			s.events.Publish("signal.configuration.changed", model.SignalConfigurationChanged{Resource: ops.path, ID: id, Operation: "deleted"})
+			s.events.Publish(events.SignalConfigurationChanged, model.SignalConfigurationChanged{Resource: ops.path, ID: id, Operation: "deleted"})
 			return nil
 		}); err != nil {
 			writeOperationProblem(w, err, "signal_configuration_failed")

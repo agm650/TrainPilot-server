@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/station"
@@ -255,7 +256,7 @@ func (r *RailwayService) InitializeTurnout(ctx context.Context, user model.User,
 		}
 		releaseSignals = release
 	}
-	r.events.Publish("turnout.commanded", map[string]any{"turnoutId": id, "targetPosition": target})
+	r.events.Publish(events.TurnoutCommanded, model.TurnoutCommanded{TurnoutID: id, TargetPosition: target})
 	for _, step := range steps {
 		if err := r.checkInitializationSafety(ctx, blocks); err != nil {
 			return err

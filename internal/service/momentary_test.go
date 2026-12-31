@@ -80,8 +80,8 @@ func TestMomentaryFunctionsStopWhenOwnerLosesControl(t *testing.T) {
 			offEvents := 0
 			for len(published) > 0 {
 				if event := <-published; event.Type == "locomotive.function.changed" {
-					payload := event.Payload.(map[string]any)
-					if payload["enabled"] != false {
+					payload := event.Payload.(model.LocomotiveFunctionChanged)
+					if payload.Enabled != false {
 						t.Fatalf("cleanup event=%+v", event)
 					}
 					offEvents++

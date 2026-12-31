@@ -361,23 +361,16 @@ func (c *ControlService) publishStationStatusChangesContext(ctx context.Context,
 			from = string(previous.Connectivity)
 		}
 		c.metrics.ObserveStationTransition(from, string(status.Connectivity))
-		c.events.Publish("station.status.changed", map[string]any{
-			"connectivity": status.Connectivity,
-			"lastSeen":     status.LastSeen,
-		})
+		c.events.Publish(events.StationStatusChanged, model.StationStatusChanged{Connectivity: status.Connectivity, LastSeen: status.LastSeen})
 	}
 
 	if (status.TrackPower == "on" || status.TrackPower == "off") &&
 		(previous == nil || previous.TrackPower != status.TrackPower) {
-		c.events.Publish("track.power.changed", map[string]any{
-			"enabled": status.TrackPower == "on",
-		})
+		c.events.Publish(events.TrackPowerChanged, model.TrackPowerChanged{Enabled: status.TrackPower == "on"})
 	}
 
 	if previous == nil || previous.EmergencyStop != status.EmergencyStop {
-		c.events.Publish("track.emergency_stop", map[string]any{
-			"active": status.EmergencyStop,
-		})
+		c.events.Publish(events.TrackEmergencyStop, model.TrackEmergencyStop{Active: status.EmergencyStop})
 	}
 }
 
@@ -524,9 +517,9 @@ func (c *ControlService) SetTrackPower(ctx context.Context, user model.User, ena
 		c.rememberEmergencyStop(false)
 	}
 
-	c.events.Publish("track.power.changed", map[string]any{"enabled": enabled, "userId": user.ID})
+	c.events.Publish(events.TrackPowerChanged, model.TrackPowerChanged{Enabled: enabled, UserID: &user.ID})
 	if enabled && wasEmergencyStop {
-		c.events.Publish("track.emergency_stop", map[string]any{"active": false, "userId": user.ID})
+		c.events.Publish(events.TrackEmergencyStop, model.TrackEmergencyStop{Active: false, UserID: &user.ID})
 	}
 	return nil
 }
@@ -615,11 +608,11 @@ func (c *ControlService) dispatchEmergencyStop(ctx context.Context, userID strin
 	c.rememberEmergencyStop(true)
 	c.metrics.SafetyStop("emergency_stop")
 
-	payload := map[string]any{"active": true}
+	payload := model.TrackEmergencyStop{Active: true}
 	if userID != "" {
-		payload["userId"] = userID
+		payload.UserID = &userID
 	}
-	c.events.Publish("track.emergency_stop", payload)
+	c.events.Publish(events.TrackEmergencyStop, payload)
 	return nil
 }
 func (c *ControlService) Acquire(ctx context.Context, user model.User, sess model.Session, locoID string) (lease model.ControlLease, err error) {
@@ -651,7 +644,7 @@ func (c *ControlService) Acquire(ctx context.Context, user model.User, sess mode
 	if err := c.store.CreateLease(ctx, lease); err != nil {
 		return model.ControlLease{}, err
 	}
-	c.events.Publish("locomotive.control.acquired", lease)
+	c.events.Publish(events.LocomotiveControlAcquired, lease)
 	return lease, nil
 }
 func (c *ControlService) Heartbeat(ctx context.Context, id string, sess model.Session) (lease model.ControlLease, err error) {
@@ -791,7 +784,7 @@ func (c *ControlService) TakeoverLease(ctx context.Context, user model.User, cur
 		return model.ControlLease{}, err
 	}
 	transferred.HeartbeatMillis = c.leaseTTL.Milliseconds() / 3
-	c.events.Publish("locomotive.control.transferred", model.LocomotiveControlTransferred{
+	c.events.Publish(events.LocomotiveControlTransferred, model.LocomotiveControlTransferred{
 		LocomotiveID:  transferred.LocomotiveID,
 		LeaseID:       transferred.ID,
 		UserID:        transferred.UserID,
@@ -889,7 +882,7 @@ func (c *ControlService) Throttle(ctx context.Context, user model.User, sess mod
 		return err
 	}
 	c.rememberLocoDirection(locoID, direction)
-	c.events.Publish("locomotive.speed.changed", map[string]any{"locomotiveId": locoID, "speed": speed, "direction": direction, "userId": user.ID})
+	c.events.Publish(events.LocomotiveSpeedChanged, model.LocomotiveSpeedChanged{LocomotiveID: locoID, Speed: speed, Direction: direction, UserID: user.ID})
 	if safety {
 		renewalErr := c.renewCommandLease(ctx, leaseID, locoID, sess.ID)
 		c.metrics.ObserveLeaseOperation("heartbeat", metricResult(renewalErr))
@@ -1020,7 +1013,7 @@ func (c *ControlService) Function(ctx context.Context, sess model.Session, locoI
 		}
 		c.momentaryMu.Unlock()
 	}
-	c.events.Publish("locomotive.function.changed", map[string]any{"locomotiveId": locoID, "function": fn, "enabled": on})
+	c.events.Publish(events.LocomotiveFunctionChanged, model.LocomotiveFunctionChanged{LocomotiveID: locoID, Function: fn, Enabled: on})
 	return nil
 }
 
@@ -1180,7 +1173,7 @@ func (c *ControlService) Sweep(ctx context.Context) (result error) {
 				}
 				c.metrics.ObserveLeaseStop("release", delay)
 			}
-			c.events.Publish("locomotive.control.released", l)
+			c.events.Publish(events.LocomotiveControlReleased, l)
 		} else if !errors.Is(err, store.ErrNotFound) {
 			result = errors.Join(result, ErrStorageUnavailable, err)
 		}
@@ -1262,7 +1255,7 @@ func (c *ControlService) sendLeaseStop(ctx context.Context, l model.ControlLease
 		}
 		c.metrics.ObserveLeaseStop("stop", delay)
 	}
-	c.events.Publish("locomotive.control.expired", map[string]any{"leaseId": l.ID, "locomotiveId": l.LocomotiveID, "reason": reason, "releaseAfter": releaseAt})
+	c.events.Publish(events.LocomotiveControlExpired, model.LocomotiveControlExpired{LeaseID: l.ID, LocomotiveID: l.LocomotiveID, Reason: reason, ReleaseAfter: releaseAt})
 	return nil
 }
 

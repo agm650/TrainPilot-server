@@ -212,8 +212,8 @@ func TestRailwayServiceReproducesPartialAccessoryFailure(t *testing.T) {
 		select {
 		case event := <-eventCh:
 			if event.Type == "turnout.command.failed" {
-				payload, ok := event.Payload.(map[string]any)
-				foundFailed = ok && payload["turnoutId"] == "triple" && payload["targetPosition"] == "right" && payload["reason"] == "driver_error"
+				payload, ok := event.Payload.(model.TurnoutCommandFailedEvent)
+				foundFailed = ok && payload.TurnoutID == "triple" && payload.TargetPosition == "right" && payload.Reason == "driver_error"
 			}
 		case <-time.After(20 * time.Millisecond):
 			i = 4

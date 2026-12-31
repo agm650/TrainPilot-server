@@ -1,0 +1,32 @@
+package events
+
+// Public event names. Wire values stay compatible with AsyncAPI 1.26.0.
+const (
+	BlockOccupancyChanged        = "block.occupancy.changed"
+	LayoutImported               = "layout.imported"
+	LayoutPresentationChanged    = "layout.presentation.changed"
+	LocomotiveControlAcquired    = "locomotive.control.acquired"
+	LocomotiveControlExpired     = "locomotive.control.expired"
+	LocomotiveControlReleased    = "locomotive.control.released"
+	LocomotiveControlTransferred = "locomotive.control.transferred"
+	LocomotiveCreated            = "locomotive.created"
+	LocomotiveDeleted            = "locomotive.deleted"
+	LocomotiveFunctionChanged    = "locomotive.function.changed"
+	LocomotiveSpeedChanged       = "locomotive.speed.changed"
+	LocomotiveUpdated            = "locomotive.updated"
+	RollingStockImported         = "rolling-stock.imported"
+	RouteActivated               = "route.activated"
+	RouteReleased                = "route.released"
+	RouteReserved                = "route.reserved"
+	SignalAspectChanged          = "signal.aspect.changed"
+	SignalCommandFailed          = "signal.command.failed"
+	SignalCommanded              = "signal.commanded"
+	SignalConfigurationChanged   = "signal.configuration.changed"
+	SignalModeChanged            = "signal.mode.changed"
+	StationStatusChanged         = "station.status.changed"
+	TrackEmergencyStop           = "track.emergency_stop"
+	TrackPowerChanged            = "track.power.changed"
+	TurnoutCommandFailed         = "turnout.command.failed"
+	TurnoutCommanded             = "turnout.commanded"
+	TurnoutStateChanged          = "turnout.state.changed"
+)

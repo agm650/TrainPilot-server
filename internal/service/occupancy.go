@@ -555,7 +555,7 @@ func (s *OccupancyService) providerAvailableLocked(providerID string) bool {
 
 func (s *OccupancyService) publish(changed *model.BlockOccupancy) {
 	if changed != nil && s.events != nil {
-		s.events.Publish("block.occupancy.changed", changed.ChangedEvent())
+		s.events.Publish(events.BlockOccupancyChanged, changed.ChangedEvent())
 	}
 }
 

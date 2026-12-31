@@ -115,7 +115,7 @@ func (s *SignalService) Start(ctx context.Context) error {
 		s.mu.Unlock()
 		return err
 	}
-	ch, overflow, unsubscribe := s.events.SubscribeTypesWithOverflow(64, "layout.imported", "block.occupancy.changed", "route.reserved", "route.activated", "route.released", "turnout.state.changed", "turnout.commanded")
+	ch, overflow, unsubscribe := s.events.SubscribeTypesWithOverflow(64, events.LayoutImported, events.BlockOccupancyChanged, events.RouteReserved, events.RouteActivated, events.RouteReleased, events.TurnoutStateChanged, events.TurnoutCommanded)
 	s.wg.Add(1)
 	go s.runCommands(s.ctx, s.queue)
 	s.wg.Add(1)
@@ -154,7 +154,7 @@ func (s *SignalService) Start(ctx context.Context) error {
 				if !ok {
 					return
 				}
-				if e.Type == "layout.imported" {
+				if e.Type == events.LayoutImported {
 					_ = s.reloadForEvent(s.ctx, e.Sequence)
 				}
 			case <-s.wake:
@@ -748,6 +748,6 @@ func (s *SignalService) publishStateSnapshotLocked(r *signalRuntime, snapshot Oc
 	state := cloneSignalState(r.state)
 	saved := cloneSignalState(state)
 	r.published = &saved
-	e := s.events.Publish("signal.aspect.changed", state)
+	e := s.events.Publish(events.SignalAspectChanged, state)
 	s.recordSignalJournalSnapshotLocked(r, e, "state", state.DesiredAspect, state.InhibitedReason, 0, snapshot)
 }

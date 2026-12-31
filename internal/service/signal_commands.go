@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/station"
@@ -263,7 +264,7 @@ func (s *SignalService) SetMode(ctx context.Context, user model.User, id string,
 	r.definition = d
 	s.invalidateLocked(r, "")
 	s.setReasonLocked(r)
-	s.events.Publish("signal.mode.changed", model.SignalModeChanged{SignalID: id, Mode: mode})
+	s.events.Publish(events.SignalModeChanged, model.SignalModeChanged{SignalID: id, Mode: mode})
 	s.publishStateLocked(r)
 	s.notify()
 	return nil

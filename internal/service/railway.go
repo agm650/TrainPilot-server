@@ -115,7 +115,7 @@ func (r *RailwayService) CreateLocomotive(ctx context.Context, user model.User, 
 	if err := r.store.CreateLocomotive(ctx, x); err != nil {
 		return model.Locomotive{}, err
 	}
-	r.events.Publish("locomotive.created", x)
+	r.events.Publish(events.LocomotiveCreated, x)
 	return x, nil
 }
 
@@ -142,7 +142,7 @@ func (r *RailwayService) UpdateLocomotive(ctx context.Context, user model.User, 
 	if err := r.store.UpdateLocomotive(ctx, x); err != nil {
 		return model.Locomotive{}, err
 	}
-	r.events.Publish("locomotive.updated", x)
+	r.events.Publish(events.LocomotiveUpdated, x)
 	return x, nil
 }
 
@@ -161,7 +161,7 @@ func (r *RailwayService) DeleteLocomotive(ctx context.Context, user model.User, 
 	if err := r.store.DeleteLocomotive(ctx, id); err != nil {
 		return err
 	}
-	r.events.Publish("locomotive.deleted", map[string]any{"locomotiveId": id})
+	r.events.Publish(events.LocomotiveDeleted, model.LocomotiveDeleted{LocomotiveID: id})
 	return nil
 }
 
@@ -300,10 +300,7 @@ func (r *RailwayService) SetTurnout(ctx context.Context, user model.User, id, po
 	if err := prepare(); err != nil {
 		return err
 	}
-	r.events.Publish("turnout.commanded", map[string]any{
-		"turnoutId":      id,
-		"targetPosition": position,
-	})
+	r.events.Publish(events.TurnoutCommanded, model.TurnoutCommanded{TurnoutID: id, TargetPosition: position})
 
 	path, err := safeTurnoutPath(t, t.ReportedPosition, position)
 	if err != nil {
@@ -672,11 +669,7 @@ func (r *RailwayService) failTurnoutCommandWithStatus(ctx context.Context, turno
 	if err := r.store.SetTurnoutCommandResult(cleanupCtx, turnout.ID, false, status); err != nil {
 		return errors.Join(cause, err)
 	}
-	r.events.Publish("turnout.command.failed", map[string]any{
-		"turnoutId":      turnout.ID,
-		"targetPosition": target,
-		"reason":         reason,
-	})
+	r.events.Publish(events.TurnoutCommandFailed, model.TurnoutCommandFailedEvent{TurnoutID: turnout.ID, TargetPosition: target, Reason: reason})
 	r.publishTurnoutState(cleanupCtx, turnout.ID)
 	return cause
 }
@@ -695,18 +688,11 @@ func (r *RailwayService) publishTurnoutState(ctx context.Context, turnoutID stri
 		turnout.ReportedPosition, turnout.ReportedStatus, turnout.Quality = definition.ReportedPosition, definition.ReportedStatus, definition.Quality
 		turnout.DesiredPosition, turnout.Pending, turnout.CommandStatus = definition.DesiredPosition, definition.Pending, definition.CommandStatus
 	}
-	payload := map[string]any{
-		"turnoutId":        turnout.ID,
-		"desiredPosition":  turnout.DesiredPosition,
-		"reportedPosition": turnout.ReportedPosition,
-		"reportedStatus":   turnout.ReportedStatus,
-		"pending":          turnout.Pending,
-		"commandStatus":    turnout.CommandStatus,
-	}
+	payload := model.TurnoutStateChanged{TurnoutID: turnout.ID, DesiredPosition: turnout.DesiredPosition, ReportedPosition: turnout.ReportedPosition, ReportedStatus: turnout.ReportedStatus, Pending: turnout.Pending, CommandStatus: turnout.CommandStatus}
 	if turnout.Quality.Valid() {
-		payload["reportQuality"] = turnout.Quality
+		payload.ReportQuality = turnout.Quality
 	}
-	r.events.Publish("turnout.state.changed", payload)
+	r.events.Publish(events.TurnoutStateChanged, payload)
 }
 
 func (r *RailwayService) lockTurnout(turnoutID string) func() {

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/store"
@@ -111,7 +112,7 @@ func (c *ControlService) stopMomentaryLocked(ctx context.Context, matches func(m
 		c.momentaryMu.Lock()
 		delete(c.momentary, key)
 		c.momentaryMu.Unlock()
-		c.events.Publish("locomotive.function.changed", map[string]any{"locomotiveId": key.LocomotiveID, "function": key.Number, "enabled": false})
+		c.events.Publish(events.LocomotiveFunctionChanged, model.LocomotiveFunctionChanged{LocomotiveID: key.LocomotiveID, Function: key.Number, Enabled: false})
 	}
 	return errors.Join(failures...)
 }

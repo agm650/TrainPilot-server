@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/presentation"
 	"github.com/agm650/TrainPilot-server/internal/store"
@@ -111,7 +112,7 @@ func (s *Server) putLayoutPresentation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if changed {
-		s.events.Publish("layout.presentation.changed", map[string]string{"revision": definition.Revision})
+		s.events.Publish(events.LayoutPresentationChanged, model.LayoutPresentationChanged{Revision: definition.Revision})
 	}
 	w.Header().Set("ETag", presentation.ETag(definition))
 	writeJSON(w, 200, definition)

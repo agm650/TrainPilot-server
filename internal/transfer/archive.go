@@ -270,7 +270,7 @@ func (s *Service) ImportRollingStock(ctx context.Context, user model.User, data 
 	if err := s.store.ReplaceLocomotives(ctx, doc.Locomotives, replace); err != nil {
 		return err
 	}
-	s.events.Publish("rolling-stock.imported", map[string]any{"count": len(doc.Locomotives), "replace": replace, "userId": user.ID})
+	s.events.Publish(events.RollingStockImported, model.RollingStockImported{Count: len(doc.Locomotives), Replace: replace, UserID: user.ID})
 	return nil
 }
 func (s *Service) ImportLayout(ctx context.Context, user model.User, data []byte, replace bool) (err error) {
@@ -301,7 +301,7 @@ func (s *Service) ImportLayout(ctx context.Context, user model.User, data []byte
 			}
 			return err
 		}
-		s.events.Publish("layout.imported", map[string]any{"blocks": len(doc.Layout.Blocks), "turnouts": len(doc.Layout.Turnouts), "routes": len(doc.Layout.Routes), "replace": replace, "userId": user.ID})
+		s.events.Publish(events.LayoutImported, model.LayoutImported{Blocks: len(doc.Layout.Blocks), Turnouts: len(doc.Layout.Turnouts), Routes: len(doc.Layout.Routes), Replace: replace, UserID: user.ID})
 		return nil
 	}
 	if s.signals != nil {

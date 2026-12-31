@@ -95,7 +95,7 @@ func (s *SignalService) recordSignalJournalSnapshotLocked(r *signalRuntime, e ev
 }
 
 func (s *SignalService) publishSignalCommandedLocked(r *signalRuntime, target model.SignalAspectID) {
-	e := s.events.Publish("signal.commanded", model.SignalCommanded{SignalID: r.definition.ID, Aspect: target})
+	e := s.events.Publish(events.SignalCommanded, model.SignalCommanded{SignalID: r.definition.ID, Aspect: target})
 	reason := r.state.InhibitedReason
 	if r.definition.Mode == model.SignalModeManual && target != r.definition.FallbackAspect {
 		reason = "manual_command"
@@ -104,6 +104,6 @@ func (s *SignalService) publishSignalCommandedLocked(r *signalRuntime, target mo
 }
 
 func (s *SignalService) publishSignalFailedLocked(r *signalRuntime, target model.SignalAspectID, reason string, commandGeneration uint64) {
-	e := s.events.Publish("signal.command.failed", model.SignalCommandFailed{SignalID: r.definition.ID, Aspect: target, Reason: reason})
+	e := s.events.Publish(events.SignalCommandFailed, model.SignalCommandFailed{SignalID: r.definition.ID, Aspect: target, Reason: reason})
 	s.recordSignalJournalLocked(r, e, "command_failed", target, reason, commandGeneration)
 }
