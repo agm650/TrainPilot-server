@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/events"
+	"github.com/agm650/TrainPilot-server/internal/maintenance"
 	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/service"
 	"github.com/agm650/TrainPilot-server/internal/station"
@@ -23,6 +24,7 @@ const (
 )
 
 type Server struct {
+	maintenance       atomic.Pointer[maintenance.Service]
 	requestMu         sync.Mutex
 	requestCancels    map[uint64]context.CancelFunc
 	nextRequest       uint64
@@ -105,6 +107,7 @@ func (s *Server) register(testAPI bool) {
 	s.mux.Handle("GET /api/v1/station/status", s.requireAuth(http.HandlerFunc(s.trackPowerStatus)))
 	s.mux.Handle("PUT /api/v1/track-power", s.requireAuth(http.HandlerFunc(s.setTrackPower)))
 	s.mux.Handle("POST /api/v1/emergency-stop", s.requireAuth(http.HandlerFunc(s.emergencyStop)))
+	s.mux.Handle("POST /api/v1/maintenance/purge", s.requireAuth(http.HandlerFunc(s.purgeRetention)))
 	s.mux.Handle("GET /api/v1/locomotives", s.requireAuth(http.HandlerFunc(s.listLocomotives)))
 	s.mux.Handle("POST /api/v1/locomotives", s.requireAuth(http.HandlerFunc(s.createLocomotive)))
 	s.mux.Handle("GET /api/v1/locomotives/{id}", s.requireAuth(http.HandlerFunc(s.getLocomotive)))

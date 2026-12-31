@@ -20,11 +20,10 @@ Le CHANGELOG sera figé et daté lors de la décision de publication.
 ## Compatibilité et migration
 
 **Breaking change SQLite — REF-005.** Les migrations sont désormais embarquées
-et versionnées par `PRAGMA user_version`, initialement **1**. Le schéma non
+et versionnées par `PRAGMA user_version`, actuellement **2** (baseline **1**). Le schéma non
 versionné de la référence application **1.2.0**, commit
 `d3b4e7b7153862e0b32bafbc361b4fed73275b2e`, est adopté sans perte de données.
-Les variantes expérimentales antérieures ou modifiées sont refusées ; aucune
-donnée n'est effacée automatiquement. Sauvegarder l'installation arrêtée puis
+Les variantes expérimentales antérieures ou modifiées sont refusées ; aucune donnée n'est effacée par la migration. Sauvegarder l'installation arrêtée puis
 valider la mise à jour sur une copie. Pour une variante refusée, exporter avec
 l'ancien binaire et réimporter dans une base neuve. Les comptes et bindings
 locaux exigent la sauvegarde complète, pas seulement le layout. Le retour
@@ -32,7 +31,7 @@ arrière utilise le binaire précédent avec sa copie pré-migration.
 Voir [la procédure détaillée](SQLITE_MIGRATIONS.md).
 Les versions HTTP/événements et les archives restent indépendantes.
 
-HTTP **1.34.0**, Events **1.26.0**, layout **16**, matériel roulant **7**.
+HTTP **1.36.0**, Events **1.26.0**, layout **16**, matériel roulant **7**.
 Les minimums clients restent HTTP 1.0.0 et Events 1.3.0. Les anciennes archives
 layout 1 à 15 restent lisibles ; un client doit tolérer les nouveaux champs
 optionnels et consulter les capacités courantes de la centrale.
@@ -41,6 +40,24 @@ Avant mise à jour, suivre la [sauvegarde](BACKUP_RESTORE.md). Les migrations
 s’appliquent à l’ouverture de la base. Un retour à l’ancien binaire exige la
 copie pré-migration, pas la base déjà modifiée. L’installateur conserve le JSON
 existant ; comparer ses chemins admin/logs avec l’exemple d’exploitation.
+
+## Rétention et admission des connexions
+
+**Changement de politique — REF-015/023.** Au démarrage puis à 01 h 00 locale,
+le serveur supprime les audits de plus de 14 jours, les leases définitivement
+libérées depuis 7 jours et les sessions révolues non référencées depuis 7 jours.
+Les obligations STOP/OFF et références nécessaires sont protégées. Une archive
+pré-purge restaurée et vérifiée précède toute suppression ; ces copies sont
+conservées 7 jours. Paramètres et procédure : [rétention](RETENTION.md).
+`dccctl maintenance purge` fournit le diagnostic par défaut et l'application
+explicite par administrateur. Les logs restent gérés par logrotate.
+
+Les connexions sont limitées par défaut à 3 échecs par compte et minute,
+20 par IP et minute, et 2 vérifications de mots de passe simultanées.
+Ces limites sont configurables ; le refus générique utilise HTTP 429 et
+Retry-After. Les sessions existantes restent utilisables. Le transport
+WebSocket utilise coder/websocket ; les origines navigateur doivent correspondre
+à l'hôte serveur. Les clients natifs sans Origin restent acceptés.
 
 ## Mise en service DCC-EX
 

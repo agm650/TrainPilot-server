@@ -14,11 +14,15 @@ import (
 )
 
 // SQLite version is independent of application, HTTP and archive versions.
-const SQLiteSchemaVersion = 1
+const SQLiteSchemaVersion = 2
 const baselineSchemaFingerprint = "7e4ba17eb73715d1b2399ada8511f679b52f4fa77edfdad4a2e2b1a36eeff2a0"
+const retentionSchemaFingerprint = "68db4afdf2b19b7163e1869ae794dcc56d94e5386ed9006ee789ab9aa2904f49"
 
 //go:embed migrations/001_baseline.sql
 var baselineSchemaSQL string
+
+//go:embed migrations/002_retention.sql
+var retentionSchemaSQL string
 
 var ErrUnsupportedSchema = errors.New("unsupported SQLite schema")
 var ErrFutureSchema = errors.New("SQLite schema is newer than this binary")
@@ -33,7 +37,10 @@ type sqliteMigration struct {
 func (s *Store) Migrate(ctx context.Context) (err error) {
 	started := time.Now()
 	defer func() { s.observe(ctx, "migrate", started, err) }()
-	return s.runSQLiteMigrations(ctx, []sqliteMigration{{version: 1, name: "application 1.2.0 baseline", sql: baselineSchemaSQL}})
+	return s.runSQLiteMigrations(ctx, []sqliteMigration{{version: 1, name: "application 1.2.0 baseline", sql: baselineSchemaSQL}, {version: 2, name: "retention timestamps and indexes", sql: retentionSchemaSQL, apply: func(ctx context.Context, tx *sqlite.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE control_leases SET released_at=? WHERE state='released' AND released_at IS NULL`, timeText(time.Now().UTC()))
+		return err
+	}}})
 }
 
 type migrationReader interface {
@@ -104,6 +111,17 @@ func validateBaselineSchema(ctx context.Context, reader migrationReader) (bool, 
 	return false, nil
 }
 
+func validateRetentionSchema(ctx context.Context, reader migrationReader) error {
+	fingerprint, _, err := schemaFingerprint(ctx, reader)
+	if err != nil {
+		return err
+	}
+	if fingerprint != retentionSchemaFingerprint {
+		return unsupportedSchema("unrecognized or modified retention schema")
+	}
+	return nil
+}
+
 func migrationIntegrity(ctx context.Context, tx *sqlite.Tx) error {
 	rows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
 	if err != nil {
@@ -135,6 +153,9 @@ func (s *Store) runSQLiteMigrations(ctx context.Context, migrations []sqliteMigr
 		return err
 	}
 	if version == len(migrations) {
+		if version == 2 {
+			return validateRetentionSchema(ctx, s.DB)
+		}
 		// Reopening executes reads only. A missing table is not repaired silently.
 		if version == 1 {
 			empty, err := validateBaselineSchema(ctx, s.DB)
@@ -155,6 +176,20 @@ func (s *Store) runSQLiteMigrations(ctx context.Context, migrations []sqliteMigr
 		}
 		if err := checkSchemaVersion(version, len(migrations)); err != nil {
 			return err
+		}
+		if version == 1 {
+			empty, e := validateBaselineSchema(ctx, tx)
+			if e != nil {
+				return e
+			}
+			if empty {
+				return unsupportedSchema("version 1 has no schema")
+			}
+		}
+		if version == 2 {
+			if err := validateRetentionSchema(ctx, tx); err != nil {
+				return err
+			}
 		}
 		adopt := false
 		if version == 0 {

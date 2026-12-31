@@ -238,6 +238,7 @@ func serve(args []string) (result error) {
 	}
 	api = httpapi.New(app.Auth, app.Control, app.Railway, app.Routes, app.Transfer, db, app.Bus, st, sim, cfg.TestAPI, metrics)
 	api.SetLogger(logger)
+	api.SetMaintenance(app.Maintenance)
 	api.SetSignalService(app.Signals)
 	app.SetDrainer(func(ctx context.Context) error {
 		var adminErr error

@@ -23,13 +23,29 @@ func (s *Store) PurgeSessionBatch(ctx context.Context, request maintenance.Batch
 		return
 	}
 	before := timeText(request.Before)
+	references := sessionReferencesPredicate
+	var referenceArgs []any
+	if request.DryRun {
+		leaseClause := `EXISTS(SELECT 1 FROM control_leases WHERE session_id=sessions.id`
+		if request.ProjectLeaseBefore != nil {
+			leaseClause += ` AND NOT(state='released' AND released_at IS NOT NULL AND released_at COLLATE trainpilot_instant<=? AND NOT EXISTS(SELECT 1 FROM lease_function_offs WHERE lease_id=control_leases.id))`
+			referenceArgs = append(referenceArgs, timeText(*request.ProjectLeaseBefore))
+		}
+		auditClause := `EXISTS(SELECT 1 FROM audit_events WHERE ((actor_type='session' AND actor_id=sessions.id) OR (target_type='session' AND target_id=sessions.id))`
+		if request.ProjectAuditBefore != nil {
+			auditClause += ` AND NOT(occurred_at COLLATE trainpilot_instant<=?)`
+			referenceArgs = append(referenceArgs, timeText(*request.ProjectAuditBefore))
+		}
+		references = leaseClause + `) OR EXISTS(SELECT 1 FROM routes WHERE reserved_by_session=sessions.id) OR ` + auditClause + `)`
+	}
 	protected := make(map[string]bool, len(request.ProtectedSessionIDs))
 	for _, id := range request.ProtectedSessionIDs {
 		protected[id] = true
 	}
 	err = s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
-		rows, e := tx.QueryContext(ctx, `SELECT id,access_expires_at,refresh_expires_at,revoked_at,(`+sessionReferencesPredicate+`) FROM sessions
- WHERE id>? AND `+oldSessionPredicate+` ORDER BY id LIMIT ?`, request.AfterID, before, before, before, request.Limit)
+		args := append(referenceArgs, request.AfterID, before, before, before, request.Limit)
+		rows, e := tx.QueryContext(ctx, `SELECT id,access_expires_at,refresh_expires_at,revoked_at,(`+references+`) FROM sessions
+ WHERE id>? AND `+oldSessionPredicate+` ORDER BY id LIMIT ?`, args...)
 		if e != nil {
 			return e
 		}

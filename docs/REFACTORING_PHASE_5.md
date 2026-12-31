@@ -120,3 +120,38 @@ ne supprime rien ; échecs et rollback annulent le lot. Une issue incertaine res
 signalée. Les tests couvrent bornes, refresh valide, révocation, références,
 requête en cours, pagination, idempotence, FK, dates malformées et panne injectée.
 Le déclenchement configuré, les sauvegardes et la CLI sont intégrés dans REF-023.
+
+## REF-023 — Rétention et exploitation
+
+La politique validée est active au démarrage puis à 01 h 00 locale. Le moteur
+commun sérialise les demandes, mesure les volumes et protège les références,
+STOP/OFF et requêtes en cours. Les suppressions sont bornées par lot à 50 ms,
+avec restitution du pool entre lots ; les workers de sécurité démarrent avant
+la sauvegarde initiale. Un échec conserve les données non traitées et rapporte
+les lots confirmés et toute issue incertaine.
+
+SQLite passe au schéma 2 : `released_at` fiable et huit indexes. Les anciennes
+leases libérées commencent leur rétention à la date de migration. La baseline 1
+reste gelée. La sauvegarde en ligne emploie une connexion distincte, puis une
+restauration temporaire vérifie intégrité, FK, schéma et readiness avant toute
+suppression. Les copies pré-purge sont gardées 7 jours dans un répertoire privé
+appartenant à la base ; les autres archives ne sont pas purgées.
+
+HTTP 1.36.0 expose le diagnostic/application administrateur et `dccctl maintenance
+purge` fournit catégories, override par invocation, JSON et sorties partielles.
+Les métriques bornées et les règles Prometheus couvrent échec de maintenance,
+audit à 100 Mio et espace libre faible, sans interpréter une mesure absente
+comme une valeur connue. Les logs restent gérés par logrotate.
+
+Les tests SQLite réel couvrent purge combinée, protections, reprise, sauvegarde
+et restauration, rollback, dates, rétention des copies, calendrier local/DST,
+autorisations et contrats CLI/HTTP. Le test de démarrage bloque volontairement
+la sauvegarde et vérifie que le STOP persistant est transmis pendant ce blocage.
+La fixture de 3 000 lignes historiques montre une purge avec sauvegarde vérifiée
+en 2,35 s sur Apple M5, sans réduction automatique du fichier physique.
+Voir [la procédure et les mesures détaillées](RETENTION.md).
+
+Validation du ticket : suites complètes maintenance, backup, SQLite, store,
+application, architecture, configuration, observabilité et CLI avec `-race` ;
+contrats HTTP réels et schémas OpenAPI, contrôles sans CGO et tests promtool.
+La qualification globale et CI suit en fin de phase, pas entre les tickets.

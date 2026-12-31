@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- REF-023: automatic SQLite history cleanup after migrations at startup and at
+  01:00 local: audit 14 days, unreferenced retired sessions and definitively
+  released leases 7 days. Verified online pre-purge backups are kept 7 days.
+  SQLite schema 2 records definitive release timestamps and adds retention
+  indexes. Safety obligations and live references remain protected. HTTP 1.36.0
+  and administrator `dccctl maintenance purge` provide diagnostic/default and
+  explicit apply modes, configurable categories/ages and partial reports.
+  Added storage inventories, bounded batches and maintenance alerts.
+
 - REF-015a: configurable login failure limits (3/account/minute, 20/IP/minute)
   and two concurrent password checks by default. HTTP 1.35.0 documents 429 with
   Retry-After. Existing sessions and safety commands keep their normal paths.

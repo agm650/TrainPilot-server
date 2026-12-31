@@ -45,6 +45,7 @@ func init() {
 type Result = sql.Result
 
 type DB struct {
+	path                string
 	closed              atomic.Bool
 	db                  *sql.DB
 	transactionObserver TransactionObserver
@@ -96,7 +97,7 @@ func OpenWithJournalMode(path, journalMode string) (out *DB, err error) {
 	sqlDB.SetMaxIdleConns(1)
 	sqlDB.SetConnMaxLifetime(0)
 
-	db := &DB{db: sqlDB}
+	db := &DB{db: sqlDB, path: path}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 

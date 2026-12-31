@@ -33,6 +33,13 @@ func scanLease(scanner interface{ Scan(...any) error }) (model.ControlLease, err
 func (s *Store) CreateLease(ctx context.Context, l model.ControlLease) (err error) {
 	started := time.Now()
 	defer func() { s.observe(ctx, "create_lease", started, err) }()
+	if l.State == model.LeaseReleased {
+		_, err = s.DB.ExecContext(ctx, `INSERT INTO control_leases(id,locomotive_id,user_id,session_id,state,acquired_at,renewed_at,expires_at,release_after,release_reason,released_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, l.ID, l.LocomotiveID, l.UserID, l.SessionID, l.State, timeText(l.AcquiredAt), timeText(l.RenewedAt), timeText(l.ExpiresAt), nil, l.ReleaseReason, timeText(time.Now().UTC()))
+		if isUnique(err) {
+			return ErrConflict
+		}
+		return err
+	}
 	_, err = s.DB.ExecContext(ctx, `INSERT INTO control_leases(id,locomotive_id,user_id,session_id,state,acquired_at,renewed_at,expires_at,release_after,release_reason) VALUES(?,?,?,?,?,?,?,?,?,?)`, l.ID, l.LocomotiveID, l.UserID, l.SessionID, l.State, timeText(l.AcquiredAt), timeText(l.RenewedAt), timeText(l.ExpiresAt), nil, l.ReleaseReason)
 	if isUnique(err) {
 		err = ErrConflict
@@ -183,11 +190,15 @@ func (s *Store) StoppingLeasesReady(ctx context.Context, now time.Time) ([]model
 	}
 	return out, rows.Err()
 }
-func (s *Store) ReleaseLease(ctx context.Context, id, sessionID, reason string) (err error) {
+func (s *Store) ReleaseLease(ctx context.Context, id, sessionID, reason string) error {
+	return s.ReleaseLeaseAt(ctx, id, sessionID, reason, time.Now().UTC())
+}
+
+func (s *Store) ReleaseLeaseAt(ctx context.Context, id, sessionID, reason string, at time.Time) (err error) {
 	started := time.Now()
 	defer func() { s.observe(ctx, "release_lease", started, err) }()
-	q := `UPDATE control_leases SET state='released',release_reason=?,release_after=NULL WHERE id=? AND (state='active' OR (state='stopping' AND release_after IS NOT NULL)) AND NOT EXISTS(SELECT 1 FROM lease_function_offs WHERE lease_id=control_leases.id)`
-	args := []any{reason, id}
+	q := `UPDATE control_leases SET state='released',release_reason=?,release_after=NULL,released_at=? WHERE id=? AND (state='active' OR (state='stopping' AND release_after IS NOT NULL)) AND NOT EXISTS(SELECT 1 FROM lease_function_offs WHERE lease_id=control_leases.id)`
+	args := []any{reason, timeText(at), id}
 	if sessionID != "" {
 		q += ` AND session_id=?`
 		args = append(args, sessionID)

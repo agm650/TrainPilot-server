@@ -51,7 +51,7 @@ transaction et de conserver l'atomicité des imports.
 ## Compatibilité des bases existantes
 
 Le format reste SQLite standard. Le runner embarqué utilise désormais
-`user_version=1` et adopte uniquement le schéma de référence de l'application
+`user_version=2` et adopte uniquement le schéma de référence de l'application
 1.2.0. Les anciennes variantes expérimentales sont refusées sans conversion
 implicite. Voir [SQLITE_MIGRATIONS.md](SQLITE_MIGRATIONS.md).
 Avant mise à jour, conserver une sauvegarde hors ligne complète avec ses

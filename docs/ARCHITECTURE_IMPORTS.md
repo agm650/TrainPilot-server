@@ -1,6 +1,6 @@
-# Carte des imports directs — phase 4
+# Carte des imports directs — phases 4–5
 
-Inventaire AST de 499 fichiers et 3273 imports.
+Inventaire AST de 544 fichiers et 3581 imports.
 Les fichiers exclus par les build tags courants sont aussi analysés.
 Aucun réseau ni répertoire de métadonnées Git n'est lu par le contrôleur.
 
@@ -13,11 +13,11 @@ go run -buildvcs=false ./cmd/trainpilot-archcheck --root . --graph > /tmp/trainp
 | Rôle de fichier | Nombre |
 |---|---:|
 | benchmark | 18 |
-| cli | 18 |
+| cli | 19 |
 | composition | 2 |
-| maintenance | 5 |
-| production | 188 |
-| test | 268 |
+| maintenance | 12 |
+| production | 201 |
+| test | 292 |
 
 La table suivante fusionne les imports par package et rôle. Les imports de
 la bibliothèque standard restent présents dans le JSON complet. Les dépendances
@@ -27,21 +27,21 @@ compilé dans le serveur de production.
 | Package | Rôles présents | Imports projet directs | Dépendances externes directes |
 |---|---|---|---|
 | `cmd/dcc-api-conformance` | `cli`, `test` | `internal/api`, `internal/auth`, `internal/buildinfo`, `internal/client`, `internal/clock`, `internal/events`, `internal/model`, `internal/model/topologyfixture`, `internal/presentation`, `internal/service`, `internal/station`, `internal/station/simulator`, `internal/store`, `internal/topology`, `internal/transfer` | `gopkg.in/yaml.v3` |
-| `cmd/dccctl` | `cli`, `test` | `internal/buildinfo`, `internal/client`, `internal/diagnostic`, `internal/model`, `internal/model/topologyfixture`, `internal/service`, `internal/station`, `internal/topology` | `github.com/spf13/cobra` |
+| `cmd/dccctl` | `cli`, `test` | `internal/buildinfo`, `internal/client`, `internal/diagnostic`, `internal/maintenance`, `internal/model`, `internal/model/topologyfixture`, `internal/service`, `internal/station`, `internal/topology` | `github.com/spf13/cobra` |
 | `cmd/dccd` | `cli`, `test` | `internal/admin`, `internal/api`, `internal/application`, `internal/backup`, `internal/buildinfo`, `internal/config`, `internal/database`, `internal/datatransfer`, `internal/datatransfer/sqlite`, `internal/diagnostic`, `internal/instance`, `internal/logfile`, `internal/model`, `internal/observability`, `internal/station`, `internal/station/dccex`, `internal/station/simulator`, `internal/station/z21`, `internal/store` |  |
 | `cmd/trainpilot-archcheck` | `cli` | `internal/architecture` |  |
 | `cmd/trainpilot-bench` | `cli`, `test` | `internal/benchmark`, `internal/buildinfo` | `github.com/spf13/cobra` |
 | `internal/admin` | `production` | `internal/model`, `internal/observability`, `internal/service` |  |
-| `internal/api` | `production`, `test` | `internal/application`, `internal/auth`, `internal/buildinfo`, `internal/client`, `internal/clock`, `internal/config`, `internal/contracttest`, `internal/diagnostic`, `internal/events`, `internal/model`, `internal/model/topologyfixture`, `internal/model/turnoutfixture`, `internal/observability`, `internal/persistence`, `internal/persistence/faults`, `internal/presentation`, `internal/service`, `internal/sqlite`, `internal/station`, `internal/station/dccex`, `internal/station/simulator`, `internal/station/simulator/scenario`, `internal/station/z21`, `internal/store`, `internal/topology`, `internal/transfer`, `internal/websocket` |  |
-| `internal/application` | `composition`, `test` | `internal/clock`, `internal/config`, `internal/coordination`, `internal/events`, `internal/observability`, `internal/service`, `internal/station`, `internal/station/simulator`, `internal/store`, `internal/transfer` |  |
+| `internal/api` | `production`, `test` | `internal/application`, `internal/auth`, `internal/backup`, `internal/benchmark`, `internal/buildinfo`, `internal/client`, `internal/clock`, `internal/config`, `internal/contracttest`, `internal/diagnostic`, `internal/events`, `internal/maintenance`, `internal/model`, `internal/model/topologyfixture`, `internal/model/turnoutfixture`, `internal/observability`, `internal/persistence`, `internal/persistence/faults`, `internal/presentation`, `internal/service`, `internal/sqlite`, `internal/station`, `internal/station/dccex`, `internal/station/simulator`, `internal/station/simulator/scenario`, `internal/station/z21`, `internal/store`, `internal/topology`, `internal/transfer`, `internal/websocket` |  |
+| `internal/application` | `composition`, `test` | `internal/backup`, `internal/clock`, `internal/config`, `internal/coordination`, `internal/events`, `internal/maintenance`, `internal/model`, `internal/observability`, `internal/service`, `internal/station`, `internal/station/simulator`, `internal/store`, `internal/transfer` |  |
 | `internal/architecture` | `production`, `test` |  |  |
 | `internal/auth` | `production`, `test` |  |  |
-| `internal/backup` | `maintenance`, `test` | `internal/buildinfo`, `internal/config`, `internal/database`, `internal/instance`, `internal/model`, `internal/sqlite`, `internal/station`, `internal/store` | `modernc.org/sqlite` |
+| `internal/backup` | `maintenance`, `test` | `internal/buildinfo`, `internal/config`, `internal/database`, `internal/instance`, `internal/maintenance`, `internal/model`, `internal/sqlite`, `internal/station`, `internal/store` | `modernc.org/sqlite` |
 | `internal/benchmark` | `benchmark`, `test` | `internal/api`, `internal/auth`, `internal/benchmark`, `internal/client`, `internal/clock`, `internal/events`, `internal/model`, `internal/service`, `internal/station`, `internal/station/simulator`, `internal/station/simulator/scenario`, `internal/store`, `internal/transfer`, `internal/websocket` | `github.com/prometheus/client_golang/prometheus`, `github.com/prometheus/client_golang/prometheus/promhttp`, `gopkg.in/yaml.v3` |
 | `internal/buildinfo` | `production`, `test` |  |  |
 | `internal/client` | `production` | `internal/buildinfo`, `internal/model`, `internal/service`, `internal/station` |  |
 | `internal/clock` | `production`, `test` |  |  |
-| `internal/config` | `production`, `test` | `internal/station` |  |
+| `internal/config` | `production`, `test` | `internal/auth`, `internal/maintenance`, `internal/station` |  |
 | `internal/contracttest` | `production` |  | `github.com/santhosh-tekuri/jsonschema/v6`, `gopkg.in/yaml.v3` |
 | `internal/coordination` | `production`, `test` | `internal/coordination`, `internal/domain`, `internal/model`, `internal/station`, `internal/store` |  |
 | `internal/database` | `composition`, `test` | `internal/config`, `internal/store` |  |
@@ -53,6 +53,7 @@ compilé dans le serveur de production.
 | `internal/instance` | `production` |  |  |
 | `internal/lifecycle` | `production`, `test` |  |  |
 | `internal/logfile` | `production`, `test` |  |  |
+| `internal/maintenance` | `maintenance`, `test` | `internal/backup`, `internal/clock`, `internal/config`, `internal/coordination`, `internal/lifecycle`, `internal/maintenance`, `internal/model`, `internal/observability`, `internal/persistence`, `internal/persistence/faults`, `internal/sqlite`, `internal/store` | `golang.org/x/sys/unix` |
 | `internal/model` | `production`, `test` | `internal/model`, `internal/model/routefixture`, `internal/model/topologyfixture`, `internal/model/turnoutfixture`, `internal/station` |  |
 | `internal/model/routefixture` | `production` | `internal/model` |  |
 | `internal/model/topologyfixture` | `production` | `internal/model`, `internal/model/turnoutfixture` |  |
@@ -70,10 +71,10 @@ compilé dans le serveur de production.
 | `internal/station/simulator` | `production`, `test` | `internal/clock`, `internal/station`, `internal/station/contracttest` |  |
 | `internal/station/simulator/scenario` | `production`, `test` | `internal/clock`, `internal/station`, `internal/station/simulator` |  |
 | `internal/station/z21` | `production`, `test` | `internal/station`, `internal/station/contracttest` |  |
-| `internal/store` | `production`, `test` | `internal/domain`, `internal/model`, `internal/model/routefixture`, `internal/model/topologyfixture`, `internal/observability`, `internal/persistence`, `internal/persistence/contracttest`, `internal/persistence/faults`, `internal/presentation`, `internal/sqlite`, `internal/station`, `internal/store`, `internal/topology` | `modernc.org/sqlite` |
+| `internal/store` | `production`, `test` | `internal/coordination`, `internal/domain`, `internal/maintenance`, `internal/model`, `internal/model/routefixture`, `internal/model/topologyfixture`, `internal/observability`, `internal/persistence`, `internal/persistence/contracttest`, `internal/persistence/faults`, `internal/presentation`, `internal/sqlite`, `internal/station`, `internal/store`, `internal/topology` | `modernc.org/sqlite` |
 | `internal/topology` | `production`, `test` | `internal/model`, `internal/model/topologyfixture`, `internal/station`, `internal/topology` |  |
 | `internal/transfer` | `production`, `test` | `internal/clock`, `internal/coordination`, `internal/events`, `internal/model`, `internal/model/topologyfixture`, `internal/model/turnoutfixture`, `internal/observability`, `internal/persistence`, `internal/persistence/faults`, `internal/presentation`, `internal/service`, `internal/store`, `internal/topology` |  |
-| `internal/websocket` | `production` |  |  |
+| `internal/websocket` | `production`, `test` |  | `github.com/coder/websocket` |
 | `scripts` | `test` |  |  |
 | `tests/contract` | `test` | `internal/contracttest` |  |
 | `tests/integration` | `test` | `internal/admin`, `internal/api`, `internal/auth`, `internal/client`, `internal/clock`, `internal/events`, `internal/model`, `internal/service`, `internal/station`, `internal/station/simulator`, `internal/store`, `internal/transfer` |  |

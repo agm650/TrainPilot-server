@@ -27,7 +27,7 @@ type LeaseUnitOfWork interface {
 	CreateLease(ctx context.Context, l model.ControlLease) (err error)
 	HeartbeatLease(ctx context.Context, id, sessionID string, renewed, expires time.Time) (err error)
 	RecordLeaseStop(ctx context.Context, id string, after time.Time) (err error)
-	ReleaseLease(ctx context.Context, id, sessionID, reason string) (err error)
+	ReleaseLeaseAt(ctx context.Context, id, sessionID, reason string, at time.Time) (err error)
 	RenewActiveLeaseForCommand(ctx context.Context, id, locomotiveID, sessionID string, now, expires time.Time) (err error)
 	TransferActiveLease(ctx context.Context, leaseID, userID, fromSessionID, toSessionID string, renewedAt, expiresAt time.Time) (model.ControlLease, error)
 }

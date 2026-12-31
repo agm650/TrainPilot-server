@@ -229,6 +229,17 @@ func TestOfflineBackupRestoresAndAdoptsUnversionedApplication120(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// fixture creates the current schema. Rebuild the actual historical v1
+	// shape before removing its version marker; a v2 schema with user_version=0
+	// must remain rejected as an unrecognized baseline.
+	for _, name := range []string{"idx_leases_session", "idx_routes_session", "idx_audit_actor", "idx_audit_target", "idx_audit_retention", "idx_lease_retention", "idx_session_revoked_retention", "idx_session_expiry_retention"} {
+		if _, err := raw.ExecContext(ctx, "DROP INDEX "+name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := raw.ExecContext(ctx, "ALTER TABLE control_leases DROP COLUMN released_at"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := raw.ExecContext(ctx, "PRAGMA user_version=0"); err != nil {
 		t.Fatal(err)
 	}

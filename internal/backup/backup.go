@@ -1,4 +1,4 @@
-// Package backup creates offline, checksummed snapshots without starting hardware.
+// Package backup creates checksummed snapshots without starting hardware.
 package backup
 
 import (
@@ -78,6 +78,10 @@ func createLocked(ctx context.Context, cfg config.Config, configPath, output str
 	if cfg.HTTP.TLSKey != "" {
 		files["tls.key"] = cfg.HTTP.TLSKey
 	}
+	return writeSnapshotArchive(ctx, cfg, configBytes, files, output)
+}
+
+func writeSnapshotArchive(ctx context.Context, cfg config.Config, configBytes []byte, files map[string]string, output string) (err error) {
 	temp, err := os.CreateTemp(filepath.Dir(output), ".dccd-backup-*")
 	if err != nil {
 		return err
@@ -310,6 +314,7 @@ func RestoreContext(ctx context.Context, input, destination string) (err error) 
 	section("database")["path"] = filepath.Join(destination, "database.db")
 	section("admin")["socket"] = filepath.Join(destination, "admin.sock")
 	section("logging")["file"] = filepath.Join(destination, "dccd.log")
+	section("maintenance")["backupDirectory"] = filepath.Join(destination, "maintenance-backups")
 	for key, name := range map[string]string{"tlsCert": "tls.crt", "tlsKey": "tls.key"} {
 		if _, ok := actual[name]; ok {
 			section("http")[key] = filepath.Join(destination, name)

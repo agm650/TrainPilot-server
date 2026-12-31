@@ -36,7 +36,26 @@ importante ; conserver au moins les sept dernières copies vérifiées et garder
 la copie pré-migration jusqu’à validation de la nouvelle version. La purge et
 la copie sur un autre support restent explicites. Aucun cron ne stoppe le serveur.
 
-## Restaurer et vérifier dans un nouveau répertoire
+## Sauvegardes automatiques avant purge
+
+REF-023 ajoute un mode en ligne distinct : après migration au démarrage et à
+01 h 00 locale, toute purge éligible exige une sauvegarde cohérente SQLite,
+puis une restauration temporaire vérifiée (intégrité, FK, schéma et readiness).
+La connexion de sauvegarde est séparée du pool des commandes. Le diagnostic
+sans suppression et un traitement sans candidat ne créent pas d'archive.
+
+Les copies automatiques sont gardées **7 jours**, dans un répertoire privé
+dédié à la base. Leur rotation ne touche ni les sauvegardes manuelles ni les
+copies pré-migration. Elle intervient seulement après vérification d'une
+nouvelle copie. Un échec préserve les données et les anciennes archives ;
+l'espace disque doit rester surveillé. Ces archives contiennent des secrets.
+Voir [configuration, limites et commande de purge](RETENTION.md).
+
+Ce mode ne remplace pas la sauvegarde à l'arrêt avant mise à jour : une archive
+pré-purge créée après migration ne permet pas de revenir à l'ancien schéma.
+
+## Restaurer et vérifier
+ dans un nouveau répertoire
 
 ```bash
 sudo /usr/local/bin/dccd backup restore \
@@ -46,12 +65,12 @@ sudo /usr/local/bin/dccd backup restore \
 
 La destination doit être absente. Les chemins arbitraires, liens, doublons,
 archives modifiées et données dépassant **8 Gio décompressés** sont refusés.
-La copie restaurée passe un contrôle SQLite `quick_check`. En cas d’échec,
+La copie restaurée passe les contrôles SQLite `quick_check` et `foreign_key_check`. En cas d’échec,
 la destination partielle est supprimée ; les données existantes ne sont pas
 remplacées. La restauration ne démarre aucun service et ne contacte pas la centrale.
 
 `config.original.json` conserve le JSON d’origine. Le nouveau `config.json`
-pointe vers les fichiers restaurés pour la base, le socket, les logs et les
+pointe vers les fichiers restaurés pour la base, le socket, les logs, le répertoire de sauvegardes pré-purge et les
 certificats présents. L’identité d’installation DCC-EX est conservée.
 Le manifeste décrit les fichiers originaux de l’archive ; les chemins du JSON
 de travail ont ensuite été adaptés à la destination.

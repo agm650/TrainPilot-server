@@ -77,6 +77,7 @@ var publicEndpointInventory = []endpointDefinition{
 	{"POST", "/api/v1/imports/rolling-stock", "configuration"},
 	{"GET", "/api/v1/layout/export", "passive"},
 	{"POST", "/api/v1/layout/validate", "passive"},
+	{"POST", "/api/v1/maintenance/purge", "api-integration (administrator diagnostic and purge)"},
 	{"POST", "/api/v1/layout/import", "configuration"},
 	{"GET", "/api/v1/events", "websocket"},
 }

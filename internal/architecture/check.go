@@ -50,7 +50,7 @@ func role(path string) string {
 		return "benchmark"
 	case strings.HasPrefix(path, "internal/application/"), strings.HasPrefix(path, "internal/database/"):
 		return "composition"
-	case strings.HasPrefix(path, "internal/backup/"), strings.HasPrefix(path, "internal/diagnostic/"), strings.HasPrefix(path, "internal/datatransfer/"):
+	case strings.HasPrefix(path, "internal/maintenance/"), strings.HasPrefix(path, "internal/backup/"), strings.HasPrefix(path, "internal/diagnostic/"), strings.HasPrefix(path, "internal/datatransfer/"):
 		return "maintenance"
 	default:
 		return "production"

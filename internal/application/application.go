@@ -6,12 +6,15 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"path/filepath"
 	"sync"
 
+	"github.com/agm650/TrainPilot-server/internal/backup"
 	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/config"
 	"github.com/agm650/TrainPilot-server/internal/coordination"
 	"github.com/agm650/TrainPilot-server/internal/events"
+	"github.com/agm650/TrainPilot-server/internal/maintenance"
 	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/service"
 	"github.com/agm650/TrainPilot-server/internal/station"
@@ -33,6 +36,7 @@ type Dependencies struct {
 }
 
 type Application struct {
+	Maintenance      *maintenance.Service
 	Users            *service.UserService
 	Auth             *service.AuthService
 	Railway          *service.RailwayService
@@ -125,7 +129,19 @@ func New(cfg config.Config, deps Dependencies) (*Application, error) {
 	routes.SetMetrics(deps.Metrics)
 	transfers := transfer.New(deps.Store, bus, clk)
 	transfers.SetSignalService(signals)
-	return &Application{Users: users, Auth: auth, Railway: railway, Control: control, Signals: signals, Routes: routes, Transfer: transfers, Bus: bus, cfg: cfg, deps: deps, done: make(chan struct{})}, nil
+	backupConfig := cfg
+	backupConfig.Database.Path = deps.Store.DB.FilePath()
+	deps.Metrics.RegisterMaintenanceStorageProbe(func() *uint64 {
+		if backupConfig.Database.Path == "" || backupConfig.Database.Path == ":memory:" {
+			return nil
+		}
+		return maintenance.FreeSpace(filepath.Dir(backupConfig.Database.Path))
+	})
+	retention, err := maintenance.New(cfg.Maintenance, deps.Store, auth.SessionReferences(), backup.NewManaged(backupConfig, ""), clk, nil, deps.Logger, deps.Metrics)
+	if err != nil {
+		return nil, err
+	}
+	return &Application{Maintenance: retention, Users: users, Auth: auth, Railway: railway, Control: control, Signals: signals, Routes: routes, Transfer: transfers, Bus: bus, cfg: cfg, deps: deps, done: make(chan struct{})}, nil
 }
 
 func (a *Application) SetDrainer(drain func(context.Context) error) {
@@ -171,7 +187,22 @@ func (a *Application) Start(parent context.Context) (err error) {
 	}
 	a.Railway.StartFeedback(ctx)
 	a.Control.StartContext(ctx)
-	return a.Signals.Start(ctx)
+	if err := a.Signals.Start(ctx); err != nil {
+		return err
+	}
+	// Safety workers run before any potentially long pre-purge backup.
+	if _, maintenanceErr := a.Maintenance.Startup(ctx); maintenanceErr != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		// A failed backup/inventory/purge preserves data and is observable, but
+		// does not take management and safety controls away from the operator.
+		if a.deps.Logger != nil {
+			a.deps.Logger.Warn("startup retention incomplete", "component", "maintenance", "reason", "maintenance_failed")
+		}
+	}
+	a.Maintenance.Start(ctx)
+	return nil
 }
 
 // Close bounds the caller's wait. One cleanup continues to own the resources
@@ -202,6 +233,7 @@ func (a *Application) Close(ctx context.Context) error {
 			a.Control.Close()
 			a.Railway.CancelFeedback()
 			a.Signals.Close()
+			err = errors.Join(err, a.Maintenance.Close(context.Background()))
 			err = errors.Join(err, a.Railway.WaitFeedback(context.Background()), a.Control.Wait(context.Background()))
 			err = errors.Join(err, a.deps.Station.Close(), a.deps.Store.Close())
 			a.closeErr = err

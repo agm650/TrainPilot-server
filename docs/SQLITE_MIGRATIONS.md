@@ -8,7 +8,7 @@ la seule base existante adoptée. Les variantes expérimentales antérieures ne
 sont plus converties automatiquement. Cette rupture est annoncée dans les
 [notes de la future livraison](RELEASE_NOTES_2.0.0.md).
 
-SQLite utilise maintenant **`PRAGMA user_version=1`**. Ce numéro ne correspond
+SQLite utilise maintenant **`PRAGMA user_version=2`**. Ce numéro ne correspond
 ni à la version de l'application ni aux versions HTTP, événements ou archives.
 Le format du fichier SQLite et le pilote modernc restent inchangés.
 
@@ -30,9 +30,10 @@ Une base personnalisée ou ayant subi des modifications DDL est refusée.
 
 | État à l'ouverture | Traitement |
 | --- | --- |
-| Base vide, version 0 | Installation atomique du schéma embarqué puis version 1 |
-| Schéma de référence complet, version 0 | Vérification de l'empreinte et des FK ; adoption par le seul `user_version`, sans DDL ni changement de données |
-| Schéma de référence, version 1 | Lectures de contrôle seulement ; aucune migration réexécutée |
+| Base vide, version 0 | Installation atomique des migrations 1 et 2 |
+| Schéma de référence complet, version 0 | Vérification de l'empreinte et des FK ; adoption de la baseline 1 puis migration 2 dans la même transaction |
+| Schéma de référence, version 1 | Contrôle de la baseline, puis migration 2 |
+| Schéma de rétention, version 2 | Lectures de contrôle seulement ; aucune migration réexécutée |
 | Schéma partiel, expérimental ou modifié | `ErrUnsupportedSchema`, aucune réparation, suppression ni conversion implicite |
 | Version future | `ErrFutureSchema`, aucun changement de schéma ni de données |
 
@@ -40,7 +41,22 @@ Les erreurs indiquent la procédure de sauvegarde/export ou de restauration.
 Ne jamais forcer `user_version` pour contourner un refus. Le réglage du journal
 et des connexions reste celui de l'ouverture SQLite existante.
 
+## Migration 2 — rétention
+
+`002_retention.sql` ajoute `control_leases.released_at` et huit indexes pour les
+références sessions et sélections de rétention. Le schéma compte **52 objets**,
+avec l'empreinte `68db4afdf2b19b7163e1869ae794dcc56d94e5386ed9006ee789ab9aa2904f49`.
+La baseline 1 et son empreinte restent gelées. Une base de version 2 marquée
+artificiellement version 0 est refusée ; ne pas modifier `user_version`.
+
+Les leases déjà libérées reçoivent la date de migration comme début de délai,
+par prudence. Les états active/stopping conservent une date NULL. Aucune ligne
+métier n'est supprimée par la migration. La purge autorisée se déroule ensuite
+via le moteur distinct de [maintenance](RETENTION.md), avec sauvegarde vérifiée.
+Une réouverture de la version 2 ne fait aucune écriture de migration.
+
 ## Runner transactionnel
+
 
 Les versions sont contiguës et ordonnées à partir de 1. Le catalogue est limité
 à SQLite. Une évolution complexe peut fournir un callback Go recevant le même

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/auth"
+	"github.com/agm650/TrainPilot-server/internal/maintenance"
 	"github.com/agm650/TrainPilot-server/internal/station"
 )
 
@@ -28,7 +29,8 @@ func (d DatabaseConfig) ValidateBackend() error {
 }
 
 type Config struct {
-	Shutdown struct {
+	Maintenance maintenance.Config `json:"maintenance"`
+	Shutdown    struct {
 		Timeout     time.Duration `json:"-"`
 		TimeoutText string        `json:"timeout"`
 	} `json:"shutdown"`
@@ -101,6 +103,7 @@ type Config struct {
 
 func Default() Config {
 	var c Config
+	c.Maintenance = maintenance.DefaultConfig()
 	c.Shutdown.Timeout = 10 * time.Second
 	c.Database.Backend = "sqlite"
 	c.Logging.Format = "text"
@@ -149,6 +152,9 @@ func Load(path string) (Config, error) {
 	}
 	if err := c.Security.LoginLimits.Validate(); err != nil {
 		return c, fmt.Errorf("security.loginLimits: %w", err)
+	}
+	if err := c.Maintenance.Validate(); err != nil {
+		return c, err
 	}
 	if c.Logging.Format != "text" && c.Logging.Format != "json" {
 		return c, errors.New("logging.format must be text or json")

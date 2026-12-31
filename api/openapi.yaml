@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: DCC Control Server API
-  version: 1.35.0
+  version: 1.36.0
   description: >-
     Contract for native DCC clients. User administration is deliberately absent
     from this public API and is available only over the local administration socket.
@@ -11,6 +11,44 @@ servers:
 security:
   - bearerAuth: []
 paths:
+  /api/v1/maintenance/purge:
+    post:
+      operationId: purgeRetention
+      description: >-
+        Administrator only. Diagnoses by default; apply requires a verified
+        pre-purge backup. Shares the startup/nightly retention engine. Duration
+        overrides affect this invocation only. Safety obligations, active/stopping
+        leases and necessary session references remain protected. Failure responses
+        may contain a report with confirmed partial counts and uncertainty flags.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MaintenanceRequest' }
+      responses:
+        '200':
+          description: Complete retention diagnostic or purge report.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MaintenanceReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Another maintenance operation is running (maintenance_busy).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/MaintenanceProblem' }
+        '500':
+          description: Maintenance failed; inspect any confirmed partial results.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/MaintenanceProblem' }
+        '503':
+          description: Maintenance unavailable or a bounded operation timed out.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/MaintenanceProblem' }
   /healthz:
     get:
       security: []
@@ -1222,6 +1260,74 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
   schemas:
+    MaintenanceRequest:
+      type: object
+      additionalProperties: false
+      required: [types]
+      properties:
+        types:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          items: { type: string, enum: [all, audit, sessions, leases] }
+        olderThan:
+          type: string
+          description: Positive duration, e.g. 7d or 24h; applies only to selected types for this request. all cannot be combined with another type.
+        apply: { type: boolean, default: false }
+    MaintenanceBatchResult:
+      type: object
+      required: [scanned, candidates, deleted, protected]
+      properties:
+        scanned: { type: integer, minimum: 0 }
+        candidates: { type: integer, minimum: 0 }
+        deleted: { type: integer, minimum: 0, description: Confirmed deletions only. }
+        protected: { type: integer, minimum: 0 }
+        uncertain: { type: boolean, description: The failed batch may have committed; counts are not a complete effect inventory. }
+    MaintenanceInventory:
+      type: object
+      required: [databaseBytes, walBytes, rows, volumes, auditBytes, auditReviewRequired]
+      properties:
+        databaseBytes: { type: integer, minimum: 0 }
+        walBytes: { type: integer, minimum: 0 }
+        freeBytes: { type: integer, minimum: 0 }
+        rows:
+          type: object
+          additionalProperties: { type: integer, minimum: 0 }
+        volumes:
+          type: array
+          items:
+            type: object
+            required: [name, kind, bytes]
+            properties:
+              name: { type: string }
+              kind: { type: string, enum: [table, index] }
+              bytes: { type: integer, minimum: 0 }
+        auditBytes: { type: integer, minimum: 0 }
+        auditReviewRequired: { type: boolean }
+    MaintenanceReport:
+      type: object
+      required: [startedAt, finishedAt, dryRun, complete, cutoffs, results]
+      properties:
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+        dryRun: { type: boolean }
+        complete: { type: boolean }
+        backup: { type: string, description: Basename of the verified pre-purge backup; no server filesystem path. }
+        cutoffs:
+          type: object
+          additionalProperties: { type: string, format: date-time }
+        results:
+          type: object
+          additionalProperties: { $ref: '#/components/schemas/MaintenanceBatchResult' }
+        inventory: { $ref: '#/components/schemas/MaintenanceInventory' }
+        inventoryAfter: { $ref: '#/components/schemas/MaintenanceInventory' }
+    MaintenanceProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          properties:
+            report: { $ref: '#/components/schemas/MaintenanceReport' }
     LayoutValidationResult:
       type: object
       additionalProperties: false

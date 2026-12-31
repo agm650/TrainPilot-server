@@ -1,6 +1,23 @@
 groups:
   - name: trainpilot_operations
     rules:
+      - alert: TrainPilotAuditVolume
+        expr: trainpilot_audit_storage_bytes{job="trainpilot"} >= 104857600 and on(job,instance) trainpilot_audit_storage_known{job="trainpilot"} == 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: Audit storage exceeds the configured review threshold of 100 MiB
+      - alert: TrainPilotStorageLow
+        expr: trainpilot_storage_free_bytes{job="trainpilot"} < 104857600 and on(job,instance) trainpilot_storage_free_known{job="trainpilot"} == 1
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: Database filesystem has less than 100 MiB available
+      - alert: TrainPilotMaintenanceFailed
+        expr: sum by (job,instance) (increase(trainpilot_maintenance_runs_total{job="trainpilot",result=~"error|timeout|uncertain"}[1h])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Retention maintenance failed or has an uncertain outcome
       - alert: TrainPilotUnavailable
         expr: up{job="trainpilot"} == 0
         for: 30s

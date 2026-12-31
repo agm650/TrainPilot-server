@@ -23,19 +23,28 @@ const otherLabel = "other"
 // registered with prometheus.DefaultRegisterer so tests and multiple server
 // instances in one process cannot collide.
 type Metrics struct {
-	stopObligations    *prometheus.GaugeVec
-	inventoryAvailable prometheus.Gauge
-	storageInhibited   prometheus.Gauge
-	safetyOutcomes     *prometheus.CounterVec
-	safetyCompletion   *prometheus.HistogramVec
-	authOperations     *prometheus.CounterVec
-	turnoutsInFlight   prometheus.Gauge
-	feedbackAge        *prometheus.GaugeVec
-	persistenceErrors  *prometheus.CounterVec
-	signalCommands     *prometheus.CounterVec
-	signalDuration     *prometheus.HistogramVec
-	signalStates       *prometheus.GaugeVec
-	registry           *prometheus.Registry
+	maintenanceOnce       sync.Once
+	maintenanceRuns       *prometheus.CounterVec
+	maintenanceRecords    *prometheus.CounterVec
+	maintenanceAudit      prometheus.Gauge
+	maintenanceAuditKnown prometheus.Gauge
+	maintenanceProbeMu    sync.Mutex
+	maintenanceProbe      func() *uint64
+	maintenanceProbeAt    time.Time
+	maintenanceProbeValue *uint64
+	stopObligations       *prometheus.GaugeVec
+	inventoryAvailable    prometheus.Gauge
+	storageInhibited      prometheus.Gauge
+	safetyOutcomes        *prometheus.CounterVec
+	safetyCompletion      *prometheus.HistogramVec
+	authOperations        *prometheus.CounterVec
+	turnoutsInFlight      prometheus.Gauge
+	feedbackAge           *prometheus.GaugeVec
+	persistenceErrors     *prometheus.CounterVec
+	signalCommands        *prometheus.CounterVec
+	signalDuration        *prometheus.HistogramVec
+	signalStates          *prometheus.GaugeVec
+	registry              *prometheus.Registry
 
 	httpRequests      *prometheus.CounterVec
 	httpInFlight      *prometheus.GaugeVec

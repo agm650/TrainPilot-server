@@ -19,6 +19,9 @@ type BatchRequest struct {
 	Limit               int
 	DryRun              bool
 	ProtectedSessionIDs []string
+	// Dry-run projections only: selected histories would be removed first.
+	ProjectAuditBefore *time.Time
+	ProjectLeaseBefore *time.Time
 }
 type BatchResult struct {
 	Scanned    int    `json:"scanned"`

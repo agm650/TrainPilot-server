@@ -1165,7 +1165,7 @@ func (c *ControlService) Sweep(ctx context.Context) (result error) {
 			result = errors.Join(result, err)
 			continue
 		}
-		if err := c.store.ReleaseLease(ctx, l.ID, "", l.ReleaseReason); err == nil {
+		if err := c.store.ReleaseLeaseAt(ctx, l.ID, "", l.ReleaseReason, c.clock.Now()); err == nil {
 			c.metrics.AddActiveLeases(-1)
 			if l.ReleaseReason == "heartbeat_timeout" {
 				delay := c.clock.Now().Sub(l.ExpiresAt)

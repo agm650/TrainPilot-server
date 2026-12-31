@@ -71,6 +71,25 @@ func TestLoginLimitConfiguration(t *testing.T) {
 	}
 }
 
+func TestMaintenancePolicyConfiguration(t *testing.T) {
+	cfg, err := Load(writeConfig(t, `{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Maintenance.Sessions != "7d" || cfg.Maintenance.Audit != "14d" || cfg.Maintenance.Leases != "7d" || cfg.Maintenance.BackupRetention != "7d" || cfg.Maintenance.RunAt != "01:00" || cfg.Maintenance.BatchSize != 100 {
+		t.Fatal(cfg.Maintenance)
+	}
+	cfg, err = Load(writeConfig(t, `{"maintenance":{"audit":"21d","sessions":"48h","runAt":"02:30","batchSize":25}}`))
+	if err != nil || cfg.Maintenance.Audit != "21d" || cfg.Maintenance.Leases != "7d" || cfg.Maintenance.RunAt != "02:30" {
+		t.Fatal(cfg.Maintenance, err)
+	}
+	for _, body := range []string{`{"audit":"0d"}`, `{"sessions":"-1h"}`, `{"leases":"forever"}`, `{"backupRetention":"0s"}`, `{"runAt":"25:00"}`, `{"batchSize":0}`, `{"batchSize":1001}`} {
+		if _, err := Load(writeConfig(t, `{"maintenance":`+body+`}`)); err == nil {
+			t.Fatal("invalid retention accepted", body)
+		}
+	}
+}
+
 func TestBackendSelectorCompatibilityAndUnknownRefusal(t *testing.T) {
 	for _, body := range []string{`{}`, `{"database":{"backend":""}}`, `{"database":{"backend":"sqlite"}}`} {
 		cfg, err := Load(writeConfig(t, body))

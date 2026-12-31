@@ -660,3 +660,31 @@ Les quatre exécutables acceptent `--version` sans session ni connexion.
 arrêtée. `dccd backup restore --input ARCHIVE --destination NEW_DIRECTORY`
 restaure une copie isolée sans remplacer une installation existante.
 Voir [installation et services](INSTALLATION.md), [sauvegarde et retour arrière](BACKUP_RESTORE.md).
+
+## `dccctl maintenance purge` (administrator)
+
+Inspect retention eligibility without deleting data:
+
+```bash
+dccctl --server "$TRAINPILOT_URL" --username admin --password-env DCC_ADMIN_PASSWORD maintenance purge --type all --dry-run
+```
+
+Apply the server policy, or override retention for this invocation:
+
+```bash
+dccctl maintenance purge --type all --apply
+dccctl maintenance purge --type audit --older-than 14d --apply
+dccctl maintenance purge --type sessions,leases --older-than 7d --apply
+```
+
+`--type` accepts audit, sessions, leases or all. The default is all.
+`--older-than` accepts positive whole days (`7d`) or Go durations (`24h`).
+Without it, the configured per-category periods apply. The override does not
+change automatic retention. `--apply` conflicts with `--dry-run`; diagnostic
+mode is the default. `--timeout` defaults to 3m (server processing limit 2m).
+
+The command calls the authenticated administrator endpoint and prints a JSON
+report with cutoffs, counts, backup name and storage inventory. A failed request
+can include confirmed partial deletions; that report is printed before a
+nonzero exit. Protected references and STOP/OFF obligations remain protected
+with any retention override. See [retention and recovery](RETENTION.md).

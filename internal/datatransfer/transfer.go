@@ -243,6 +243,7 @@ func Run(ctx context.Context, options Options, open Open) (report Report, err er
 
 func writeConfiguration(cfg config.Config, snapshot, stage, destination string) error {
 	cfg.Database.Path = filepath.Join(destination, "database.db")
+	cfg.Maintenance.BackupDirectory = filepath.Join(destination, "maintenance-backups")
 	cfg.SeedDemo = false
 	// This replaces the same installation. Keep its central identity and server
 	// settings; relocate only files that are copied into the destination.

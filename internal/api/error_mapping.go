@@ -7,12 +7,36 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/maintenance"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/persistence/faults"
 	"github.com/agm650/TrainPilot-server/internal/service"
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/transfer"
 )
+
+func maintenanceProblem(err error) problem {
+	for _, rule := range []struct {
+		target error
+		status int
+		code   string
+	}{
+		{maintenance.ErrInvalidRequest, http.StatusBadRequest, "maintenance_invalid_request"},
+		{maintenance.ErrBusy, http.StatusConflict, "maintenance_busy"},
+		{faults.ErrUnavailable, http.StatusServiceUnavailable, "maintenance_unavailable"},
+		{context.DeadlineExceeded, http.StatusServiceUnavailable, "maintenance_unavailable"},
+		{context.Canceled, http.StatusServiceUnavailable, "maintenance_unavailable"},
+	} {
+		if errors.Is(err, rule.target) {
+			category := categoryForStatus(rule.status)
+			if rule.status >= 500 {
+				category = "internal"
+			}
+			return problem{Type: "about:blank", Title: http.StatusText(rule.status), Status: rule.status, Detail: "maintenance could not complete", Code: rule.code, Category: category}
+		}
+	}
+	return classifiedProblem(err, "maintenance_failed", false)
+}
 
 // Status precedence and operation-code precedence intentionally differ. In a
 // joined error a not-found status can coexist with an offline code. Priorities

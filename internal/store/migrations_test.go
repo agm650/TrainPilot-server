@@ -196,13 +196,18 @@ func TestSchemaAdoptsApplication120WithoutDataOrDDLChanges(t *testing.T) {
 			if err := raw.Close(); err != nil {
 				t.Fatal(err)
 			}
-			s, err := OpenWithJournalMode(path, mode)
+			reopened, err := sqlite.OpenWithJournalMode(path, mode)
 			if err != nil {
 				t.Fatal(err)
 			}
+			s := &Store{DB: reopened}
 			defer s.Close()
+			baseline := []sqliteMigration{{version: 1, sql: baselineSchemaSQL}}
+			if err := s.runSQLiteMigrations(ctx, baseline); err != nil {
+				t.Fatal(err)
+			}
 			version, err := schemaVersion(ctx, s.DB)
-			if err != nil || version != SQLiteSchemaVersion {
+			if err != nil || version != 1 {
 				t.Fatalf("version=%d err=%v", version, err)
 			}
 			if !reflect.DeepEqual(before, schemaDataSnapshot(t, s.DB)) {
@@ -216,7 +221,7 @@ func TestSchemaAdoptsApplication120WithoutDataOrDDLChanges(t *testing.T) {
 			if _, err := s.DB.ExecContext(ctx, "PRAGMA query_only=ON"); err != nil {
 				t.Fatal(err)
 			}
-			if err := s.Migrate(ctx); err != nil {
+			if err := s.runSQLiteMigrations(ctx, baseline); err != nil {
 				t.Fatal("reopening needs writes", err)
 			}
 			if _, err := s.DB.ExecContext(ctx, "PRAGMA query_only=OFF"); err != nil {
@@ -228,11 +233,15 @@ func TestSchemaAdoptsApplication120WithoutDataOrDDLChanges(t *testing.T) {
 }
 
 func TestSchemaFreshDatabaseMatchesFrozenBaseline(t *testing.T) {
-	s, err := Open(filepath.Join(t.TempDir(), "fresh.db"))
+	raw, err := sqlite.Open(filepath.Join(t.TempDir(), "fresh.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	s := &Store{DB: raw}
 	defer s.Close()
+	if err := s.runSQLiteMigrations(context.Background(), []sqliteMigration{{version: 1, sql: baselineSchemaSQL}}); err != nil {
+		t.Fatal(err)
+	}
 	fingerprint, count, err := schemaFingerprint(context.Background(), s.DB)
 	// Captured before replacing the old migrator, from d3b4e7b's schema.
 	if err != nil || fingerprint != "7e4ba17eb73715d1b2399ada8511f679b52f4fa77edfdad4a2e2b1a36eeff2a0" || count != 44 {
@@ -333,11 +342,15 @@ func TestSchemaFailedInitialMigrationRollsBackAndCanRestart(t *testing.T) {
 func TestSchemaPendingVersionsAreAtomicAcrossErrorCancelAndPanic(t *testing.T) {
 	for _, fault := range []string{"error", "cancel", "panic"} {
 		t.Run(fault, func(t *testing.T) {
-			s, err := Open(filepath.Join(t.TempDir(), "upgrade.db"))
+			raw, err := sqlite.Open(filepath.Join(t.TempDir(), "upgrade.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
+			s := &Store{DB: raw}
 			defer s.Close()
+			if err := s.runSQLiteMigrations(context.Background(), []sqliteMigration{{version: 1, sql: baselineSchemaSQL}}); err != nil {
+				t.Fatal(err)
+			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			injected := errors.New("migration fixture failure")
@@ -413,7 +426,7 @@ func TestSchemaConcurrentAdoptionUsesIndependentConnections(t *testing.T) {
 		}
 	}
 	version, err := schemaVersion(ctx, first)
-	if err != nil || version != 1 {
+	if err != nil || version != SQLiteSchemaVersion {
 		t.Fatalf("version=%d err=%v", version, err)
 	}
 	assertMigrationIntegrity(t, &Store{DB: first})

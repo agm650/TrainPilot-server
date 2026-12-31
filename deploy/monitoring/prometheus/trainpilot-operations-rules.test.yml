@@ -4,6 +4,42 @@ rule_files:
 evaluation_interval: 10s
 
 tests:
+  - interval: 1m
+    input_series:
+      - series: 'trainpilot_audit_storage_bytes{job="trainpilot",instance="retention"}'
+        values: '104857600+0x12'
+      - series: 'trainpilot_audit_storage_known{job="trainpilot",instance="retention"}'
+        values: '1+0x12'
+      - series: 'trainpilot_audit_storage_bytes{job="trainpilot",instance="unknown"}'
+        values: '104857600+0x12'
+      - series: 'trainpilot_audit_storage_known{job="trainpilot",instance="unknown"}'
+        values: '0+0x12'
+      - series: 'trainpilot_storage_free_bytes{job="trainpilot",instance="retention"}'
+        values: '52428800+0x12'
+      - series: 'trainpilot_storage_free_known{job="trainpilot",instance="retention"}'
+        values: '1+0x12'
+      - series: 'trainpilot_storage_free_bytes{job="trainpilot",instance="unknown"}'
+        values: '0+0x12'
+      - series: 'trainpilot_storage_free_known{job="trainpilot",instance="unknown"}'
+        values: '0+0x12'
+      - series: 'trainpilot_maintenance_runs_total{job="trainpilot",instance="retention",trigger="scheduled",result="error"}'
+        values: '0 1+0x11'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: TrainPilotAuditVolume
+        exp_alerts:
+          - exp_labels: {job: trainpilot, instance: retention, severity: warning}
+            exp_annotations: {summary: "Audit storage exceeds the configured review threshold of 100 MiB"}
+      - eval_time: 2m
+        alertname: TrainPilotStorageLow
+        exp_alerts:
+          - exp_labels: {job: trainpilot, instance: retention, severity: warning}
+            exp_annotations: {summary: "Database filesystem has less than 100 MiB available"}
+      - eval_time: 2m
+        alertname: TrainPilotMaintenanceFailed
+        exp_alerts:
+          - exp_labels: {job: trainpilot, instance: retention, severity: warning}
+            exp_annotations: {summary: "Retention maintenance failed or has an uncertain outcome"}
   - interval: 10s
     input_series:
       - series: 'up{job="trainpilot",instance="sim"}'

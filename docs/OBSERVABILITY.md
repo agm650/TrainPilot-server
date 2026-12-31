@@ -170,15 +170,19 @@ Le résultat de commande reste celui effectivement établi. L'arrêt tente un
 drainage borné de deux secondes. L'audit ne confond jamais un résultat
 transmis avec une confirmation physique.
 
-La politique validée pour REF-023 le 30 décembre 2026 est une conservation
-minimale de 90 jours, avec revue opérateur lorsque l'audit dépasse 100 Mio.
-Le volume est évalué
-sur une copie ou en lecture protégée (nombre de lignes et taille des champs);
-les métriques de taille SQLite permettent de suivre la croissance globale.
-L'administrateur choisira les modalités d'archivage, de sauvegarde et de
-rétention lors de REF-023. Aucune purge automatique ni suppression des archives
-n'est activée par REF-033. Les historiques de contrôle associés aux leases
-restent distincts.
+La rétention REF-023 est implémentée : **14 jours** d'audit, **7 jours** pour
+les leases définitivement libérées et sessions révolues non référencées.
+Elle remplace les 90 jours proposés en phase 2. Le serveur nettoie après
+migration au démarrage puis à **01 h 00 locale**, par lots bornés, après
+sauvegarde restaurée et vérifiée. Les sauvegardes pré-purge sont gardées
+**7 jours**. Les obligations STOP/OFF et références nécessaires sont protégées.
+
+`dccctl maintenance purge` fournit le diagnostic par défaut et `--apply`
+pour une suppression explicite par administrateur. Les catégories et durées
+peuvent être choisies pour l'invocation. Le rapport donne les comptages et les
+volumes DB/WAL, tables/indexes et espace disponible. Le seuil de revue audit
+reste **100 Mio**. Voir [configuration, métriques et procédure](RETENTION.md).
+Les fichiers de logs restent gérés par logrotate.
 
 ## Métriques de fiabilité (REF-034)
 
@@ -187,7 +191,7 @@ benchmark existantes restent disponibles. Les nouveaux signaux complètent
 les scénarios REF-014, REF-016, REF-017, REF-018a et REF-037.
 
 | Métrique | Unité / signification |
-|---|---|
+| --- | --- |
 | `trainpilot_control_stop_obligations{stage}` | Nombre de leases de la dernière lecture réussie : `pending` (expiration ou STOP à transmettre) et `grace_or_off` (délai de grâce/OFF à terminer). |
 | `trainpilot_control_inventory_available` | 1 si la dernière lecture du monitor a réussi, 0 sinon. Les compteurs d'obligations restent à leur dernière valeur connue quand cette lecture échoue. |
 | `trainpilot_control_storage_inhibited` | 1 pendant l'inhibition de conduite consécutive à une panne de persistance. |
@@ -370,9 +374,12 @@ sécurité et de base restent surveillées pendant ces modes.
 ### Procédures de diagnostic
 
 | Alerte | Condition et gravité | Vérifications et preuve attendue |
-|---|---|---|
+| --- | --- | --- |
 | TrainPilotUnavailable | Warning, scrape de l'instance en échec pendant 30 s. | Vérifier le processus, le réseau et le listener diagnostics. Confirmer le retour de `up` à 1 et vérifier `/healthz` puis `/readyz`. La règle appartient au fichier d'exploitation. |
 | TrainPilotAuditLoss | Critical, augmentation sur 5 min des événements d'audit `error` ou `dropped`. | Examiner `trainpilot_audit_events_total`, la contention SQLite, les permissions et l'espace disque. Les tentatives anonymes regroupées sont suivies par `trainpilot_audit_anonymous_aggregated_total`. Vérifier une reprise des écritures et l'absence de nouvelles pertes pendant 5 min. Les événements déjà perdus nécessitent une investigation à partir des autres preuves disponibles. |
+| TrainPilotAuditVolume | Warning, table audit connue au moins égale à 100 Mio pendant 10 min. | Examiner le rapport de maintenance, les durées, le débit d'audit et la place disponible. Le seuil exclut les indexes ; les détails figurent dans l'inventaire. Confirmer la purge et la sauvegarde avant toute réduction de rétention. |
+| TrainPilotStorageLow | Warning, espace libre connu inférieur à 100 Mio pendant 1 min. | Contrôler le volume de la base, WAL, logs et sauvegardes. Une sauvegarde impossible empêche la purge ; libérer de l'espace sans supprimer la seule copie de récupération. Vérifier ensuite readiness et reprise de maintenance. |
+| TrainPilotMaintenanceFailed | Warning, erreur, timeout ou issue incertaine de maintenance dans l'heure. | Examiner le rapport partiel, permissions, sauvegarde et contention. Contrôler l'intégrité avant de relancer ; seuls les comptages confirmés font foi. |
 | TrainPilotStationUnavailable | Warning, centrale attendue sans état online pendant 30 s. | Examiner `trainpilot_station_state`, âge de dernière réponse, alimentation et connexion réseau du driver. Explorer les logs `{service="trainpilot",component="station"}`. Vérifier une transition online et des réponses valides. Une reconnexion seule ne valide pas l'état ferroviaire. |
 | TrainPilotSafetyOperationFailed | Critical, augmentation sur 5 min des STOP/OFF en échec (hors refus de permission). | Examiner `trainpilot_safety_operations_total`, obligations en attente et les raisons de commande. Rechercher la trace serveur et driver par `operation_id`. Appliquer la procédure d'arrêt locale si nécessaire. Vérifier la transmission réussie, les obligations résolues et l'état physique avec l'opérateur. |
 | TrainPilotStopBudgetExceeded | Warning, au moins un dépassement du budget de dispatch sur 5 min. | Consulter `trainpilot_safety_dispatch_over_budget_total` et les histogrammes dispatch/completion. Vérifier contention, progression des workers et latence driver. Comparer les phases corrélées. Confirmer l'absence de nouveaux dépassements pendant le délai d'observation et l'état de sécurité effectif. |

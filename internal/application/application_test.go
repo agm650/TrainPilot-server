@@ -4,11 +4,15 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/config"
+	"github.com/agm650/TrainPilot-server/internal/maintenance"
+	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/station"
 	"github.com/agm650/TrainPilot-server/internal/station/simulator"
 	"github.com/agm650/TrainPilot-server/internal/store"
@@ -19,6 +23,14 @@ type lifecycleStation struct {
 	connect     func(context.Context) error
 	beforeClose func() error
 	closes      atomic.Int64
+	onSpeed     func(float64)
+}
+
+func (s *lifecycleStation) SetLocoSpeed(ctx context.Context, address int, speed float64, direction station.Direction) error {
+	if s.onSpeed != nil {
+		s.onSpeed(speed)
+	}
+	return s.Simulator.SetLocoSpeed(ctx, address, speed, direction)
 }
 
 func (s *lifecycleStation) Connect(ctx context.Context) error {
@@ -151,5 +163,85 @@ func TestApplicationCloseCancelsPartialConnect(t *testing.T) {
 	}
 	if err := <-started; !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+type startupBackup struct{ entered, release chan struct{} }
+
+func (b startupBackup) BeforePurge(ctx context.Context, _ time.Time) (string, error) {
+	close(b.entered)
+	select {
+	case <-b.release:
+		return "", errors.New("injected backup failure")
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+func TestApplicationProcessesPendingStopWhileStartupBackupIsBlocked(t *testing.T) {
+	cfg := config.Default()
+	cfg.Control.MonitorPeriod = 10 * time.Millisecond
+	a, db, st := fixture(t, cfg)
+	ctx := context.Background()
+	old := time.Now().UTC().Add(-30 * 24 * time.Hour)
+	if err := db.CreateUser(ctx, model.User{ID: "operator", Username: "operator", Role: model.RoleAdministrator, Enabled: true, CreatedAt: old, UpdatedAt: old}, "hash"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateSession(ctx, model.Session{ID: "session", UserID: "operator", ClientID: "client", AccessHash: "a", RefreshHash: "r", AccessExpiry: old, RefreshExpiry: old, CreatedAt: old, LastSeenAt: old}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateLocomotive(ctx, model.Locomotive{ID: "loco", Name: "loco", DCCAddress: 3, AddressKind: "short", SpeedSteps: 128}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateLease(ctx, model.ControlLease{ID: "lease", LocomotiveID: "loco", UserID: "operator", SessionID: "session", State: model.LeaseStopping, AcquiredAt: old, RenewedAt: old, ExpiresAt: old}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AddAudit(ctx, store.AuditEvent{ID: "old-audit", OccurredAt: old, ActorType: "system", Action: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	stop := make(chan struct{}, 1)
+	st.onSpeed = func(speed float64) {
+		if speed == 0 {
+			select {
+			case stop <- struct{}{}:
+			default:
+			}
+		}
+	}
+	b := startupBackup{make(chan struct{}), make(chan struct{})}
+	var release sync.Once
+	t.Cleanup(func() { release.Do(func() { close(b.release) }) })
+	var err error
+	a.Maintenance, err = maintenance.New(cfg.Maintenance, db, a.Auth.SessionReferences(), b, clock.Real{}, time.Local, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan error, 1)
+	go func() { started <- a.Start(ctx) }()
+	deadline := time.NewTimer(10 * time.Second)
+	defer deadline.Stop()
+	select {
+	case <-b.entered:
+	case err := <-started:
+		t.Fatal("backup not entered", err)
+	case <-deadline.C:
+		t.Fatal("backup not entered")
+	}
+	select {
+	case <-stop:
+	case <-deadline.C:
+		t.Fatal("pending STOP was blocked by the startup backup")
+	}
+	select {
+	case err := <-started:
+		t.Fatal("startup completed before backup release", err)
+	default:
+	}
+	release.Do(func() { close(b.release) })
+	if err := <-started; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SessionByID(ctx, "session"); err != nil {
+		t.Fatal("failed backup deleted safety session", err)
 	}
 }
