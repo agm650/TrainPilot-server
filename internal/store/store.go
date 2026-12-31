@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -15,15 +14,11 @@ import (
 )
 
 type Store struct {
-	audit                       auditQueue
-	logger                      *slog.Logger
-	DB                          *sqlite.DB
-	metrics                     *observability.Metrics
-	readinessProbeFailed        atomic.Bool
-	routingMu                   sync.RWMutex
-	routingReaders              mutationReaders
-	turnoutConfigurationMu      sync.RWMutex
-	turnoutConfigurationReaders mutationReaders
+	audit                auditQueue
+	logger               *slog.Logger
+	DB                   *sqlite.DB
+	metrics              *observability.Metrics
+	readinessProbeFailed atomic.Bool
 }
 
 func Open(path string) (*Store, error) {

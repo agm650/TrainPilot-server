@@ -185,3 +185,17 @@ SQL conservées. Les aliases d'erreurs préservent les réponses publiques.
 Validation : plans purs sans DB, équivalence validation/plan/import dans six cas
 merge/replace, absence d'effets après rollback, régressions d'import et commandes,
 concurrence sous race detector, suite store/transfer/contrats en CGO=0.
+
+## REF-026 — Coordination hors du store
+
+`internal/coordination` possède les guards indépendants de routing et de
+configuration. Ils sont partagés explicitement à la composition, puis utilisés
+aux mêmes frontières persistantes et matérielles. Les callbacks de transport
+quittent le store ; la validation de binding y reste une lecture SQL simple.
+[L'inventaire des producteurs](APPLICATION_COORDINATION.md) précise chaque entrée
+et l'ordre des verrous. Aucun verrou global ni locator implicite n'est ajouté.
+
+Validation : guards déplacés et rejoués, préemption par RouteService avec erreur
+d'annulation distincte d'un timeout, partage du coordinateur en production,
+suite services complète et scénarios HTTP/import/generated sous race detector,
+puis contrôles ciblés CGO=0. Les contraintes atomiques SQL restent inchangées.

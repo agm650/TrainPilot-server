@@ -220,7 +220,7 @@ func (r *RailwayService) InitializeTurnout(ctx context.Context, user model.User,
 			return ErrSignalUnavailable
 		}
 	}
-	if err := r.store.BeginTurnoutInitialization(ctx, t, target); err != nil {
+	if err := r.coordinator.MutateRouting(func() error { return r.store.BeginTurnoutInitialization(ctx, t, target) }); err != nil {
 		return err
 	}
 	r.beginTurnoutCommand(id)
@@ -235,7 +235,7 @@ func (r *RailwayService) InitializeTurnout(ctx context.Context, user model.User,
 		if err != nil {
 			status = model.TurnoutCommandFailed
 		}
-		if finish := r.store.SetTurnoutCommandResult(cleanup, id, false, status); finish != nil {
+		if finish := r.coordinator.MutateRouting(func() error { return r.store.SetTurnoutCommandResult(cleanup, id, false, status) }); finish != nil {
 			err = errors.Join(err, finish)
 		}
 		if err != nil {

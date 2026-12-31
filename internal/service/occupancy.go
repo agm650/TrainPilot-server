@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/clock"
+	"github.com/agm650/TrainPilot-server/internal/coordination"
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
@@ -33,11 +34,12 @@ type occupancyDiagnostics struct {
 }
 
 type OccupancyService struct {
-	progress observability.WorkerProgress
-	store    *store.Store
-	events   *events.Bus
-	clock    clock.Clock
-	metrics  *observability.Metrics
+	coordinator *coordination.Coordinator
+	progress    observability.WorkerProgress
+	store       *store.Store
+	events      *events.Bus
+	clock       clock.Clock
+	metrics     *observability.Metrics
 
 	mu                  sync.RWMutex
 	updateMu            sync.Mutex // Orders mutations together with their publications.
@@ -57,6 +59,7 @@ func NewOccupancyService(s *store.Store, bus *events.Bus, c clock.Clock) *Occupa
 	}
 	now := c.Now().UTC()
 	service := &OccupancyService{
+		coordinator:    coordination.New(),
 		store:          s,
 		events:         bus,
 		clock:          c,

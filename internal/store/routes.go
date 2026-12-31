@@ -101,8 +101,6 @@ func (s *Store) ReserveRoute(ctx context.Context, id, sessionID string) (err err
 }
 
 func (s *Store) ReserveRouteWithAdmission(ctx context.Context, id, sessionID string, admit func(write func() error) error) (err error) {
-	unlockRouting := s.lockSignalRoutingMutation()
-	defer unlockRouting()
 	started := time.Now()
 	defer func() { s.observe(ctx, "reserve_route", started, err) }()
 	return admit(func() error {
@@ -123,8 +121,6 @@ func (s *Store) ActivateRoute(ctx context.Context, id, sessionID string) (err er
 }
 
 func (s *Store) ActivateRouteWithAdmission(ctx context.Context, id, sessionID string, admit func(write func() error) error) (err error) {
-	unlockRouting := s.lockSignalRoutingMutation()
-	defer unlockRouting()
 	started := time.Now()
 	defer func() { s.observe(ctx, "activate_route", started, err) }()
 	return admit(func() error {
@@ -137,8 +133,6 @@ func (s *Store) ActivateRouteWithAdmission(ctx context.Context, id, sessionID st
 	})
 }
 func (s *Store) ReleaseRoute(ctx context.Context, id, sessionID string) (err error) {
-	unlockRouting := s.lockSignalRoutingMutation()
-	defer unlockRouting()
 	started := time.Now()
 	defer func() { s.observe(ctx, "release_route", started, err) }()
 	res, err := s.DB.ExecContext(ctx, `UPDATE routes SET state='idle',reserved_by_session='' WHERE id=? AND reserved_by_session=?`, id, sessionID)

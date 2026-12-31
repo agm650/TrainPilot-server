@@ -60,6 +60,9 @@ func (s *Server) SetSignalService(signals *service.SignalService) {
 }
 
 func New(auth *service.AuthService, control *service.ControlService, railway *service.RailwayService, routes *service.RouteService, transferSvc *transfer.Service, s *store.Store, b *events.Bus, st station.CommandStation, sim *simulator.Simulator, testAPI bool, metrics ...*observability.Metrics) *Server {
+	if transferSvc != nil {
+		transferSvc.SetCoordinator(railway.Coordinator())
+	}
 	x := &Server{
 		mux:               http.NewServeMux(),
 		auth:              auth,

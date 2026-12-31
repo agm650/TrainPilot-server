@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/clock"
+	"github.com/agm650/TrainPilot-server/internal/coordination"
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
@@ -43,6 +44,7 @@ type signalRuntime struct {
 // SignalService owns runtime state. No aspect or observation is persisted.
 // Status is fed by ControlService; it never competes for its status channel.
 type SignalService struct {
+	coordinator                 *coordination.Coordinator
 	clock                       clock.Clock
 	progress                    observability.WorkerProgress
 	logger                      *slog.Logger
@@ -92,8 +94,14 @@ type SignalService struct {
 }
 
 func NewSignalService(db *store.Store, st station.CommandStation, bus *events.Bus, occupancy *OccupancyService) *SignalService {
-	return &SignalService{openingDelay: DefaultSignalOpeningDelay, resyncInterval: DefaultSignalResyncInterval, store: db, station: st, events: bus, occupancy: occupancy, entries: map[string]*signalRuntime{}, wake: make(chan struct{}, 1), gate: newPriorityCommandGate()}
+	c := coordination.New()
+	if occupancy != nil && occupancy.coordinator != nil {
+		c = occupancy.coordinator
+	}
+	return &SignalService{coordinator: c, openingDelay: DefaultSignalOpeningDelay, resyncInterval: DefaultSignalResyncInterval, store: db, station: st, events: bus, occupancy: occupancy, entries: map[string]*signalRuntime{}, wake: make(chan struct{}, 1), gate: newPriorityCommandGate()}
 }
+
+func (s *SignalService) Coordinator() *coordination.Coordinator { return s.coordinator }
 
 func (s *SignalService) SetLogger(logger *slog.Logger) { s.logger = logger }
 

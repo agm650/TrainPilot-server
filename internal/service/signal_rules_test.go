@@ -72,7 +72,9 @@ func TestDeclarativeNPlusTwoChangePreemptsQueuedOpening(t *testing.T) {
 	l.Signals[0].ProfileID = p.ID
 	l.Signals[0].FallbackAspect = "stop"
 	l.Signals[0].Endpoint.AspectCodes = map[model.SignalAspectID]int{"stop": 0, "warning": 7, "clear": 16}
-	if err := s.ApplyLayout(ctx, func() error { return s.store.ImportLayout(ctx, l, true) }); err != nil {
+	if err := s.ApplyLayout(ctx, func() error {
+		return s.coordinator.MutateLayout(false, func() error { return s.store.ImportLayout(ctx, l, true) })
+	}); err != nil {
 		t.Fatal(err)
 	}
 	observeAutomaticBlocks(t, o, 1, model.OccupancyFree, model.OccupancyFree, model.OccupancyUnknown)
@@ -205,7 +207,9 @@ func TestDeclarativeSignalUsesNPlusTwoAndFencesRecovery(t *testing.T) {
 	l.Signals[0].ProfileID = p.ID
 	l.Signals[0].FallbackAspect = "stop"
 	l.Signals[0].Endpoint.AspectCodes = map[model.SignalAspectID]int{"stop": 0, "warning": 7, "clear": 16}
-	if err := s.ApplyLayout(ctx, func() error { return s.store.ImportLayout(ctx, l, true) }); err != nil {
+	if err := s.ApplyLayout(ctx, func() error {
+		return s.coordinator.MutateLayout(false, func() error { return s.store.ImportLayout(ctx, l, true) })
+	}); err != nil {
 		t.Fatal(err)
 	}
 	observeAutomaticBlocks(t, o, 1, model.OccupancyFree, model.OccupancyFree, model.OccupancyOccupied)

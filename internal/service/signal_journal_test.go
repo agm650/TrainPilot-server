@@ -54,10 +54,10 @@ func TestSignalJournalRecordsCausalOccupancyAndRecovery(t *testing.T) {
 func TestSignalJournalRecordsRouteConflict(t *testing.T) {
 	s, _ := manualRoutedSignalFixture(t, false)
 	ctx := context.Background()
-	if err := s.store.ReserveRoute(ctx, "forward", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.store.ActivateRoute(ctx, "forward", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agm650/TrainPilot-server/internal/coordination"
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/lifecycle"
 	"github.com/agm650/TrainPilot-server/internal/model"
@@ -18,6 +19,7 @@ import (
 )
 
 type RailwayService struct {
+	coordinator           *coordination.Coordinator
 	feedbackWorkers       lifecycle.Workers
 	logger                *slog.Logger
 	declaredTurnoutErrors map[int]error
@@ -95,8 +97,18 @@ func NewRailwayService(s *store.Store, st station.CommandStation, b *events.Bus,
 		feedbackSequences:   map[occupancySourceKey]uint64{},
 	}
 	r.occupancy = NewOccupancyService(s, b, nil)
+	r.coordinator = r.occupancy.coordinator
 	return r
 }
+
+// SetCoordinator is configured before starting workers or serving commands.
+func (r *RailwayService) SetCoordinator(c *coordination.Coordinator) {
+	if c != nil {
+		r.coordinator = c
+		r.occupancy.coordinator = c
+	}
+}
+func (r *RailwayService) Coordinator() *coordination.Coordinator { return r.coordinator }
 func (r *RailwayService) Locomotives(ctx context.Context) ([]model.Locomotive, error) {
 	return r.store.ListLocomotives(ctx)
 }
@@ -293,9 +305,13 @@ func (r *RailwayService) SetTurnout(ctx context.Context, user model.User, id, po
 	}
 	r.seedAccessoryState(t)
 	generation := r.beginTurnoutCommand(id)
-	prepare := func() error { return r.store.SetTurnoutDesiredPosition(ctx, id, position, true) }
+	prepare := func() error {
+		return r.coordinator.MutateRouting(func() error { return r.store.SetTurnoutDesiredPosition(ctx, id, position, true) })
+	}
 	if manager, ok := r.station.(declaredTurnoutManager); ok && manager.ManagesDeclaredTurnouts() {
-		prepare = func() error { return r.store.PrepareDCCEXTurnoutCommand(ctx, t, position) }
+		prepare = func() error {
+			return r.coordinator.MutateRouting(func() error { return r.store.PrepareDCCEXTurnoutCommand(ctx, t, position) })
+		}
 	}
 	if err := prepare(); err != nil {
 		return err
@@ -309,7 +325,7 @@ func (r *RailwayService) SetTurnout(ctx context.Context, user model.User, id, po
 	}
 	if len(path) == 0 {
 		advancePhase("finalize")
-		if err := r.store.SetTurnoutCommandResult(ctx, id, false, model.TurnoutCommandSucceeded); err != nil {
+		if err := r.coordinator.MutateRouting(func() error { return r.store.SetTurnoutCommandResult(ctx, id, false, model.TurnoutCommandSucceeded) }); err != nil {
 			return err
 		}
 		r.publishTurnoutState(ctx, id)
@@ -367,7 +383,7 @@ func (r *RailwayService) SetTurnout(ctx context.Context, user model.User, id, po
 		currentPosition = next.ID
 	}
 	advancePhase("finalize")
-	if err := r.store.SetTurnoutCommandResult(ctx, id, false, model.TurnoutCommandSucceeded); err != nil {
+	if err := r.coordinator.MutateRouting(func() error { return r.store.SetTurnoutCommandResult(ctx, id, false, model.TurnoutCommandSucceeded) }); err != nil {
 		return err
 	}
 	r.publishTurnoutState(ctx, id)
@@ -564,7 +580,7 @@ func (r *RailwayService) persistTurnoutObservation(ctx context.Context, turnoutI
 		return nil
 	}
 	persistStarted := time.Now()
-	err = r.store.SetTurnoutObservation(ctx, turnoutID, position, reportState, quality)
+	err = r.coordinator.MutateRouting(func() error { return r.store.SetTurnoutObservation(ctx, turnoutID, position, reportState, quality) })
 	r.metrics.ObserveTurnoutConfirmationDetail("event_persist", time.Since(persistStarted))
 	if err != nil {
 		return err
@@ -666,7 +682,7 @@ func (r *RailwayService) failTurnoutCommandWithStatus(ctx context.Context, turno
 	// a physical confirmation. Otherwise a canceled command could remain
 	// indefinitely pending in snapshots and events.
 	cleanupCtx := context.WithoutCancel(ctx)
-	if err := r.store.SetTurnoutCommandResult(cleanupCtx, turnout.ID, false, status); err != nil {
+	if err := r.coordinator.MutateRouting(func() error { return r.store.SetTurnoutCommandResult(cleanupCtx, turnout.ID, false, status) }); err != nil {
 		return errors.Join(cause, err)
 	}
 	r.events.Publish(events.TurnoutCommandFailed, model.TurnoutCommandFailedEvent{TurnoutID: turnout.ID, TargetPosition: target, Reason: reason})

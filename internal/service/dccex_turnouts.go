@@ -101,7 +101,10 @@ func (r *RailwayService) runDeclaredTurnouts(ctx context.Context) {
 				}
 				operationCtx, finishLog := observability.BeginOperation(ctx, r.logger, "station", "declared_turnout_prepare")
 				started := time.Now()
-				err := r.store.WithCurrentDCCEXTurnoutBinding(operationCtx, binding, func(lease context.Context) error {
+				err := r.coordinator.WithTurnoutConfiguration(operationCtx, func(lease context.Context) error {
+					if err := r.store.ValidateCurrentDCCEXTurnoutBinding(lease, binding); err != nil {
+						return err
+					}
 					changed, err := manager.PrepareTurnoutBinding(lease, binding)
 					if err != nil {
 						return err

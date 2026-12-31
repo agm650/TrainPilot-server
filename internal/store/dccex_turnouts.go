@@ -22,12 +22,10 @@ func validateDCCEXIdentity(identity string) error {
 
 // PrepareDCCEXTurnoutCommand closes the get-definition/import race before a
 // declared command becomes pending. Subsequent imports cannot remap a pending
-// turnout. The routing lock is acquired once, without a recursive store call.
+// turnout. Read, decision and pending write remain in one SQL transaction.
 func (s *Store) PrepareDCCEXTurnoutCommand(ctx context.Context, expected model.Turnout, position string) (err error) {
 	started := time.Now()
 	defer func() { s.observe(ctx, "prepare_turnout", started, err) }()
-	unlock := s.lockSignalRoutingMutation()
-	defer unlock()
 	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
 		current, err := readCommandTurnout(ctx, tx, expected.ID)
 		if err != nil {
@@ -176,19 +174,16 @@ func (s *Store) ConfirmDCCEXTurnoutDeclaration(ctx context.Context, b model.DCCE
 	return err
 }
 
-// WithCurrentDCCEXTurnoutBinding holds a preemptible configuration read lease.
-// Import/remapping cancels native I/O before its mutation commits. No SQLite
-// transaction is held while use performs transport operations.
-func (s *Store) WithCurrentDCCEXTurnoutBinding(ctx context.Context, b model.DCCEXTurnoutBinding, use func(context.Context) error) error {
-	return s.WithTurnoutConfiguration(ctx, func(lease context.Context) error {
-		var count int
-		err := s.DB.QueryRowContext(lease, `SELECT COUNT(*) FROM dccex_turnout_bindings b JOIN turnout_endpoints e ON e.turnout_id=b.turnout_id AND e.endpoint_id=b.endpoint_id WHERE b.station_identity=? AND b.turnout_id=? AND b.endpoint_id=? AND b.object_id=? AND b.linear_address=? AND b.revision=? AND b.active=1 AND e.linear_address=b.linear_address`, b.StationIdentity, b.TurnoutID, b.EndpointID, b.ObjectID, b.LinearAddress, b.Revision).Scan(&count)
-		if err != nil {
-			return err
-		}
-		if count != 1 {
-			return fmt.Errorf("%w: obsolete DCC-EX turnout binding", ErrConflict)
-		}
-		return use(lease)
-	})
+// ValidateCurrentDCCEXTurnoutBinding reads current provenance only. Its caller
+// owns the application configuration lease across validation and hardware I/O.
+func (s *Store) ValidateCurrentDCCEXTurnoutBinding(ctx context.Context, b model.DCCEXTurnoutBinding) error {
+	var count int
+	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM dccex_turnout_bindings b JOIN turnout_endpoints e ON e.turnout_id=b.turnout_id AND e.endpoint_id=b.endpoint_id WHERE b.station_identity=? AND b.turnout_id=? AND b.endpoint_id=? AND b.object_id=? AND b.linear_address=? AND b.revision=? AND b.active=1 AND e.linear_address=b.linear_address`, b.StationIdentity, b.TurnoutID, b.EndpointID, b.ObjectID, b.LinearAddress, b.Revision).Scan(&count)
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return fmt.Errorf("%w: obsolete DCC-EX turnout binding", ErrConflict)
+	}
+	return nil
 }

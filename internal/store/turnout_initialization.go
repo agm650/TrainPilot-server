@@ -57,8 +57,6 @@ func preserveTurnoutInitializations(ctx context.Context, tx *sqlite.Tx, turnouts
 func (s *Store) BeginTurnoutInitialization(ctx context.Context, expected model.Turnout, target string) (err error) {
 	started := time.Now()
 	defer func() { s.observe(ctx, "begin_turnout_initialization", started, err) }()
-	unlock := s.lockSignalRoutingMutation()
-	defer unlock()
 	return s.DB.WithTransaction(ctx, func(tx *sqlite.Tx) error {
 		current, err := readCommandTurnout(ctx, tx, expected.ID)
 		if err != nil {

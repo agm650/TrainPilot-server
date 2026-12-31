@@ -79,7 +79,8 @@ func (s *SignalService) refreshSignalRouting(ctx context.Context) error {
 	if !needed {
 		return nil
 	}
-	snapshot, err := s.store.SignalRoutingSnapshot(ctx)
+	var snapshot store.SignalRoutingSnapshot
+	err := s.coordinator.ReadRouting(func() error { var e error; snapshot, e = s.store.SignalRoutingSnapshot(ctx); return e })
 	s.mu.Lock()
 	s.routing = snapshot
 	s.routingUnavailable = err != nil
@@ -190,7 +191,7 @@ func (s *SignalService) routeBlocksFreeLocked(selection *SignalRouteSelection, s
 	return true
 }
 
-// Lock ordering: routingReadMu -> store routing lease -> signal mu. All
+// Lock ordering: routingReadMu -> application routing lease -> signal mu. All
 // database reads finish before the callback can send a station command.
 func (s *SignalService) withFreshRouting(ctx context.Context, use func(context.Context) error) error {
 	s.routingReadMu.Lock()
@@ -200,7 +201,11 @@ func (s *SignalService) withFreshRouting(ctx context.Context, use func(context.C
 			s.routingReadMu.Unlock()
 		}
 	}()
-	return s.store.WithSignalRoutingSnapshot(ctx, func(writeCtx context.Context, snapshot store.SignalRoutingSnapshot) error {
+	return s.coordinator.WithRouting(ctx, func(writeCtx context.Context) error {
+		snapshot, err := s.store.SignalRoutingSnapshot(writeCtx)
+		if err != nil {
+			return err
+		}
 		s.mu.Lock()
 		s.routing = snapshot
 		s.routingUnavailable = false

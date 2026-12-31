@@ -1,4 +1,4 @@
-package store
+package coordination
 
 import (
 	"context"
@@ -53,21 +53,17 @@ func TestMutationReadersCancelFenceAndIdempotentRelease(t *testing.T) {
 }
 
 func TestMutationGuardsReleaseOnErrorAndKeepIndependentDomains(t *testing.T) {
-	s, err := Open(":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := New()
 	injected := errors.New("fixture callback failure")
 	if err := s.WithTurnoutConfiguration(context.Background(), func(context.Context) error { return injected }); !errors.Is(err, injected) {
 		t.Fatal(err)
 	}
-	if err := s.WithSignalRoutingSnapshot(context.Background(), func(context.Context, SignalRoutingSnapshot) error { return injected }); !errors.Is(err, injected) {
+	if err := s.WithRouting(context.Background(), func(context.Context) error { return injected }); !errors.Is(err, injected) {
 		t.Fatal(err)
 	}
 	// A routing update during a native configuration lease must not cancel it.
 	if err := s.WithTurnoutConfiguration(context.Background(), func(ctx context.Context) error {
-		release := s.lockSignalRoutingMutation()
+		release := s.LockRoutingMutation()
 		release()
 		release()
 		return ctx.Err()
@@ -77,18 +73,14 @@ func TestMutationGuardsReleaseOnErrorAndKeepIndependentDomains(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	called := false
-	if err := s.WithSignalRoutingSnapshot(ctx, func(context.Context, SignalRoutingSnapshot) error { called = true; return nil }); !errors.Is(err, context.Canceled) || called {
+	if err := s.WithRouting(ctx, func(context.Context) error { called = true; return nil }); !errors.Is(err, context.Canceled) || called {
 		t.Fatalf("cancelled routing admission: called=%v err=%v", called, err)
 	}
 }
 
 func TestConfigurationGuardContendedReadCanCancel(t *testing.T) {
-	s, err := Open(":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	release := s.lockTurnoutConfigurationMutation()
+	s := New()
+	release := s.LockTurnoutConfigurationMutation()
 	defer release()
 	ctx, cancel := context.WithCancel(context.Background())
 	entered, done := make(chan struct{}), make(chan error, 1)

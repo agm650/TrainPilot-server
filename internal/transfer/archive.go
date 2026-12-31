@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/agm650/TrainPilot-server/internal/clock"
+	"github.com/agm650/TrainPilot-server/internal/coordination"
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/observability"
@@ -195,17 +196,30 @@ func (d *LayoutDocument) UnmarshalJSON(data []byte) error {
 }
 
 type Service struct {
-	signals *service.SignalService
-	store   *store.Store
-	events  *events.Bus
-	clock   clock.Clock
+	coordinator *coordination.Coordinator
+	signals     *service.SignalService
+	store       *store.Store
+	events      *events.Bus
+	clock       clock.Clock
 }
 
 // SetSignalService is configured before serving imports.
-func (s *Service) SetSignalService(signals *service.SignalService) { s.signals = signals }
+func (s *Service) SetSignalService(signals *service.SignalService) {
+	s.signals = signals
+	if signals != nil {
+		s.coordinator = signals.Coordinator()
+	}
+}
+
+// SetCoordinator is configured before serving imports.
+func (s *Service) SetCoordinator(c *coordination.Coordinator) {
+	if c != nil {
+		s.coordinator = c
+	}
+}
 
 func New(s *store.Store, b *events.Bus, c clock.Clock) *Service {
-	return &Service{store: s, events: b, clock: c}
+	return &Service{coordinator: coordination.New(), store: s, events: b, clock: c}
 }
 
 func (s *Service) ExportRollingStock(ctx context.Context) ([]byte, error) {
@@ -288,14 +302,14 @@ func (s *Service) ImportLayout(ctx context.Context, user model.User, data []byte
 		return fmt.Errorf("%w: %v", ErrInvalidArchive, err)
 	}
 	prepare := func() ([]model.SignalDefinition, error) {
-		plan, err := s.store.PlanLayoutImport(ctx, doc.Layout, replace, doc.formatVersion)
+		plan, err := s.planLayoutImport(ctx, doc.Layout, replace, doc.formatVersion)
 		if errors.Is(err, model.ErrInvalidLayoutPresentation) || errors.Is(err, model.ErrInvalidSignalLayout) || errors.Is(err, model.ErrInvalidSignal) || errors.Is(err, model.ErrInvalidSignalProfile) {
 			err = fmt.Errorf("%w: %v", ErrInvalidArchive, err)
 		}
 		return plan.Retiring, err
 	}
 	apply := func() error {
-		if err := s.store.ImportLayoutVersion(ctx, doc.Layout, replace, doc.formatVersion); err != nil {
+		if err := s.coordinator.MutateLayout(false, func() error { return s.store.ImportLayoutVersion(ctx, doc.Layout, replace, doc.formatVersion) }); err != nil {
 			if errors.Is(err, model.ErrInvalidLayoutPresentation) || errors.Is(err, model.ErrInvalidSignalLayout) || errors.Is(err, model.ErrInvalidSignal) || errors.Is(err, model.ErrInvalidSignalProfile) {
 				return fmt.Errorf("%w: %v", ErrInvalidArchive, err)
 			}

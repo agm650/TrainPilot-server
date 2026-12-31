@@ -10,6 +10,7 @@ import (
 
 	"github.com/agm650/TrainPilot-server/internal/clock"
 	"github.com/agm650/TrainPilot-server/internal/config"
+	"github.com/agm650/TrainPilot-server/internal/coordination"
 	"github.com/agm650/TrainPilot-server/internal/events"
 	"github.com/agm650/TrainPilot-server/internal/observability"
 	"github.com/agm650/TrainPilot-server/internal/service"
@@ -19,6 +20,7 @@ import (
 )
 
 type Dependencies struct {
+	Coordinator            *coordination.Coordinator
 	Store                  *store.Store
 	Station                station.CommandStation
 	Bus                    *events.Bus
@@ -81,6 +83,11 @@ func New(cfg config.Config, deps Dependencies) (*Application, error) {
 	auth.SetLogger(deps.Logger)
 	auth.SetMetrics(deps.Metrics)
 	railway := service.NewRailwayService(deps.Store, deps.Station, bus, cfg.Turnout.ConfirmationTimeout)
+	c := deps.Coordinator
+	if c == nil {
+		c = coordination.New()
+	}
+	railway.SetCoordinator(c)
 	railway.SetLogger(deps.Logger)
 	railway.SetMetrics(deps.Metrics)
 	if deps.FeedbackLogger != nil {

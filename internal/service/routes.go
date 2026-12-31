@@ -62,7 +62,9 @@ func (r *RouteService) Reserve(ctx context.Context, user model.User, sess model.
 		result = "conflict"
 		return store.ErrConflict
 	}
-	return r.store.ReserveRouteWithAdmission(ctx, id, sess.ID, r.admission(ctx, id, events.RouteReserved, model.RouteReserved{RouteID: id, SessionID: sess.ID}))
+	return r.railway.coordinator.MutateRouting(func() error {
+		return r.store.ReserveRouteWithAdmission(ctx, id, sess.ID, r.admission(ctx, id, events.RouteReserved, model.RouteReserved{RouteID: id, SessionID: sess.ID}))
+	})
 }
 func (r *RouteService) Activate(ctx context.Context, user model.User, sess model.Session, id string) (err error) {
 	ctx, finishLog := observability.BeginOperation(ctx, r.logger, "routes", "activate")
@@ -95,7 +97,9 @@ func (r *RouteService) Activate(ctx context.Context, user model.User, sess model
 			return err
 		}
 	}
-	return r.store.ActivateRouteWithAdmission(ctx, id, sess.ID, r.admission(ctx, id, events.RouteActivated, model.RouteChanged{RouteID: id}))
+	return r.railway.coordinator.MutateRouting(func() error {
+		return r.store.ActivateRouteWithAdmission(ctx, id, sess.ID, r.admission(ctx, id, events.RouteActivated, model.RouteChanged{RouteID: id}))
+	})
 }
 
 // The store acquires the routing writer before entering this callback. No
@@ -152,7 +156,7 @@ func (r *RouteService) Release(ctx context.Context, sess model.Session, id strin
 		auditAction(ctx, r.store, "user", sess.UserID, "route.release", "route", id, routeMetricResult(err))
 	}()
 	defer func() { r.metrics.ObserveRoute("release", routeMetricResult(err)) }()
-	if err := r.store.ReleaseRoute(ctx, id, sess.ID); err != nil {
+	if err := r.railway.coordinator.MutateRouting(func() error { return r.store.ReleaseRoute(ctx, id, sess.ID) }); err != nil {
 		return err
 	}
 	r.events.Publish(events.RouteReleased, model.RouteChanged{RouteID: id})

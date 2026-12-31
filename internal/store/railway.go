@@ -489,8 +489,6 @@ func (s *Store) ListTurnoutsByAccessoryAddress(ctx context.Context, address int)
 	return turnouts, nil
 }
 func (s *Store) SetTurnoutState(ctx context.Context, id, position string) error {
-	unlockRouting := s.lockSignalRoutingMutation()
-	defer unlockRouting()
 	legacy := position
 	if legacy != "straight" && legacy != "diverging" {
 		legacy = "unknown"
@@ -503,8 +501,6 @@ func (s *Store) SetTurnoutState(ctx context.Context, id, position string) error 
 }
 
 func (s *Store) SetTurnoutDesiredPosition(ctx context.Context, id, position string, pending bool) (err error) {
-	unlockRouting := s.lockSignalRoutingMutation()
-	defer unlockRouting()
 	started := time.Now()
 	defer func() { s.observe(ctx, "update_turnout", started, err) }()
 	legacy := position
@@ -524,8 +520,6 @@ func (s *Store) SetTurnoutDesiredPosition(ctx context.Context, id, position stri
 }
 
 func (s *Store) SetTurnoutReportedPosition(ctx context.Context, id, position string, pending bool) error {
-	unlockRouting := s.lockSignalRoutingMutation()
-	defer unlockRouting()
 	legacy := position
 	if legacy != "straight" && legacy != "diverging" {
 		legacy = "unknown"
@@ -546,8 +540,6 @@ func (s *Store) SetTurnoutReportedPosition(ctx context.Context, id, position str
 }
 
 func (s *Store) SetTurnoutObservation(ctx context.Context, id, position string, reportedStatus station.AccessoryReportState, quality station.AccessoryReportQuality) (err error) {
-	unlockRouting := s.lockSignalRoutingMutation()
-	defer unlockRouting()
 	started := time.Now()
 	defer func() { s.observe(ctx, "update_turnout", started, err) }()
 	legacy := position
@@ -563,8 +555,6 @@ func (s *Store) SetTurnoutObservation(ctx context.Context, id, position string, 
 }
 
 func (s *Store) SetTurnoutCommandResult(ctx context.Context, id string, pending bool, status model.TurnoutCommandStatus) error {
-	unlockRouting := s.lockSignalRoutingMutation()
-	defer unlockRouting()
 	res, err := s.DB.ExecContext(ctx, `UPDATE turnouts SET pending=?,command_status=? WHERE id=?`, boolInt(pending), status, id)
 	if err != nil {
 		return err

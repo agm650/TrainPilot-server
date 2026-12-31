@@ -77,7 +77,7 @@ func (r *RailwayService) withDeclaredTurnoutDefinition(ctx context.Context, expe
 	if !ok || !manager.ManagesDeclaredTurnouts() {
 		return use(ctx)
 	}
-	return r.store.WithTurnoutConfiguration(ctx, func(lease context.Context) error {
+	return r.coordinator.WithTurnoutConfiguration(ctx, func(lease context.Context) error {
 		current, err := r.store.GetTurnout(lease, expected.ID)
 		if err != nil {
 			return err

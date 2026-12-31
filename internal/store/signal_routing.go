@@ -2,10 +2,8 @@ package store
 
 import (
 	"context"
-	"errors"
 	"github.com/agm650/TrainPilot-server/internal/model"
 	"github.com/agm650/TrainPilot-server/internal/sqlite"
-	"sync"
 )
 
 type SignalRoutingSnapshot struct {
@@ -17,39 +15,7 @@ type SignalRoutingSnapshot struct {
 // Route definitions, reservations and observed turnout states share one read
 // transaction. Signal calculations never query the database under their mutex.
 func (s *Store) SignalRoutingSnapshot(ctx context.Context) (SignalRoutingSnapshot, error) {
-	s.routingMu.RLock()
-	defer s.routingMu.RUnlock()
 	return s.signalRoutingSnapshot(ctx)
-}
-
-// The read lease fences route/turnout mutations through the final opening
-// write. The database transaction ends before transport I/O starts. Restrictive
-// and emergency commands do not acquire this lease and can still preempt I/O.
-func (s *Store) WithSignalRoutingSnapshot(ctx context.Context, use func(context.Context, SignalRoutingSnapshot) error) error {
-	s.routingMu.RLock()
-	defer s.routingMu.RUnlock()
-	ctx, release, admitted := s.routingReaders.admit(ctx)
-	if !admitted {
-		return errors.New("signal routing mutation pending")
-	}
-	defer release()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	snapshot, err := s.signalRoutingSnapshot(ctx)
-	if err != nil {
-		return err
-	}
-	return use(ctx, snapshot)
-}
-
-// Cancel admitted openings before waiting for their bounded transport writes.
-// A pending mutation also fences readers admitted just before its write lock.
-func (s *Store) lockSignalRoutingMutation() func() {
-	finish := s.routingReaders.announceWriter()
-	s.routingMu.Lock()
-	var once sync.Once
-	return func() { once.Do(func() { s.routingMu.Unlock(); finish() }) }
 }
 
 func (s *Store) signalRoutingSnapshot(ctx context.Context) (SignalRoutingSnapshot, error) {

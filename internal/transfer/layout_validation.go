@@ -49,7 +49,7 @@ func (s *Service) ValidateLayout(ctx context.Context, user model.User, data []by
 		result.Valid = false
 		return result, nil
 	}
-	plan, err := s.store.PlanLayoutImport(ctx, doc.Layout, replace, doc.formatVersion)
+	plan, err := s.planLayoutImport(ctx, doc.Layout, replace, doc.formatVersion)
 	if err != nil {
 		if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, sqlite.ErrRollbackFailed) || !isLayoutValidationError(err) {
 			return result, err
@@ -135,4 +135,9 @@ func layoutDiagnostics(err error) []LayoutDiagnostic {
 		code = "layout_import_conflict"
 	}
 	return []LayoutDiagnostic{{Code: code, Message: err.Error()}}
+}
+
+func (s *Service) planLayoutImport(ctx context.Context, layout model.LayoutDefinition, replace bool, version int) (plan store.LayoutImportPlan, err error) {
+	err = s.coordinator.MutateLayout(true, func() error { var e error; plan, e = s.store.PlanLayoutImport(ctx, layout, replace, version); return e })
+	return
 }

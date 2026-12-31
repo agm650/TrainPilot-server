@@ -1,4 +1,4 @@
-package store
+package coordination
 
 import (
 	"context"

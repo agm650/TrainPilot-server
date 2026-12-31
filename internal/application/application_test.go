@@ -60,6 +60,9 @@ func fixture(t *testing.T, cfg config.Config) (*Application, *store.Store, *life
 func TestApplicationCyclesWaitForConsumersBeforeClosingResources(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		a, db, st := fixture(t, config.Default())
+		if a.Railway.Coordinator() != a.Signals.Coordinator() {
+			t.Fatal("production services have separate coordinators")
+		}
 		if err := a.Start(context.Background()); err != nil {
 			t.Fatal(err)
 		}

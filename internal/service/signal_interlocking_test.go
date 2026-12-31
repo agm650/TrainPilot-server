@@ -55,10 +55,10 @@ func TestManualSignalRespectsRouteLocksAndDoesNotReplay(t *testing.T) {
 	if err := s.CommandAspect(ctx, signalDispatcher, "s1", "VL"); !errors.Is(err, ErrSignalUnsafe) {
 		t.Fatal("idle route bypassed", err)
 	}
-	if err := s.store.ReserveRoute(ctx, "reverse", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "reverse", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.store.ActivateRoute(ctx, "reverse", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "reverse", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.CommandAspect(ctx, signalDispatcher, "s1", "VL"); !errors.Is(err, ErrSignalUnsafe) {
@@ -67,13 +67,13 @@ func TestManualSignalRespectsRouteLocksAndDoesNotReplay(t *testing.T) {
 	if err := s.CommandAspect(ctx, signalDispatcher, "s1", "S"); err != nil {
 		t.Fatal("stop blocked", err)
 	}
-	if err := s.store.ReleaseRoute(ctx, "reverse", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ReleaseRoute(ctx, "reverse", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.store.ReserveRoute(ctx, "forward", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.store.ActivateRoute(ctx, "forward", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()
@@ -83,7 +83,7 @@ func TestManualSignalRespectsRouteLocksAndDoesNotReplay(t *testing.T) {
 	if err := s.CommandAspect(ctx, signalDispatcher, "s1", "VL"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.store.ReleaseRoute(ctx, "forward", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ReleaseRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()
@@ -91,10 +91,10 @@ func TestManualSignalRespectsRouteLocksAndDoesNotReplay(t *testing.T) {
 		return !v.Pending && v.CommandedAspect != nil && *v.CommandedAspect == "S"
 	})
 	before := len(driver.ExtendedAccessoryCommands())
-	if err := s.store.ReserveRoute(ctx, "forward", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.store.ActivateRoute(ctx, "forward", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	s.reconcile()
@@ -123,10 +123,10 @@ func TestManualSignalRespectsRouteLocksAndDoesNotReplay(t *testing.T) {
 func TestSignalModeChangePreemptsConcurrentOpening(t *testing.T) {
 	s, driver := manualRoutedSignalFixture(t, true)
 	ctx := context.Background()
-	if err := s.store.ReserveRoute(ctx, "forward", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.store.ActivateRoute(ctx, "forward", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()
@@ -175,10 +175,10 @@ func TestFixedManualSignalCannotOpenAgainstActiveRoute(t *testing.T) {
 	if err := s.Reload(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.store.ReserveRoute(ctx, "reverse", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "reverse", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.store.ActivateRoute(ctx, "reverse", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "reverse", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()
@@ -193,10 +193,10 @@ func TestFixedManualSignalCannotOpenAgainstActiveRoute(t *testing.T) {
 func TestRouteReleasePreemptsInflightManualOpening(t *testing.T) {
 	s, driver := manualRoutedSignalFixture(t, true)
 	ctx := context.Background()
-	if err := s.store.ReserveRoute(ctx, "forward", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ReserveRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.store.ActivateRoute(ctx, "forward", "owner"); err != nil {
+	if err := s.coordinator.MutateRouting(func() error { return s.store.ActivateRoute(ctx, "forward", "owner") }); err != nil {
 		t.Fatal(err)
 	}
 	s.notify()
@@ -209,11 +209,16 @@ func TestRouteReleasePreemptsInflightManualOpening(t *testing.T) {
 		t.Fatal("opening did not enter transport")
 	}
 	released := make(chan error, 1)
-	go func() { released <- s.store.ReleaseRoute(ctx, "forward", "owner") }()
+	railway := NewRailwayService(s.store, driver, s.events)
+	railway.SetCoordinator(s.Coordinator())
+	routes := NewRouteService(s.store, railway, s.events)
+	go func() {
+		released <- routes.Release(ctx, model.Session{ID: "owner"}, "forward")
+	}()
 	select {
 	case err := <-result:
-		if err == nil {
-			t.Fatal("obsolete opening succeeded")
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, ErrSafetyPreempted) {
+			t.Fatal("opening must be preempted by release, not expire its transport timeout", err)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("route mutation did not preempt opening")
