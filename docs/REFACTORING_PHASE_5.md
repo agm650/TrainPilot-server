@@ -256,3 +256,35 @@ avec une violation métier. Les autres erreurs restent des échecs. Les données
 actives, OFF, référence de session, sauvegarde initiale et idempotence sont
 toujours contrôlées ; les suppressions confirmées sont suivies séparément entre
 les invocations. La suite maintenance passe trois fois sous race detector.
+
+## Correction finale REF-018 — fuite du pilote lors d'une annulation
+
+Le run Intel `53044507029` échoue sous race dans le test de volume avec
+`SQLITE_BUSY` après réouverture. Aucun `WARNING: DATA RACE` n'est présent.
+L'analyse de modernc 1.37.0 révèle un résultat devenu inaccessible lorsque le
+contexte est annulé entre la création des Rows et le retour du pilote. Le
+statement reste ouvert ; écarter ou réouvrir la connexion ne libère alors pas
+tous les verrous. Ce défaut a été corrigé en amont en 1.40.1 ; une autre course
+d'interruption tardive est corrigée en 1.42.2.
+
+Le pilote est épinglé à **1.42.2**, avec **libc 1.66.10** requis par son go.mod.
+La nouvelle régression sur résultat large reproduit un checkpoint WAL bloqué
+**dès l'itération 0 avec 1.37.0**. Elle contrôle la libération réelle du WAL,
+avec et sans transaction, et complète les tests d'annulation avant/après SQL.
+Les budgets de production restent inchangés. Aucun test ni plateforme n'est
+ignoré ; les schémas gelés et les protections d'issue incertaine restent actifs.
+
+Validation du pilote : suites SQLite/maintenance répétées trois fois sous race,
+régression de libération WAL en échec sur 1.37.0 puis réussie sur 1.42.2, vet et
+intégrité des modules. Les vingt exécutables sans CGO sont reconstruits ; les
+cinq archives passent SHA-512 et la recette native passe démarrage, bootstrap,
+SIGHUP et sauvegarde/restauration. Les empreintes de schéma restent gelées.
+La suite globale sans CGO a révélé une fragilité indépendante dans la recette
+Z21 : un scan intermédiaire peut être remplacé avant ses deux groupes. Ce
+point de recette sera traité séparément avant la qualification CI finale.
+
+La suite globale sous race passe avec le nouveau pilote : 40 paquets avec tests,
+aucun échec (API 253,818 s). Les sondes d'annulation passent aussi trois fois
+avec un seul cœur, et la suite SQLite trois fois avec deux cœurs. La sonde
+SQL bloquée accepte sa propre erreur de fonction annulée ; les assertions de
+checkpoint et d'admission du writer restent obligatoires à chaque itération.

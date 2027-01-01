@@ -13,8 +13,8 @@ Le serveur utilise `modernc.org/sqlite` comme pilote `database/sql`.
 ## Versions retenues
 
 ```text
-modernc.org/sqlite v1.37.0
-modernc.org/libc   v1.62.1
+modernc.org/sqlite v1.42.2
+modernc.org/libc   v1.66.10
 ```
 
 La version de `modernc.org/libc` est volontairement déclarée directement dans
@@ -30,7 +30,32 @@ go test ./...
 go test -race ./...
 ```
 
+## Annulations et verrous — REF-018 / REF-023
+
+La version 1.42.2 couvre deux défauts du pilote précédent : résultats de requête
+non fermés si l'annulation arrive pendant leur construction (corrigé en 1.40.1),
+et interruption tardive pouvant atteindre une autre requête (corrigé en 1.42.2).
+Les [changements amont sur les résultats](https://gitlab.com/cznic/sqlite/-/merge_requests/81)
+et [les interruptions](https://gitlab.com/cznic/sqlite/-/merge_requests/86)
+décrivent ces courses. Le premier défaut pouvait garder un lecteur WAL et des
+verrous après abandon de la connexion ; une nouvelle connexion seule ne suffit
+alors pas à récupérer dans le même processus.
+
+La régression `TestCancellationDuringResultConstructionDoesNotLeakWALReader`
+annule la lecture juste avant la construction d'un résultat large, avec et sans
+transaction. Elle exige ensuite un checkpoint WAL non bloqué. Sur 1.37.0, elle
+échoue dès la première itération (`busy=1`) ; elle passe avec le nouveau pilote.
+Deux autres tests couvrent annulation pendant le SQL et annulation après succès,
+qui ne doit jamais interrompre l'opération suivante. Les budgets de purge et
+le refus de reprendre automatiquement une transaction incertaine sont conservés.
+
+Le moteur SQLite embarqué passe à 3.50.4. Les schémas SQLite 1 et 2, leurs
+empreintes, les fichiers et les contrats publics restent soumis aux mêmes
+contrôles de compatibilité. Les dépendances restent pure Go ; les licences
+accompagnent les archives dans [les notices](THIRD_PARTY_NOTICES.md).
+
 ## Gestion des connexions
+
 
 `internal/sqlite.Open` limite `database/sql` à une seule connexion ouverte et
 inactive. Ce choix :

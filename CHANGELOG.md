@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- REF-018/023: update the pure Go SQLite driver to v1.42.2, with its matching
+  libc. Fix leaked WAL readers during query cancellation and late interrupts
+  affecting later queries. Add real-SQLite cancellation/checkpoint regressions;
+  preserve purge deadlines and conservative handling of uncertain transactions.
+
+
 - REF-023: automatic SQLite history cleanup after migrations at startup and at
   01:00 local: audit 14 days, unreferenced retired sessions and definitively
   released leases 7 days. Verified online pre-purge backups are kept 7 days.

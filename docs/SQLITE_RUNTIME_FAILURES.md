@@ -1,6 +1,6 @@
 # REF-018b — Défaillances SQLite en exploitation
 
-Qualification avec `modernc.org/sqlite v1.37.0`, sans substitution de pilote.
+Qualification avec `modernc.org/sqlite v1.42.2`, sans substitution de pilote.
 Le pool reste limité à une connexion ; WAL, foreign keys et durabilité restent
 inchangés. Chaque connexion reçoit les PRAGMA du DSN.
 
@@ -9,6 +9,8 @@ inchangés. Chaque connexion reçoit les PRAGMA du DSN.
 | Attente du pool | Retour de l'erreur de contexte, callback non exécuté | `TestRuntimeCancellationPanicAndPoolWait` |
 | Deux writers indépendants | `SQLITE_BUSY` avant callback ; nouvel essai explicite après libération | `TestRuntimeIndependentWriterContention` |
 | BEGIN en échec, état de transaction inconnu | Connexion physique écartée, callback non exécuté ; les données non commitées sont annulées avant réutilisation | `TestRuntimeBeginFailureDiscardsConnectionWithUncertainTransactionState` |
+| Annulation pendant la construction de résultats | Résultats fermés par le pilote, checkpoint WAL et writer récupérés | `TestCancellationDuringResultConstructionDoesNotLeakWALReader`, `TestCanceledQueryReleasesRowsAndWALLocks` |
+| Annulation après succès | Aucune interruption ne déborde sur la transaction suivante | `TestCancelAfterCompletedQueryDoesNotInterruptNextOperation` |
 | Annulation après écriture ou panic | Rollback indépendant du contexte annulé, aucune écriture partielle | `TestRuntimeCancellationPanicAndPoolWait` |
 | Contrainte différée au commit | Échec retourné, rollback, aucun succès ni donnée partielle | `TestRuntimeDeferredCommitFailureRollsBack` |
 | Base pleine, rollback automatique SQLite | `SQLITE_FULL` conservé avec `ErrRollbackFailed` ; connexion écartée | `TestRuntimeFullDatabaseDiscardsFailedRollbackConnection` |
