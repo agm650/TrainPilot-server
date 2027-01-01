@@ -288,3 +288,23 @@ aucun échec (API 253,818 s). Les sondes d'annulation passent aussi trois fois
 avec un seul cœur, et la suite SQLite trois fois avec deux cœurs. La sonde
 SQL bloquée accepte sa propre erreur de fonction annulée ; les assertions de
 checkpoint et d'admission du writer restent obligatoires à chaque itération.
+
+## Correction de recette REF-011 — scan Z21 remplacé en cours
+
+Le contrôle sans CGO du nouveau pilote expose une hypothèse incorrecte dans
+`latestBALScan` : il appelle d'abord le collecteur de démarrage, qui exige une
+paire complète avant tout changement d'endpoint. Pendant la récupération, une
+époque réseau peut être remplacée par une époque puissance après un seul groupe.
+Une régression sans socket reproduit ce mélange de groupes de façon déterministe.
+
+Le collecteur de récupération suit désormais directement les endpoints et
+n'accepte qu'une paire complète de la dernière époque reçue. Le collecteur de
+démarrage reste strict. Les contrôles d'aspects restrictifs et de non-réutilisation
+d'occupation périmée sont conservés. Le scénario complet et la régression passent
+cinq fois sans CGO (35,125 s), puis cinq fois sous race (45,568 s). La suite API
+complète repasse sans CGO (42,976 s), complétant les 39 autres paquets déjà verts.
+
+La qualification finale du nouveau pilote inclut également les trois profils
+simulateur (smoke, reconnexion et resynchronisation) : PASS, zéro violation.
+Le fuzzing des imports SQLite repasse sur 10 secondes. Le formatage et vet sont
+validés après correction de la recette Z21. La CI doit confirmer cet état publié.

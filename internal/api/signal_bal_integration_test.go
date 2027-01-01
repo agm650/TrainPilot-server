@@ -25,9 +25,12 @@ import (
 
 func latestBALScan(t *testing.T, s *z21OccupancyServer, previous *net.UDPAddr) [2]z21OccupancyRequest {
 	t.Helper()
-	requests := s.scanAfter(t, previous)
-	endpoint := requests[0].from.String()
-	seen := [2]bool{true, true}
+	// An intermediate recovery epoch may end after only one group. Collect
+	// complete groups from the latest endpoint without first requiring the
+	// intermediate epoch to finish, as the startup-only helper does.
+	var requests [2]z21OccupancyRequest
+	var endpoint string
+	var seen [2]bool
 	timer := time.NewTimer(5 * time.Second)
 	defer timer.Stop()
 	for !seen[0] || !seen[1] || len(s.requests) > 0 {
@@ -359,5 +362,27 @@ func TestAutomaticBALZ21RecoveryWithoutTrainMovement(t *testing.T) {
 			defer ws.close()
 			assertBALSnapshot(t, readTestSnapshot(t, ws), "A", "S", "A")
 		})
+	}
+}
+
+func TestLatestBALScanReplacesIncompleteIntermediateEpoch(t *testing.T) {
+	previous := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 1001}
+	intermediate := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 1002}
+	latest := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 1003}
+	fake := &z21OccupancyServer{requests: make(chan z21OccupancyRequest, 5)}
+	for _, request := range []z21OccupancyRequest{
+		{group: 0, from: previous},
+		{group: 0, from: intermediate},
+		{group: 1, from: latest},
+		{group: 0, from: previous},
+		{group: 0, from: latest},
+	} {
+		fake.requests <- request
+	}
+	requests := latestBALScan(t, fake, previous)
+	for group, request := range requests {
+		if request.group != byte(group) || request.from.String() != latest.String() {
+			t.Fatalf("mixed scan epochs: %+v", requests)
+		}
 	}
 }
