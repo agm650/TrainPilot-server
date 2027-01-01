@@ -1,6 +1,9 @@
 # DEX-TURN-009 — Scénarios logiciels DCC-EX déclarés
 
-Version cible : 2.0.0. Contrats : HTTP 1.27.0, Events 1.20.0, layout 12.
+Version cible : 2.0.0. Référence historique de DEX-TURN-009 (`8bce8c6`,
+28 novembre 2026) : HTTP 1.27.0, Events 1.20.0, layout 12.
+Les [versions courantes](API_COMPATIBILITY.md#versions-courantes-de-la-préparation-200)
+ont évolué depuis. Les résultats datés ci-dessous restent ceux de cette campagne.
 Cette matrice relie chaque exigence du ticket à des tests exécutables.
 Les transports TCP/UDP utilisent des fixtures locales. Aucun banc matériel
 n’est sollicité. La recette physique reste DEX-TURN-010.

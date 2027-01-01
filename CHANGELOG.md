@@ -48,6 +48,12 @@ Planned server release: 2.0.0.
 
 ### Fixed
 
+- Align current contract and archive versions across operator/client guides,
+  the README and Markdown/HTML examples. Preserve frozen contracts and dated
+  validation results, clarify the SQLite compatibility boundary, and document
+  HTTP 1.36.0 maintenance. Pin the monitoring Compose images to the versions
+  used by validation: Prometheus v3.5.0 and Grafana 11.6.0.
+
 - REL-001: release archives now include top-level guides, deployment files,
   benchmark profiles and their README. Post-build inventory and SHA-512 checks
   reject missing, altered or unsafe archive members. CI checks actual archives;

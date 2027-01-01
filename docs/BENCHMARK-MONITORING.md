@@ -16,6 +16,10 @@ provisioning of all five dashboards and the data source in Grafana 11.6.0.
 Other Grafana versions require their own import check. This checks provisioning,
 not panel rendering or queries against a populated monitoring database.
 
+The repository Compose stack pins Prometheus **v3.5.0** and Grafana **11.6.0**,
+matching `scripts/check-monitoring.rb` and the CI observability manifest. The
+optional log stack pins Loki **3.5.0** and Fluent Bit **4.0.4**.
+
 The Prometheus example uses stable `scrape_config` syntax supported by
 Prometheus 2.45 and 3.x. node_exporter 1.6 or newer is recommended. Exact
 package versions remain the responsibility of the monitoring operator.

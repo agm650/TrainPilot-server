@@ -99,8 +99,12 @@ Capturer, avant et après chaque transition :
 
 Les routes des deux derniers diagnostics sont relatives à `/api/v1` et exigent
 les permissions d’exploitation appropriées. Les logs de feedback détaillés restent
-optionnels (`--log-feedback` ou `diagnostics.logFeedback`). Vérifier les versions
-HTTP 1.27.0, Events 1.20.0 et layout 12 de la base logicielle utilisée.
+optionnels (`--log-feedback` ou `diagnostics.logFeedback`). Relever les versions
+réellement utilisées dans `/api/v1/system/info` et le manifeste d'export.
+La préparation courante porte HTTP **1.36.0**, Events **1.26.0** et layout **16** ;
+vérifier la [table des versions](../../API_COMPATIBILITY.md#versions-courantes-de-la-préparation-200)
+avant la campagne. La référence historique `8bce8c6` portait HTTP 1.27.0,
+Events 1.20.0 et layout 12. Aucun résultat matériel n'est déduit de ces versions.
 
 ## Essais à exécuter
 

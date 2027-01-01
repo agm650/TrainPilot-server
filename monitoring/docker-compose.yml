@@ -3,7 +3,7 @@ name: monitoring
 
 services:
   prometheus:
-    image: docker.io/prom/prometheus:latest
+    image: docker.io/prom/prometheus:v3.5.0
     # Apple Container creates named volumes owned by root and does not copy
     # ownership from the image when they are first mounted.
     user: "0:0"
@@ -22,7 +22,7 @@ services:
       - monitoring
 
   grafana:
-    image: docker.io/grafana/grafana:latest
+    image: docker.io/grafana/grafana:11.6.0
     user: "0:0"
     depends_on:
       - prometheus

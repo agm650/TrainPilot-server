@@ -2,7 +2,9 @@
 
 Statut : **implémenté côté serveur**. Date : 29 novembre 2026.
 Référence : `trainpilot_tickets/Lot_C/LAY-001`, avec LAY-002 et LAY-003.
-Contrats publiés : HTTP **1.34.0**, Events **1.26.0**, archive layout **16**.
+Contrats d'introduction : HTTP **1.34.0**, Events **1.26.0**, archive layout **16**.
+Les [versions courantes](API_COMPATIBILITY.md#versions-courantes-de-la-préparation-200)
+sont suivies séparément ; la livraison 2.0.0 reste en préparation.
 
 ## Décisions confirmées
 
@@ -273,7 +275,7 @@ il n'émet pas en plus l'événement graphique pour la même opération.
 
 ## Archives et compatibilité
 
-Versions livrées : **HTTP 1.34.0**, **Events 1.26.0** et **layout 16**.
+Versions d'introduction : **HTTP 1.34.0**, **Events 1.26.0** et **layout 16**.
 Les minima clients restent HTTP 1.0.0 et Events 1.3.0. Les versions précédentes
 HTTP 1.33.0, Events 1.25.0 et layout 15 ont introduit les règles déclaratives.
 

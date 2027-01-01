@@ -287,12 +287,16 @@ Changes to the event protocol must include tests covering:
 
 # API Compatibility
 
-Current contracts (30 December 2026) are HTTP 1.34.0, events 1.26.0, and
+Current contracts (1 January 2027) are HTTP 1.36.0, events 1.26.0, and
 layout format 16. Verify HTTP and event versions against
 `internal/api/handlers_auth.go`, [OpenAPI](../api/openapi.yaml), and
 [AsyncAPI](../api/asyncapi.yaml). Layout format comes from
 `internal/transfer/archive.go`. See [API compatibility](API_COMPATIBILITY.md)
 and [archive format](ARCHIVE_FORMAT.md).
+
+SQLite schema version is 2. Simulator scenarios use version 2 with version 1
+reading retained. Application metadata comes from `internal/buildinfo`, not
+from an API version; 2.0.0 remains the planned, unpublished release.
 
 API changes must preserve compatibility whenever possible.
 

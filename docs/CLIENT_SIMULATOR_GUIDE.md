@@ -1,13 +1,18 @@
 # Développer un client TrainPilot avec le simulateur
 
-Dernière validation : 18 septembre 2026.
+Dernière validation fonctionnelle : 18 septembre 2026.
+Versions documentaires alignées sur les sources le 1er janvier 2027.
 
 Versions du contrat actuellement documentées :
 
-- serveur : `0.2.0` ;
-- API HTTP : `1.22.0` ;
-- API événementielle : `1.18.0` ;
-- format des scénarios du simulateur : `1`.
+- serveur : version injectée à la construction, `dev` hors livraison ;
+- API HTTP : `1.36.0` ;
+- API événementielle : `1.26.0` ;
+- format des scénarios du simulateur : `2`, avec lecture du format `1`.
+
+La livraison **2.0.0** est en préparation. La
+[table des versions courantes](API_COMPATIBILITY.md#versions-courantes-de-la-préparation-200)
+distingue application, contrats et formats.
 
 Ce guide explique comment utiliser TrainPilot-server comme banc virtuel pour
 développer et tester un client macOS, iOS, Linux, Web ou autre, sans centrale
@@ -251,14 +256,15 @@ Avant le login, appeler :
 curl -sS http://127.0.0.1:8080/api/v1/system/info
 ```
 
-Exemple :
+Exemple abrégé d'un build de développement. Une livraison annonce sa version
+injectée à la construction :
 
 ```json
 {
-  "serverVersion": "0.2.0",
-  "apiVersion": "1.22.0",
+  "serverVersion": "dev",
+  "apiVersion": "1.36.0",
   "minimumClientApiVersion": "1.0.0",
-  "eventApiVersion": "1.18.0",
+  "eventApiVersion": "1.26.0",
   "minimumClientEventApiVersion": "1.3.0",
   "station": {
     "driver": "simulator",

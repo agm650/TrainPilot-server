@@ -190,9 +190,10 @@ command write cannot override a station that still reports OFF or a fault.
 
 `GET /api/v1/blocks/{id}/occupancy-sources` includes the resolved
 `trackPowerDependent` flag; `available` and `fresh` include power validity.
-The HTTP contract is version 1.15.0; existing WebSocket payload shapes and their
-1.13.0 event contract remain unchanged. Layout archives version 8 retain provider
-power declarations; versions 1 through 7 remain importable.
+Provider power dependencies were introduced in HTTP 1.15.0 and layout archive
+version 8. At that stage, the event contract remained 1.13.0. See the
+[current version table](API_COMPATIBILITY.md#versions-courantes-de-la-préparation-200)
+for the active contracts and supported archive formats.
 
 ## External observation API
 

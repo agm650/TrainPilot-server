@@ -2,10 +2,12 @@
 
 ## Référence et décision de dépendance
 
-La référence approuvée de la future application **1.2.0** est
+La référence approuvée de l'application **1.2.0** est
 `d3b4e7b7153862e0b32bafbc361b4fed73275b2e`. Les deux fichiers originaux sont
 figés dans `tests/contract/testdata/app-1.2.0/`, avec leurs empreintes SHA-256
-contrôlées par les tests. HTTP reste **1.34.0**, événements **1.26.0**.
+contrôlées par les tests. Cette référence historique porte HTTP **1.34.0** et
+événements **1.26.0**. Les contrats courants sont HTTP **1.36.0** et événements
+**1.26.0** ; voir [la table des versions](API_COMPATIBILITY.md#versions-courantes-de-la-préparation-200).
 Le numéro de l'application ne renumérote ni les API ni les archives.
 
 Le validateur [jsonschema/v6 v6.0.2](https://pkg.go.dev/github.com/santhosh-tekuri/jsonschema/v6@v6.0.2)

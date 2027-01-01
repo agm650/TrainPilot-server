@@ -94,8 +94,10 @@
 
 ### Jalon BAL logiciel — SIG-014 à SIG-018
 
-La cible serveur reste **2.0.0**, sous `Unreleased`. Les contrats courants sont
-HTTP **1.22.0**, événements **1.18.0**, circuit **10**, matériel roulant **7**.
+La cible serveur reste **2.0.0**, sous `Unreleased`. Le jalon SIG-014 à SIG-018
+a été livré en HTTP **1.22.0**, événements **1.18.0** et circuit **10**.
+Les contrats courants sont HTTP **1.36.0**, événements **1.26.0**, circuit **16**
+et matériel roulant **7** ; voir [la table des versions](API_COMPATIBILITY.md#versions-courantes-de-la-préparation-200).
 Les minima clients restent HTTP 1.0.0 et événements 1.3.0. Le test
 `TestSignallingContractVersionsMatchLiveServer` compare les versions des fichiers
 OpenAPI/AsyncAPI à celles annoncées par un serveur actif. L'inventaire reste
@@ -301,8 +303,9 @@ go test ./internal/topology -run '^$' \
   -bench 'Benchmark(TopologyBuild|FindPath)$' -benchmem
 ```
 
-Les tests de `internal/transfer` importent des archives de circuit versions 1,
-3, 4, 5 et 6, puis vérifient un round-trip déterministe en version 7. Une archive v4
+Les tests de `internal/transfer` importent toutes les versions de circuit 1 à 16
+et de matériel roulant 1 à 7, puis réexportent dans leurs formats courants.
+Les tests de topologie vérifient aussi un round-trip déterministe. Une archive v4
 conserve sa topologie mais donne des memberships vides aux anciens blocks. Une
 archive v5 conserve les ressources des blocks sans restaurer les états runtime
 des aiguillages ni `Block.Occupied`.

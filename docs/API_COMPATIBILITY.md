@@ -28,10 +28,23 @@ un mécanisme de migration explicite.
 | Élément | Version |
 | --- | --- |
 | Application | Injectée à la construction ; `dev` hors release |
-| HTTP | 1.34.0 ; minimum client 1.0.0 |
+| HTTP | 1.36.0 ; minimum client 1.0.0 |
 | Événements | 1.26.0 ; minimum client 1.3.0 |
 | Archive de circuit | 16 ; formats 1 à 15 lisibles |
 | Matériel roulant | 7 |
+| Schéma SQLite (`user_version`) | 2 |
+| Scénarios du simulateur | 2 ; format 1 lisible |
+| Archive de sauvegarde d'installation | 1 |
+| Rapport de benchmark | 3 ; format 2 lisible |
+| Profils, fixtures, fichiers d'authentification et métadonnées de benchmark | 1 |
+| Comparaisons et analyses soak de benchmark | 1 |
+
+Les sources de vérité sont `internal/api/handlers_auth.go`, les contrats dans
+`api/`, `internal/transfer/archive.go`, `internal/store/migrations.go`,
+`internal/station/simulator/scenario/scenario.go`, `internal/backup/backup.go`
+et les constantes de schéma dans `internal/benchmark/`. Les quatre exécutables
+partagent `internal/buildinfo` ; la cible de livraison **2.0.0** n'est pas
+une version publiée ni une version d'API.
 
 Les sections de livraison ci-dessous conservent leurs versions historiques.
 
@@ -318,3 +331,16 @@ en secondes. Les clients attendent ce délai avant une nouvelle tentative ; ils
 ne doivent pas boucler sur le login. Les autres échecs gardent leur réponse
 générique historique. Minima clients, refresh, commandes et événements sont
 inchangés. Voir [la politique configurable](SECURITY.md).
+
+## REF-023 — Maintenance et rétention
+
+HTTP **1.36.0** ajoute `POST /api/v1/maintenance/purge`, réservé à
+`administrator`, et la commande `dccctl maintenance purge`. Le diagnostic
+est le mode par défaut ; l'application est explicite. Les catégories et durées
+de conservation sont configurables. Les rapports distinguent les suppressions
+confirmées, les erreurs et une maintenance déjà en cours.
+
+Le schéma SQLite **2** ajoute la date de libération définitive des leases et
+les indexes de rétention. Les minima clients, Events **1.26.0** et les formats
+layout **16** / matériel roulant **7** restent inchangés. Voir
+[la rétention](RETENTION.md) et [les migrations SQLite](SQLITE_MIGRATIONS.md).

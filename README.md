@@ -7,8 +7,10 @@ macOS, iOS, or Linux client.
 Installation and updates: [Linux/macOS guide](docs/INSTALLATION.md).
 Data protection: [backup and rollback](docs/BACKUP_RESTORE.md).
 Prepared 2.0.0 changes: [release notes](docs/RELEASE_NOTES_2.0.0.md).
-Current development contracts: HTTP **1.28.0**, Events **1.20.0**,
-layout **12**, rolling-stock **7**. The application version comes from the build.
+Current development contracts: HTTP **1.36.0**, Events **1.26.0**,
+layout **16**, rolling-stock **7**. The application version comes from the build.
+See the [current version table](docs/API_COMPATIBILITY.md#versions-courantes-de-la-préparation-200)
+for client minimums and the other independently versioned formats.
 
 ## Current release status
 
@@ -19,7 +21,7 @@ Included features:
 
 - Go JSON HTTP server;
 - OpenAPI contract and AsyncAPI event contract;
-- WebSocket implementation without an external Go dependency, with monotonic
+- WebSocket transport through `coder/websocket`, with monotonic
   sequences, an initial snapshot, and on-demand resynchronization;
 - SQLite through `modernc.org/sqlite`, without CGO;
 - users, roles, sessions, revocable access tokens, and refresh tokens;
@@ -540,7 +542,7 @@ BAL/manual-DARK and ATtiny85 presets. See the
 runtime invalidation and generic report quality. macOS integration is deferred.
 The existing WebSocket publishes `signal.configuration.changed` after committed
 CRUD changes; snapshots include `signalDecoderProfiles` with coherent signal
-configuration. Event API version 1.20.0 retains sequence-gap snapshot recovery.
+configuration. The current event protocol retains sequence-gap snapshot recovery.
 
 Extended signal diagnostics support z21, DCC-EX and simulator in two modes:
 
@@ -645,11 +647,12 @@ revision.
 ## Import and export
 
 Exports are ZIP archives containing `manifest.json` and a JSON document.
-Layout archives use version 12 and include turnout initialization sequences,
-signal route bindings, reusable signal decoder profiles,
-graphical presentation, occupancy
-provider power dependencies, configurable signal profiles and definitions.
-Rolling-stock archives remain version 7. Layout versions 1 through 11 remain importable.
+Layout archives use version 16 and include turnout initialization sequences,
+signal route bindings, track-relative signal anchors, declarative signal rules,
+reusable signal decoder profiles,
+graphical presentation, occupancy provider power dependencies,
+configurable signal profiles and definitions.
+Rolling-stock archives remain version 7. Layout versions 1 through 15 remain importable.
 Imports use `merge` by default. `--replace` replaces the corresponding library
 after validation. Layout merge updates graphical resources by ID; replace
 replaces the entire presentation.

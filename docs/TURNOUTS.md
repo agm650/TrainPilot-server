@@ -220,8 +220,9 @@ commandables.
 Pour initialiser l'éditeur, `GET /api/v1/turnouts` fournit les définitions
 logiques, `GET /api/v1/topology` les ports et connexions, et
 `GET /api/v1/layout/presentation` les placements graphiques.
-L'éditeur exporte un `.dcclayout` version 7. Un aiguillage simple se définit
-par ses champs de configuration, sans `dccAddress` ni état runtime :
+Le format d'export `.dcclayout` courant est la version 16.
+Un aiguillage simple se définit par ses champs de configuration,
+sans `dccAddress` ni état runtime :
 
 ```json
 {
@@ -405,8 +406,11 @@ turnout_position_endpoints
 Les enfants utilisent des clés étrangères et `ON DELETE CASCADE`.
 Les ordres des endpoints et positions sont persistés.
 
-La migration d'une ancienne base est automatique et idempotente.
-Un ancien aiguillage devient :
+Le schéma SQLite courant est **2**. Seule la référence application **1.2.0**
+est adoptée automatiquement ; les anciennes variantes expérimentales sont
+refusées. Sauvegarder puis suivre [la procédure de migration](SQLITE_MIGRATIONS.md).
+La compatibilité des anciennes archives reste distincte : à l'import d'une
+archive à une seule adresse, un ancien aiguillage devient :
 
 ```text
 kind=simple
@@ -419,11 +423,11 @@ Une ancienne valeur `unknown` devient une position rapportée vide.
 
 ## 14. Archives
 
-Les exports de circuit utilisent le format d'archive version 7.
+Les exports de circuit utilisent le format d'archive version 16.
 Ils sont déterministes pour un état et un timestamp identiques.
 
-Les archives versions 1 à 4 restent importables.
-Leur modèle à une adresse est converti en aiguillage simple.
+Les archives versions 1 à 15 restent importables.
+Le modèle à une adresse des versions 1 à 4 est converti en aiguillage simple.
 
 ## 15. Machine de contrôle et sécurité
 
@@ -526,7 +530,7 @@ aucune commande automatiquement. `reportedPosition != desiredPosition` est un
   résultat de commande ;
 - `turnout.command.failed` expose la cible et une raison publique stable.
 
-Le contrat exact est dans `api/asyncapi.yaml` version `1.13.0`.
+Le contrat exact est dans `api/asyncapi.yaml` version `1.26.0`.
 
 ## 16. Contrat REST et CLI
 
@@ -593,7 +597,7 @@ flowchart LR
 
 ## 18. Archives de layout
 
-Le format courant de circuit est la version 7. Un export conserve `kind`, `endpoints`,
+Le format courant de circuit est la version 16. Un export conserve `kind`, `endpoints`,
 `positions`, la topologie et les références d'itinéraire. Il ne conserve pas `pending`, la
 dernière observation, la qualité ni le résultat de commande. Une importation
 repart donc avec un état runtime neutre.

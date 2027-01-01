@@ -10,6 +10,9 @@ Aucun tag, publication ou déploiement n’a été réalisé.
 
 Les sept volets logiciels sont implémentés, avec un commit par volet.
 L’audit initial ci-dessous est conservé comme historique des défauts corrigés.
+Les versions et résultats de cette section décrivent la campagne de novembre
+2026. Consulter [la table courante](API_COMPATIBILITY.md#versions-courantes-de-la-préparation-200)
+pour la préparation actuelle de 2.0.0.
 
 | Référence | Résultat |
 | --- | --- |

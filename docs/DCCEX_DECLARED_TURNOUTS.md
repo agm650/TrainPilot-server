@@ -1,5 +1,8 @@
 # DCC-EX declared turnouts
 
+Current contracts are listed in the [version table](API_COMPATIBILITY.md#versions-courantes-de-la-préparation-200).
+Ticket sections below retain the versions that introduced each feature.
+
 ## Status and configuration
 
 DEX-TURN-001 adds configuration and architecture; DEX-TURN-002 adds local
@@ -257,7 +260,8 @@ without changing desired position. Failed attempts invalidate their observation;
 no physical confirmation is inferred. Internal connection/power/binding fences
 are not public event fields. A power interruption invalidates initialization even
 if power returns before the next command. Raw, z21 and simulator reports keep
-their existing meanings. Public HTTP is 1.25.0; event/archive formats are unchanged.
+their existing meanings. DEX-TURN-005 introduced HTTP 1.25.0 without changing
+event/archive formats at that stage.
 
 ### Route and client recovery (006)
 
@@ -346,9 +350,10 @@ not mechanical travel or timing: actual waits must be qualified on the bench.
 
 The sequence is layout configuration, never command-station ownership. Omitted
 sequences in legacy imports preserve existing settings; explicit empty arrays
-clear them. Layout 12 exports sequences explicitly. Old formats remain readable.
-Current versions: HTTP 1.28.0, Events 1.20.0, layout 12. Failed/canceled actions
-retain unknown initialization and a failed command status. Track power is never
+clear them. Since layout 12, exports include sequences explicitly. Old formats
+remain readable. DEX-TURN-007 introduced HTTP 1.26.0, Events 1.20.0 and layout 12.
+Failed/canceled actions retain unknown initialization and a failed command status.
+Track power is never
 enabled implicitly. Physical qualification remains pending.
 
 ## Diagnostics and operation (008)
@@ -358,7 +363,8 @@ with the usual server/authentication options. Viewer permission suffices.
 The JSON contains the active mode, cached firmware identity, installation
 namespace, all local associations (including retired ones), and last error.
 This read performs no central I/O. It creates neither objects nor observations.
-The endpoint is available in HTTP 1.27.0. Events stay 1.20.0 and layout stays 12.
+The endpoint was introduced in HTTP 1.27.0. At that stage, Events remained
+1.20.0 and layout remained 12.
 
 Each binding exposes IDs, desired/created addresses, revision and a state:
 
