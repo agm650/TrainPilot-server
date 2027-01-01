@@ -38,20 +38,27 @@ type loginCounter struct {
 	failures []time.Time
 	pending  int
 }
+
+// Separate account/IP and IP-only counters without concatenating user input.
+type loginCounterKey struct {
+	account, source string
+	perAccount      bool
+}
+
 type loginLimiter struct {
 	mu       sync.Mutex
 	policy   auth.LoginPolicy
 	clock    clock.Clock
-	counters map[string]*loginCounter
+	counters map[loginCounterKey]*loginCounter
 	active   int
 }
 
 func newLoginLimiter(policy auth.LoginPolicy, c clock.Clock) *loginLimiter {
-	return &loginLimiter{policy: policy, clock: c, counters: make(map[string]*loginCounter)}
+	return &loginLimiter{policy: policy, clock: c, counters: make(map[loginCounterKey]*loginCounter)}
 }
 
 // Reserve pending attempts as well as failures. Concurrent bad passwords
-// cannot all pass admission just before the per-account threshold is reached.
+// cannot all pass admission just before an account/IP or IP threshold is reached.
 func (l *loginLimiter) begin(ctx context.Context, username string) (func(error), error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -64,7 +71,7 @@ func (l *loginLimiter) begin(ctx context.Context, username string) (func(error),
 	if source == "" {
 		source = "unknown"
 	}
-	keys := [2]string{"account:" + account, "ip:" + source}
+	keys := [2]loginCounterKey{{account: account, source: source, perAccount: true}, {source: source}}
 	limits := [2]int{l.policy.FailuresPerAccount, l.policy.FailuresPerIP}
 	l.mu.Lock()
 	defer l.mu.Unlock()

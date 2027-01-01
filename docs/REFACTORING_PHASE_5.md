@@ -9,7 +9,7 @@ utilisé pendant cette implémentation.
 ## Décisions validées
 
 - REF-020 : remplacer le transport WebSocket maison par une bibliothèque Go maintenue, avec compatibilité des clients et builds sans CGO. Mesurer les performances ; aucun gain présumé.
-- REF-015a : 3 échecs/minute par compte, 20 par IP et 2 vérifications de mots de passe simultanées ; paramètres configurables.
+- REF-015a : 3 échecs/minute par couple compte/IP, 3 par IP tous comptes confondus et 2 vérifications de mots de passe simultanées ; seuils configurables, politique précisée après revue.
 - REF-015b/023 : sessions révolues non référencées 7 jours, audit 14 jours, leases définitivement libérées 7 jours. Les 14 jours remplacent les 90 jours retenus en phase 2.
 - Nettoyage après migration au démarrage puis à 01 h 00 locale, en ligne par petits lots, sans chevauchement. Protéger les références, réservations et obligations STOP/OFF.
 - `dccctl maintenance purge` : catégories sélectionnables et durée personnalisée pour une invocation. Diagnostic par défaut et application explicite par administrateur. Même moteur que le nettoyage automatique.
@@ -308,3 +308,26 @@ La qualification finale du nouveau pilote inclut également les trois profils
 simulateur (smoke, reconnexion et resynchronisation) : PASS, zéro violation.
 Le fuzzing des imports SQLite repasse sur 10 secondes. Le formatage et vet sont
 validés après correction de la recette Z21. La CI doit confirmer cet état publié.
+
+## Complément REF-015a — quotas par source, configurables
+
+La politique validée après revue remplace le compteur global du compte par
+un compteur du couple compte/IP. Le plafond IP cumule tous les comptes et passe
+par défaut de 20 à 3 échecs sur 60 secondes glissantes. Les deux seuils restent
+configurables, avec les mêmes clés JSON, pour les installations partageant une
+adresse source. Le plafond de deux vérifications simultanées est conservé.
+
+Des clés structurées distinguent les couples et les IP, sans concaténation
+ambiguë d'identifiants. Normalisation, capacité mémoire, réservations en cours,
+expiration, refus génériques et indépendance des sessions ouvertes restent
+contrôlés. Les régressions reproduisent avant correctif le blocage d'un compte
+depuis une autre IP et la quatrième tentative encore admise depuis une IP.
+La recette HTTP vérifie aussi qu'un mot de passe valide est accepté depuis
+une autre adresse et que le STOP d'une session ouverte reste disponible.
+
+Validation locale : les 40 paquets contenant des tests passent avec
+`go test -race -count=1 -timeout=10m ./...`, puis avec
+`CGO_ENABLED=0 go test -count=1 -timeout=10m ./...`.
+`go vet ./...`, le formatage et le contrôle d'architecture passent également
+(546 fichiers, 3 601 imports, aucune violation). La CI multiplateforme reste
+à confirmer sur le commit publié, avec des vérifications espacées de dix minutes.

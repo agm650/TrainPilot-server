@@ -19,8 +19,11 @@ All notable changes to this project will be documented in this file.
   explicit apply modes, configurable categories/ages and partial reports.
   Added storage inventories, bounded batches and maintenance alerts.
 
-- REF-015a: configurable login failure limits (3/account/minute, 20/IP/minute)
-  and two concurrent password checks by default. HTTP 1.35.0 documents 429 with
+- REF-015a: configurable login failure limits (3/account+IP/minute, 3/IP/minute)
+  and two concurrent password checks by default. IP failures aggregate all
+  account names; one source no longer exhausts an account's quota on another
+  source. Retain the JSON configuration keys, with NAT-adjustable thresholds
+  and a sliding 60-second window. HTTP 1.35.0 documents 429 with
   Retry-After. Existing sessions and safety commands keep their normal paths.
 
 - REF-020: replace the WebSocket wire implementation with pinned coder/websocket.

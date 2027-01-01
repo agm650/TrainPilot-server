@@ -52,9 +52,10 @@ conservées 7 jours. Paramètres et procédure : [rétention](RETENTION.md).
 `dccctl maintenance purge` fournit le diagnostic par défaut et l'application
 explicite par administrateur. Les logs restent gérés par logrotate.
 
-Les connexions sont limitées par défaut à 3 échecs par compte et minute,
-20 par IP et minute, et 2 vérifications de mots de passe simultanées.
-Ces limites sont configurables ; le refus générique utilise HTTP 429 et
+Les connexions sont limitées par défaut à 3 échecs par couple compte/IP et minute,
+3 par IP tous comptes confondus, et 2 vérifications de mots de passe simultanées.
+Les deux seuils sont configurables, notamment pour un NAT ; les échecs depuis
+une autre adresse ne bloquent plus globalement le compte. Le refus utilise HTTP 429 et
 Retry-After. Les sessions existantes restent utilisables. Le transport
 WebSocket utilise coder/websocket ; les origines navigateur doivent correspondre
 à l'hôte serveur. Les clients natifs sans Origin restent acceptés.

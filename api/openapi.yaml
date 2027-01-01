@@ -114,7 +114,12 @@ paths:
               schema: { $ref: '#/components/schemas/TokenPair' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '429':
-          description: Login temporarily limited. Code login_rate_limited; applies to account/IP failures or password-check capacity, without disclosing account existence.
+          description: >-
+            Login temporarily limited. Code login_rate_limited; applies to failures
+            for an account/source-IP pair, aggregate source-IP failures, or
+            password-check capacity, without disclosing account existence.
+            Configurable defaults are 3 failures per account/IP pair and 3 per
+            source IP in a sliding 60-second window, with 2 simultaneous checks.
           headers:
             Retry-After:
               description: Minimum delay in seconds before retrying.

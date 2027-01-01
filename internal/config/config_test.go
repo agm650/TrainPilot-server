@@ -51,15 +51,22 @@ func TestLoginLimitConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Security.LoginLimits.FailuresPerAccount != 3 || cfg.Security.LoginLimits.FailuresPerIP != 20 || cfg.Security.LoginLimits.ConcurrentChecks != 2 {
+	if cfg.Security.LoginLimits.FailuresPerAccount != 3 || cfg.Security.LoginLimits.FailuresPerIP != 3 || cfg.Security.LoginLimits.ConcurrentChecks != 2 {
 		t.Fatal(cfg.Security.LoginLimits)
 	}
 	cfg, err = Load(writeConfig(t, `{"security":{"loginLimits":{"failuresPerAccountPerMinute":4}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Security.LoginLimits.FailuresPerAccount != 4 || cfg.Security.LoginLimits.FailuresPerIP != 20 || cfg.Security.LoginLimits.ConcurrentChecks != 2 {
+	if cfg.Security.LoginLimits.FailuresPerAccount != 4 || cfg.Security.LoginLimits.FailuresPerIP != 3 || cfg.Security.LoginLimits.ConcurrentChecks != 2 {
 		t.Fatal("partial config lost defaults", cfg.Security.LoginLimits)
+	}
+	cfg, err = Load(writeConfig(t, `{"security":{"loginLimits":{"failuresPerIPPerMinute":12}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Security.LoginLimits.FailuresPerAccount != 3 || cfg.Security.LoginLimits.FailuresPerIP != 12 || cfg.Security.LoginLimits.ConcurrentChecks != 2 {
+		t.Fatal("NAT override lost defaults", cfg.Security.LoginLimits)
 	}
 	for _, field := range []string{"failuresPerAccountPerMinute", "failuresPerIPPerMinute", "concurrentPasswordChecks"} {
 		for _, value := range []string{"0", "-1", "10001"} {

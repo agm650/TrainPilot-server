@@ -49,7 +49,7 @@ func TestLoginLimiterIPCapacityAndBoundedStorage(t *testing.T) {
 	clk := clock.NewFake(time.Now())
 	l := newLoginLimiter(auth.DefaultLoginPolicy(), clk)
 	ctx := WithLoginSource(context.Background(), "::ffff:192.0.2.1")
-	for i := 0; i < 20; i++ {
+	for i := 0; i < 3; i++ {
 		done, err := l.begin(ctx, fmt.Sprintf("user%d", i))
 		if err != nil {
 			t.Fatal(err)
@@ -110,7 +110,7 @@ func TestLoginLimiterPendingSlotsCancellationAndIdempotence(t *testing.T) {
 	if _, err := l.begin(cancelled, "a"); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	// Account threshold includes both failures and in-flight verification.
+	// Account/IP and IP thresholds include failures and in-flight verification.
 	a, _ = l.begin(ctx, "a")
 	a(errors.New("bad"))
 	a, _ = l.begin(ctx, "a")
@@ -171,5 +171,108 @@ func TestLoginLimitsActualCredentialVerificationConcurrency(t *testing.T) {
 		if err := <-errs; err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestLoginLimiterAccountLimitIsIsolatedBySource(t *testing.T) {
+	policy := auth.DefaultLoginPolicy()
+	policy.FailuresPerIP = 10
+	l := newLoginLimiter(policy, clock.NewFake(time.Now()))
+	attacker := WithLoginSource(context.Background(), "192.0.2.1")
+	for _, name := range []string{"Alice", "ALICE", "alice"} {
+		done, err := l.begin(attacker, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done(errors.New("bad password"))
+	}
+	if done, err := l.begin(attacker, "alice"); err == nil {
+		done(nil)
+		t.Fatal("account/IP limit was bypassed")
+	} else if !errors.Is(err, ErrLoginRateLimited) {
+		t.Fatal(err)
+	}
+	for _, attempt := range []struct{ source, account string }{
+		{"192.0.2.2", "alice"}, // Another source can authenticate the same account.
+		{"192.0.2.1", "bob"},   // A higher IP limit permits another account behind NAT.
+	} {
+		done, err := l.begin(WithLoginSource(context.Background(), attempt.source), attempt.account)
+		if err != nil {
+			t.Fatalf("independent login was blocked: %+v: %v", attempt, err)
+		}
+		done(nil)
+	}
+}
+
+func TestLoginLimiterDefaultIPLimitAggregatesAccounts(t *testing.T) {
+	l := newLoginLimiter(auth.DefaultLoginPolicy(), clock.NewFake(time.Now()))
+	ctx := WithLoginSource(context.Background(), "192.0.2.1")
+	for _, account := range []string{"alice", "bob", "charlie"} {
+		done, err := l.begin(ctx, account)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done(errors.New("bad password"))
+	}
+	if done, err := l.begin(ctx, "david"); err == nil {
+		done(nil)
+		t.Fatal("fourth login was admitted after three failures from the same IP")
+	} else if !errors.Is(err, ErrLoginRateLimited) {
+		t.Fatal(err)
+	}
+}
+
+func TestLoginLimiterNATOverrideAndSuccessfulLoginPreserveIPQuota(t *testing.T) {
+	policy := auth.DefaultLoginPolicy()
+	policy.FailuresPerIP = 5
+	l := newLoginLimiter(policy, clock.NewFake(time.Now()))
+	ctx := WithLoginSource(context.Background(), "192.0.2.1")
+	for i := 0; i < 5; i++ {
+		done, err := l.begin(ctx, fmt.Sprintf("failed%d", i))
+		if err != nil {
+			t.Fatalf("configured IP quota ignored at %d: %v", i, err)
+		}
+		done(errors.New("bad password"))
+		if i == 1 {
+			good, err := l.begin(ctx, "valid-user")
+			if err != nil {
+				t.Fatal(err)
+			}
+			good(nil)
+		}
+	}
+	if done, err := l.begin(ctx, "different-user"); err == nil {
+		done(nil)
+		t.Fatal("successful login reset failures or configurable IP quota was bypassed")
+	} else if !errors.Is(err, ErrLoginRateLimited) {
+		t.Fatal(err)
+	}
+}
+
+func TestLoginLimiterPendingIPQuotaSpansDifferentAccounts(t *testing.T) {
+	policy := auth.DefaultLoginPolicy()
+	policy.ConcurrentChecks = 4 // Isolate the per-IP guard from the global check cap.
+	l := newLoginLimiter(policy, clock.NewFake(time.Now()))
+	ctx := WithLoginSource(context.Background(), "192.0.2.1")
+	a, err := l.begin(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a(errors.New("bad password"))
+	b, err := l.begin(ctx, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b(nil)
+	c, err := l.begin(ctx, "charlie")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c(nil)
+	if done, err := l.begin(ctx, "david"); err == nil {
+		done(nil)
+		t.Fatal("concurrent requests bypassed the IP quota")
+	} else if !errors.Is(err, ErrLoginRateLimited) {
+		t.Fatal(err)
 	}
 }
