@@ -54,18 +54,17 @@ La version prise en charge pour les aiguillages déclarés est précisée dans l
 [guide DCC-EX](../DCCEX_DECLARED_TURNOUTS.md). Relever la version présente,
 sans la remplacer par la version attendue.
 
-## 3. Logiciels et configuration TrainPilot
+## 3. Configuration de référence du banc
 
-| Information | Valeur réelle / fichier de référence |
+Ces paramètres décrivent la configuration de référence. Le banc n'est pas lié
+à une version de TrainPilot. Chaque compte rendu de campagne identifie les
+versions et commits du serveur, du CLI et des clients, les contrats API,
+l'environnement logiciel et les fichiers effectivement utilisés.
+
+| Information | Valeur de référence / fichier |
 | --- | --- |
-| Machine et système d'exploitation, version et architecture | À RENSEIGNER |
-| Version, commit et date de `dccd` (`dccd --version`) | À RENSEIGNER |
-| Version, commit et date de `dccctl` (`dccctl --version`) | À RENSEIGNER |
-| Client graphique éventuel : version et commit | À RENSEIGNER ou SANS OBJET |
-| `apiVersion`, `eventApiVersion` et minima, lus dans `/api/v1/system/info` | À RENSEIGNER |
-| Copie de configuration utilisée, sans secrets | À RENSEIGNER |
-| Base SQLite dédiée et sauvegarde de référence | À RENSEIGNER |
-| Layout exporté : fichier, version du manifeste, date | À RENSEIGNER |
+| Configuration de référence, sans secrets | À RENSEIGNER |
+| Description du layout et fichier de référence | À RENSEIGNER |
 | `station.driver` | `dccex` |
 | Adresse / port de la centrale et liaison réseau | À RENSEIGNER |
 | `station.dccexTurnoutMode` : `raw` / `declared` | À RENSEIGNER |

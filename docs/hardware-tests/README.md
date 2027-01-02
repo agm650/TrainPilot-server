@@ -10,13 +10,20 @@ Copier le modèle sous un nom propre au montage, par exemple
 Une fiche décrit un circuit complet ou un petit banc ; conserver des fiches
 distinctes si leurs équipements ou leurs câblages diffèrent.
 
-Renseigner les versions réellement relevées. Utiliser `INCONNU` pour une
+Renseigner les révisions matérielles et les versions des firmwares réellement
+relevées. Utiliser `INCONNU` pour une
 information indisponible et `SANS OBJET` pour un composant sans version applicable.
 Préciser la source : étiquette, outil constructeur, sortie de commande, photo
 ou fichier de configuration. Ne pas inclure de secrets.
 
 Une configuration prévue n'est pas un montage vérifié. Les résultats d'essais
 restent dans des comptes rendus datés, liés à la révision exacte de la fiche.
+
+Le banc n'est pas lié à une version figée de TrainPilot. La version, le commit
+et la date des exécutables, les versions API et des clients, ainsi que
+l'environnement logiciel et la configuration effectivement utilisés sont
+consignés dans chaque compte rendu de campagne. La fiche du banc conserve
+le matériel, les firmwares embarqués, le câblage et la configuration de référence.
 
 ## Recettes associées
 
