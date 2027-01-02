@@ -77,6 +77,11 @@ Planned server release: 2.0.0.
 
 ### Added
 
+- Hardware bench description templates for DCC-EX/Mega/OKKIE and z21/R-BUS.
+  Record component hardware revisions, firmware/build versions, wiring,
+  detection coverage, address mappings and the exact TrainPilot configuration
+  independently of dated acceptance-test results.
+
 - Track-relative signal anchors follow line and cubic paths using arc length.
   Added administrator drawing PUT with atomic ETag checks, context revisions
   and layout.presentation.changed events. Drawing-only edits preserve running
