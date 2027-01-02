@@ -83,6 +83,10 @@ Planned server release: 2.0.0.
   TrainPilot executable/API versions and the actual software environment belong
   to each dated test campaign, independently of the bench description.
 
+- Record the reported z21 start/R-BUS bench configuration, firmware 1.43,
+  supply readings and 10819 addresses/used inputs. Extend the generic bench
+  template with serial number, voltage, RailCom and detector-input fields.
+
 - Track-relative signal anchors follow line and cubic paths using arc length.
   Added administrator drawing PUT with atomic ETag checks, context revisions
   and layout.presentation.changed events. Drawing-only edits preserve running

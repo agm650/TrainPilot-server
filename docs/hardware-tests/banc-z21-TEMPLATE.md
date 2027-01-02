@@ -38,15 +38,20 @@ et le moyen de lecture essayé, sans inventer un numéro de version.
 | Information | Valeur |
 | --- | --- |
 | Nom exact lu sur la centrale : z21 start, z21, Z21… | À RENSEIGNER |
-| Référence et numéro de série, si utile | À RENSEIGNER |
+| Référence commerciale | À RENSEIGNER |
+| Numéro de série | À RENSEIGNER |
 | Version matérielle annoncée par la centrale, si accessible | À RENSEIGNER ou INCONNU |
 | Version complète du firmware, telle qu'affichée | À RENSEIGNER |
+| Supply Voltage, tel que relevé | À RENSEIGNER |
+| VCC Voltage, tel que relevé | À RENSEIGNER |
+| RailCom : activé / désactivé | À RENSEIGNER |
 | Date et outil utilisés pour relever cette version | À RENSEIGNER |
 | Version de l'outil constructeur utilisé | À RENSEIGNER |
 | État du déverrouillage LAN de la z21 start | À RENSEIGNER, sans code d'activation |
 | Version matérielle et firmware du 10819, si accessibles | À RENSEIGNER ou INCONNU |
 | Mode de retour utilisé et liaison physique : R-BUS / autre | À RENSEIGNER |
 | Adresse / configuration du module de détection | À RENSEIGNER |
+| Entrées physiques du détecteur utilisées | À RENSEIGNER |
 | Paramètres modifiés par rapport aux réglages d'origine | À RENSEIGNER |
 | Captures ou photos des versions et paramètres | À RENSEIGNER, sans secrets |
 

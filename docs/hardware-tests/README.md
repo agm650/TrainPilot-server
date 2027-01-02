@@ -19,6 +19,9 @@ ou fichier de configuration. Ne pas inclure de secrets.
 Une configuration prévue n'est pas un montage vérifié. Les résultats d'essais
 restent dans des comptes rendus datés, liés à la révision exacte de la fiche.
 
+Fiche renseignée : [banc z21 start / R-BUS / 10819](banc-z21-2027-01-02.md),
+informations communiquées par l'utilisateur le 2 janvier 2027.
+
 Le banc n'est pas lié à une version figée de TrainPilot. La version, le commit
 et la date des exécutables, les versions API et des clients, ainsi que
 l'environnement logiciel et la configuration effectivement utilisés sont
